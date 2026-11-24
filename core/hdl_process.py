@@ -513,7 +513,10 @@ Memory #(
             vcd_path,
         )
 
-    sim_proc = _run_capture([str(sim_executable)], build_path, env=env, timeout=timeout)
+    sim_proc = _run_capture(
+        [str(sim_executable), f'+MEMORY_HEX={test_memory}'],
+        build_path, env=env, timeout=timeout,
+    )
     if sim_proc.returncode != 0:
         status = 'timeout' if sim_proc.returncode == 124 else 'runtime_error'
         return _result(
