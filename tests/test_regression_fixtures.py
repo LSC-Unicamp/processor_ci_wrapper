@@ -198,6 +198,18 @@ class RegressionFixtureTests(unittest.TestCase):
         )
         self.assertTrue(oracle["divergence_free"], "known_good bus trace must match expected signature transaction (positive oracle)")
         self.assertEqual(oracle["first_divergence"], None)
+        # Independent test-side trace oracle on stdout_tail only: the observed
+        # ACCEPTED_EVENT trace matches the single expected signature write
+        # exactly (one event, cycle 12). No production result promotion
+        # follows; this is trace-level evidence, not a behavioral or protocol
+        # pass/fail.
+        expected = [
+            ExpectedEvent(port='core', we=True, addr=0x3C, sel=0xF,
+                          wdata=0x5, rdata=0, cycle=12),
+        ]
+        trace = compare(expected, result['stdout_tail'])
+        self.assertEqual(trace.status, 'pass')
+        self.assertEqual(trace.event_count, 1)
 
     def test_known_failing_compile(self) -> None:
         """Invalid SystemVerilog fails Verilator compilation -> compile_error."""
@@ -292,14 +304,24 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertEqual(oracle["first_divergence"]["actual"]["addr"], 0x3C)
         self.assertEqual(oracle["first_divergence"]["actual"]["wdata"], 0x9)
 
-        accepted = compare(
-            [ExpectedEvent(port='core', we=True, addr=0x3C, sel=0xF,
-                           wdata=0x5, rdata=0, cycle=12)],
-            stdout,
-        )
+        # Independent test-side trace divergence on stdout_tail only: the
+        # observed ACCEPTED_EVENT trace contains the expected signature write
+        # (cycle 12) plus an extra accepted event (cycle 14, wdata 0x9). No
+        # production result promotion follows; this is trace-level evidence,
+        # not a behavioral or protocol pass/fail.
+        expected = [
+            ExpectedEvent(port='core', we=True, addr=0x3C, sel=0xF,
+                          wdata=0x5, rdata=0, cycle=12),
+        ]
+        accepted = compare(expected, result['stdout_tail'])
         self.assertEqual((accepted.status, accepted.index, accepted.field),
                          ('fail', 1, '<extra>'))
         self.assertEqual(accepted.event_count, 2)
+        self.assertIsNotNone(accepted.observed)
+        self.assertEqual(accepted.observed.port, 'core')
+        self.assertEqual(accepted.observed.we, True)
+        self.assertEqual(accepted.observed.addr, 0x3C)
+        self.assertEqual(accepted.observed.sel, 0xF)
         self.assertEqual(accepted.observed.wdata, 0x9)
         self.assertEqual(accepted.observed.cycle, 14)
         self.assertTrue(result['smoke_only'])
