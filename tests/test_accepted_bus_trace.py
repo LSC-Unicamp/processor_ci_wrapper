@@ -7,9 +7,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from core.transaction_oracle import ExpectedEvent, compare
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INTERNAL_DIR = REPO_ROOT / 'internal'
 FIXTURE_DIR = REPO_ROOT / 'tests' / 'fixtures' / 'accepted_bus_trace'
+
+
+def _accepted_event_expected(port, we, addr, sel, wdata, rdata, cycle):
+    return ExpectedEvent(port=port, we=we, addr=addr, sel=sel,
+                         wdata=wdata, rdata=rdata, cycle=cycle)
 
 
 def _bus_line(we, addr, wdata, rdata, sel, cycle):
@@ -202,6 +209,9 @@ endmodule
         self.assertEqual(sel, 0xF)
         self.assertEqual(wdata2, 0x0000_0005)
         self.assertEqual(cycle2, cycle)
+        plan = [_accepted_event_expected('core', True, 0x3C, 0xF, 0x5, 0, 12)]
+        result = compare(plan, stdout)
+        self.assertEqual(result.status, 'pass', result.reason)
 
         # Legacy signature line and END_OF_SIM must still be present.
         self.assertIn('0x0000003C,0x00000005,', stdout)
@@ -223,6 +233,8 @@ endmodule
         # No ACCEPTED_EVENT either, since nothing was accepted.
         accepted = _parse_accepted_events(stdout)
         self.assertEqual(len(accepted), 0, f'expected 0 ACCEPTED_EVENTs without ack, got {len(accepted)}: {accepted}')
+        result = compare([], stdout)
+        self.assertEqual(result.status, 'pass', result.reason)
 
         # END_OF_SIM must still be emitted (sim ran to completion).
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
@@ -258,6 +270,9 @@ endmodule
         self.assertEqual(sel, 0xF)
         self.assertEqual(wdata2, 0x0000_0007)
         self.assertEqual(cycle2, cycle)
+        plan = [_accepted_event_expected('core', True, 0x40, 0xF, 0x7, 0, 16)]
+        result = compare(plan, stdout)
+        self.assertEqual(result.status, 'pass', result.reason)
 
         self.assertIn('0x00000040,0x00000007,', stdout)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
@@ -309,6 +324,12 @@ endmodule
         self.assertEqual(wd2, 0x0000_0009)
         self.assertEqual(c2, cycle2)
         self.assertLess(c1, c2, 'second accepted event must occur at a later cycle')
+        plan = [
+            _accepted_event_expected('core', True, 0x3C, 0xF, 0x5, 0, 12),
+            _accepted_event_expected('core', True, 0x44, 0x3, 0x9, 0, 14),
+        ]
+        result = compare(plan, stdout)
+        self.assertEqual(result.status, 'pass', result.reason)
 
         self.assertIn('0x0000003C,0x00000005,', stdout)
         self.assertIn('0x00000044,0x00000009,', stdout)
