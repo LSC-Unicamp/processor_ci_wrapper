@@ -99,17 +99,17 @@ def build_wrapper_call(
 class StableDedupeOrderTests(unittest.TestCase):
     """Merging discovered and configured files keeps first-occurrence order."""
 
-    def test_discovered_first_then_configured_with_first_occurrence_dedup(self) -> None:
+    def test_authored_order_wins_then_discovered_appended(self) -> None:
         with tempfile.TemporaryDirectory(prefix='order-test-') as root:
             root = Path(root)
             config_dir = root / 'config'
             processor_path = root / 'proc'
             processor_path.mkdir()
 
-            # Discovered by the HDL pass (this order must be preserved).
+            # Discovered by the HDL pass.
             discovered = ['z.sv', 'a.sv', 'm.sv']
             # Configured files: 'a.sv' is a duplicate of a discovered file,
-            # 'n.sv' is new and must be appended after the discovered list.
+            # 'n.sv' is new and must be appended after the authored list.
             config_files = ['a.sv', 'n.sv']
 
             simulate_mock, before, after = build_wrapper_call(
@@ -123,9 +123,75 @@ class StableDedupeOrderTests(unittest.TestCase):
 
             self.assertTrue(simulate_mock.called)
             simulation_files = simulate_mock.call_args.args[1]
+            # Authored order wins: a.sv, n.sv. Newly discovered dependencies
+            # (z.sv, m.sv) append in first-seen order.
             expected = [
                 os.path.join(str(processor_path), name)
-                for name in ['z.sv', 'a.sv', 'm.sv', 'n.sv']
+                for name in ['a.sv', 'n.sv', 'z.sv', 'm.sv']
+            ]
+            self.assertEqual(simulation_files, expected)
+
+    def test_authored_order_wins_when_discovered_order_differs(self) -> None:
+        """Authored selected RTL order comes first; discovered dependencies
+        append in first-seen order with stable dedupe."""
+        with tempfile.TemporaryDirectory(prefix='order-authored-wins-') as root:
+            root = Path(root)
+            config_dir = root / 'config'
+            processor_path = root / 'proc'
+            processor_path.mkdir()
+
+            # Authored config order differs from the discovered order.
+            discovered = ['z.sv', 'a.sv', 'm.sv']
+            config_files = ['m.sv', 'a.sv']
+
+            simulate_mock, before, after = build_wrapper_call(
+                config_dir,
+                'core',
+                processor_path,
+                discovered,
+                config_files,
+            )
+            self.assertEqual(before, after)
+
+            simulation_files = simulate_mock.call_args.args[1]
+            # Authored order wins: m.sv, a.sv. Discovered z.sv is new and is
+            # appended in its first-seen order.
+            expected = [
+                os.path.join(str(processor_path), name)
+                for name in ['m.sv', 'a.sv', 'z.sv']
+            ]
+            self.assertEqual(simulation_files, expected)
+
+    def test_discovered_extra_appended_in_first_seen_order(self) -> None:
+        """Discovered extras with no configured overlap append in first-seen
+        order after the exact configured-order list (exact simulated argv)."""
+        with tempfile.TemporaryDirectory(prefix='order-extra-') as root:
+            root = Path(root)
+            config_dir = root / 'config'
+            processor_path = root / 'proc'
+            processor_path.mkdir()
+
+            # Configured order anchors the result; discovered files are all new
+            # extras and must be appended in first-seen order.
+            discovered = ['p.sv', 'q.sv', 'r.sv']
+            config_files = ['top.sv', 'ctrl.sv']
+
+            simulate_mock, before, after = build_wrapper_call(
+                config_dir,
+                'core',
+                processor_path,
+                discovered,
+                config_files,
+            )
+            self.assertEqual(before, after)
+
+            self.assertTrue(simulate_mock.called)
+            simulation_files = simulate_mock.call_args.args[1]
+            # Exact simulated argv: configured order first, then discovered
+            # extras in first-seen order.
+            expected = [
+                os.path.join(str(processor_path), name)
+                for name in ['top.sv', 'ctrl.sv', 'p.sv', 'q.sv', 'r.sv']
             ]
             self.assertEqual(simulation_files, expected)
 
@@ -149,9 +215,11 @@ class StableDedupeOrderTests(unittest.TestCase):
             self.assertEqual(before, after)
 
             simulation_files = simulate_mock.call_args.args[1]
+            # Authored order wins; all configured files are duplicates of
+            # nothing new, so the result is exactly the authored order.
             expected = [
                 os.path.join(str(processor_path), name)
-                for name in ['a.sv', 'b.sv']
+                for name in ['b.sv', 'a.sv']
             ]
             self.assertEqual(simulation_files, expected)
 

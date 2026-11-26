@@ -242,12 +242,13 @@ def _build_wrapper(
 
     files = [os.path.relpath(f, start=processor_path) for f in files]
     config_files = config_data.get('files') or config_data.get('sim_files') or []
-    # Stable dedupe preserving first occurrence: discovered (processed) sources
-    # keep their original order, configured files are appended only when not yet
-    # present. A plain set would lose the ordering the HDL pass produced.
+    # Stable dedupe preserving first occurrence: the authored selected RTL list
+    # (or legacy selection) wins and keeps its authored order first; newly
+    # discovered dependencies are appended in their first-seen order. A plain
+    # set would lose the ordering the HDL pass produced.
     merged_files: list[str] = []
     seen_files: set[str] = set()
-    for source in files + config_files:
+    for source in config_files + files:
         if source not in seen_files:
             seen_files.add(source)
             merged_files.append(source)
@@ -255,6 +256,13 @@ def _build_wrapper(
     # Select simulation inputs according to the requested output mode.  In
     # particular, ``-sv`` may start from VHDL sources but must validate the
     # synthesized Verilog returned by ``process_verilog``.
+    #
+    # Note on ordering: ``_order_sv_files``/``_order_vhdl_files`` reorder files
+    # using regex-detected dependencies (package imports, module/entity
+    # instantiations, defines). These are heuristics, not proved dependencies,
+    # and can over-approximate or miss real edges; when no repo_root is given
+    # they fall back to a stable packages-first pass that preserves the input
+    # order. They are intentionally left untouched in this scoped change.
     if is_vhdl:
         files = [f for f in files if f.endswith('.vhd') or f.endswith('.vhdl')]
         files = _order_vhdl_files(files, repo_root=processor_path)
