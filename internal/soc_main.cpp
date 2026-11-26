@@ -50,8 +50,13 @@ int main(int argc, char **argv, char **env) {
         top->clk = !top->clk;
         top->eval();
 
-        // MONITORAMENTO DE MEMÓRIA
-        if (top->cyc && top->stb && trace_all_transactions) {
+        // DETERMINISTIC BUS TRACE EVIDENCE.
+        // Every observed cyc && stb request (on either clock phase) is logged in
+        // cycle order. This is trace evidence only: it does not prove the
+        // request was accepted on a clock edge or that ack was asserted, since
+        // ack is combinational and no ACK edge is observed here. The legacy
+        // signature line (0x3C,0x05,<cycle>) is kept unchanged for smoke detection.
+        if (top->cyc && top->stb) {
             printf(
                 "BUS:%c,0x%08X,0x%08X,0x%08X,%d\n",
                 top->we ? 'W' : 'R',
@@ -75,7 +80,15 @@ int main(int argc, char **argv, char **env) {
         trace->dump(i * CLOCK_PERIOD);
         Verilated::timeInc(CLOCK_PERIOD);
     }
-    
+
+    // Explicit completion marker: emitted when the simulation loop terminates
+    // with reset released (rst_n high), i.e. the sim got past reset and ran to
+    // its fixed cycle bound. This proves loop termination / end-of-simulation,
+    // not protocol completion or any handshake invariant.
+    if (top->rst_n) {
+        printf("COMPLETE,%d\n", i);
+    }
+
     trace->close();
     delete top;
     delete trace;

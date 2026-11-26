@@ -34,6 +34,10 @@ def _result(
     stderr: str = '',
     command: list[str] | None = None,
     vcd_path=None,
+    *,
+    smoke_only: bool = False,
+    signature_found: bool = False,
+    transaction_validation: dict | None = None,
 ):
     return {
         'processor': processor,
@@ -46,6 +50,20 @@ def _result(
         'stderr_tail': _tail(stderr),
         'command': command or [],
         'vcd_path': str(vcd_path) if vcd_path else '',
+        # smoke_only: True when the result rests on the legacy signature alone
+        # and must NOT be treated as full behavioral validation.
+        'smoke_only': smoke_only,
+        'signature_found': signature_found,
+        'transaction_validation': transaction_validation
+        if transaction_validation is not None
+        else {
+            'transactions': [],
+            'transaction_count': 0,
+            'ordered': False,
+            'complete': False,
+            'complete_cycle': None,
+            'trace_consistent': False,
+        },
     }
 
 
@@ -81,6 +99,72 @@ def _parse_signature(stdout: str) -> bool:
         if (addr, data) == EXPECTED_SIGNATURE:
             return True
     return False
+
+
+# Machine-readable behavioral bus trace lines emitted by soc_main.cpp:
+#   BUS:<W|R>,0x<addr>,0x<wdata>,0x<rdata>,<cycle>
+#   COMPLETE,<cycle>
+_BUS_LINE_RE = re.compile(
+    r'^BUS:([WR]),(0x[0-9A-Fa-f]+),(0x[0-9A-Fa-f]+),(0x[0-9A-Fa-f]+),(\d+)\s*$'
+)
+_COMPLETE_RE = re.compile(r'^COMPLETE,(\d+)\s*$')
+
+
+def _validate_transactions(stdout: str) -> dict:
+    """Parse the deterministic bus trace and validate ordering/completion.
+
+    Returns a dict with:
+        transactions     : ordered list of observed transaction dicts
+        transaction_count: number of observed transactions
+        ordered          : True when transaction cycles are strictly increasing
+        complete         : True when an explicit COMPLETE marker was emitted
+        complete_cycle   : cycle of the COMPLETE marker, or None
+        trace_consistent : True when there is at least one transaction, the
+                           cycles are strictly increasing, and a COMPLETE marker
+                           was present. This is trace-level consistency only;
+                           it is NOT protocol validation (no expected
+                           address/data/mask or one-response handshake
+                           invariant is checked).
+    """
+    transactions = []
+    complete_cycle = None
+    for line in (stdout or '').splitlines():
+        line = line.strip()
+        match = _BUS_LINE_RE.match(line)
+        if match:
+            transactions.append(
+                {
+                    'type': match.group(1),
+                    'addr': int(match.group(2), 16),
+                    'wdata': int(match.group(3), 16),
+                    'rdata': int(match.group(4), 16),
+                    'cycle': int(match.group(5)),
+                }
+            )
+            continue
+        match = _COMPLETE_RE.match(line)
+        if match:
+            complete_cycle = int(match.group(1))
+
+    ordered = bool(transactions) and all(
+        transactions[i]['cycle'] < transactions[i + 1]['cycle']
+        for i in range(len(transactions) - 1)
+    )
+    complete = complete_cycle is not None
+    trace_consistent = bool(transactions) and ordered and complete
+
+    return {
+        'transactions': transactions,
+        'transaction_count': len(transactions),
+        'ordered': ordered,
+        'complete': complete,
+        'complete_cycle': complete_cycle,
+        # trace_consistent is the honest, primary name (trace-level consistency
+        # only, not protocol validation). fully_valid is kept as an alias for
+        # backward compatibility with existing callers/tests.
+        'trace_consistent': trace_consistent,
+        'fully_valid': trace_consistent,
+    }
 
 
 def _render_vhdl_verification_top(second_memory: bool) -> str:
@@ -532,18 +616,53 @@ Memory #(
             vcd_path,
         )
 
-    if _parse_signature(sim_proc.stdout):
+    signature_found = _parse_signature(sim_proc.stdout)
+    transaction_validation = _validate_transactions(sim_proc.stdout)
+
+    if signature_found and transaction_validation['trace_consistent']:
         return _result(
             cpu_name,
             wrapper,
             config_path,
             'pass',
             'runtime',
-            'Expected signature found',
+            'Full transaction validation passed (trace-level consistency: '
+            'signature confirmed, ordered bus transactions and explicit '
+            'completion; not protocol validation).',
             sim_proc.stdout,
             sim_proc.stderr,
             [str(sim_executable)],
             vcd_path,
+            smoke_only=False,
+            signature_found=True,
+            transaction_validation=transaction_validation,
+        )
+
+    if signature_found:
+        # Legacy signature smoke result: the signature line was seen but the
+        # deterministic behavioral checks (ordered observed transactions and/or
+        # explicit completion) were not satisfied. This is smoke-only and must
+        # never be claimed as full or protocol validation.
+        missing = []
+        if not transaction_validation['ordered']:
+            missing.append('transactions not in order')
+        if not transaction_validation['complete']:
+            missing.append('missing explicit completion marker')
+        return _result(
+            cpu_name,
+            wrapper,
+            config_path,
+            'pass',
+            'runtime',
+            'Signature found (smoke-only); trace-level validation not '
+            'satisfied: ' + (', '.join(missing) if missing else 'behavioral checks incomplete'),
+            sim_proc.stdout,
+            sim_proc.stderr,
+            [str(sim_executable)],
+            vcd_path,
+            smoke_only=True,
+            signature_found=True,
+            transaction_validation=transaction_validation,
         )
 
     return _result(
@@ -557,6 +676,9 @@ Memory #(
         sim_proc.stderr,
         [str(sim_executable)],
         vcd_path,
+        smoke_only=False,
+        signature_found=False,
+        transaction_validation=transaction_validation,
     )
 
 
