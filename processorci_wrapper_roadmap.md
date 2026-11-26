@@ -525,7 +525,7 @@ Publish a versioned Wrapper integration reference containing source/effective-jo
 
 ## 14. Bounded implementation plan after the oracle gate
 
-The work below retains WRAP-01/02/03 and Phases 0–7 above. Every implementation ticket needs a supervisor source/control-flow design, exact fixture expectations, independent diff review, targeted rerun and a serial accepted commit under `coordination/delegation-policy-v2.md`. The CFG-01 decision authorizes pure shadow comparison, not a production schema/resolver switch.
+The work below retains WRAP-01/02/03 and Phases 0–7 above. Every implementation ticket needs a supervisor source/control-flow design, exact fixture expectations, risk class and bounded validation budget, independent diff review and a serial accepted commit under `coordination/delegation-policy-v2.md` and `coordination/testing-policy-v3.md`. Credible worker evidence may be reused; focused reruns occur when evidence is incomplete or code/integration changes. Full suites and real RTL runs are reserved for justified feature or milestone checkpoints. The CFG-01 decision authorizes pure shadow comparison, not a production schema/resolver switch.
 
 | Ticket | Scope and concrete acceptance | Dependency / boundary |
 | --- | --- | --- |
