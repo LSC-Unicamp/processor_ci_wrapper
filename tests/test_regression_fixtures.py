@@ -31,6 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.hdl_process import validate_wrapper_simulation  # noqa: E402
+from core.transaction_oracle import ExpectedEvent, compare  # noqa: E402
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
@@ -290,6 +291,18 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertIsNotNone(oracle["first_divergence"]["actual"])
         self.assertEqual(oracle["first_divergence"]["actual"]["addr"], 0x3C)
         self.assertEqual(oracle["first_divergence"]["actual"]["wdata"], 0x9)
+
+        accepted = compare(
+            [ExpectedEvent(port='core', we=True, addr=0x3C, sel=0xF,
+                           wdata=0x5, rdata=0, cycle=12)],
+            stdout,
+        )
+        self.assertEqual((accepted.status, accepted.index, accepted.field),
+                         ('fail', 1, '<extra>'))
+        self.assertEqual(accepted.event_count, 2)
+        self.assertEqual(accepted.observed.wdata, 0x9)
+        self.assertEqual(accepted.observed.cycle, 14)
+        self.assertTrue(result['smoke_only'])
 
 
 if __name__ == "__main__":
