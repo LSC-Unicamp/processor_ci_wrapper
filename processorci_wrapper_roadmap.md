@@ -1,11 +1,11 @@
 # ProcessorCI Wrapper — Development Roadmap
 
-**Status:** Proposed roadmap
-**Reviewed:** 2026-11-17
+**Status:** Active plan; implementation and evidence tracked in `docs/wrapper-coordination.md`
+**Reviewed:** 2026-11-26
 **Repository:** https://github.com/LSC-Unicamp/processor_ci_wrapper
 **Related:** [ProcessorCI Discover](https://github.com/LSC-Unicamp/processor_ci_discover), [ProcessorCI Tests](https://github.com/LSC-Unicamp/processor_ci_tests), ProcessorCI Controller, ProcessorCI Inspector and NTV
 
-> This is an implementation plan based on static inspection of the public `main` branch, not the outcome of executing the repository's test suite. Preserve existing known-good wrappers as regression fixtures before refactoring. Priority labels indicate implementation priority, not current implementation status.
+> Original objectives and task IDs are retained. Findings below were reconciled against this worktree on 2026-11-26. Test status and fixture provenance are recorded separately; a signature store proves only smoke behavior.
 
 ## 1. Objective
 
@@ -37,7 +37,7 @@ Move from **one-shot LLM-assisted port mapping plus a fixed signature smoke test
 | P1 | `main.py` unions file lists via `set` and later sorts heuristically | Can lose original ordered-build intent or mix incompatible revisions | Preserve build-target source provenance and deterministic ordering |
 | P1 | Pre/post-processing uses regex/token heuristics for HDL ports and expressions | Parameterized, packed/structured, mixed HDL ports are brittle | Introduce structured port/interface extraction with parser/elaborator evidence |
 | P2 | The Verilog and VHDL verification harnesses are separate | Possible validation semantic drift between languages | Share testcase definitions and expected behavior across backends |
-| P2 | The repository root does not advertise a dedicated regression `tests/` directory | Core regression and generated-wrapper behavior are not clearly protected | Add unit, integration and end-to-end fixtures and CI |
+| P2 | `tests/` now contains patch, pre-script, HDL process and generator unit tests, but no pinned good/bad behavioral corpus | Existing tests do not establish bus correctness | Add pinned behavioral fixtures and simulator coverage |
 | P2 | Source patch support temporarily applies a patch in a Git working tree | Needs stronger isolation for automated agent modifications | Use disposable worktrees/containers and reviewable patch artifacts |
 
 **Source anchors (public `main` as reviewed):**
@@ -493,3 +493,30 @@ The behavioral gate, nonintrusive wrapper, agent harness, bus adapters and Proce
 | WRAP-03 / P1 | Wrapper exposes stable handoff to NTV, Inspector and Tests. | WRAP-01/02; validated integration report → typed consumer reference. | A wrapper failure is distinct from a core failure; consumer rejects stale source/variant digest; boot/memory assumptions remain explicit. | Implements Phase 5 suite integration; agent-driven Phase 3 can reuse the same deterministic gates. |
 
 The agent harness may propose a binding, but promotion requires the same behavioral evidence and reviewed source/variant digest. Cross-tool dependencies are indexed in `RV-Bench/docs/audits/configuration-consolidation/roadmap-dependencies.md`.
+
+## 13. Reconciled execution plan (2026-11-26)
+
+The current `core/hdl_process.py` exposes `validate_wrapper_simulation`, but its success condition is `_parse_signature`: a single write `(0x3c, 0x5)`. `tests/test_hdl_process.py` checks library-name normalization and a missing image, not valid transaction sequences. `main.py` merges files through `set`, then writes `config_data['files']` to the authored JSON before final validation. `core/order_files.py` attempts dependency sorting and therefore can change input order even when no dependency requires it. Existing VHDL templates and GHDL path are present; simulator parity has not been demonstrated. The initial local unit-test run failed during import because `colorlog` and `jinja2` were absent. These are observations, not a claim of a passing or failing HDL fixture.
+
+### WRAP-01 / P0: bounded baseline and behavioral gate
+
+1. Pin a small, model-free fixture manifest with source revision or synthetic origin, exact config, compiler version, memory image, expected transaction list and failure category. Separate known-good integration, known-failing integration, and core/harness failures. Run the existing signature gate on all fixtures first; record where a signature pass hides a fault. A synthetic fixture must be labeled synthetic and cannot count as a real core regression.
+2. Preserve the ordered configured RTL list, append discovered dependencies in first-seen order, and only reorder on proven dependency edges. Do not write source discovery back into authored JSON during candidate generation. Check file hashes before/after failure and success. Keep `source_files` separate from RTL closure.
+3. At clock edges, monitor accepted and completed requests on each exposed Wishbone port. Check address, write enable, select, write data, response count, order and explicit completion. Run zero and delayed acknowledgments, consecutive requests, split ports and reset interruption. A signature hit remains `smoke_pass` only; `protocol_pass` requires the named matrix and evidence.
+4. Emit an immutable, generated integration report with candidate/source digest, commands, simulator version, seed, transaction evidence and per-test status. Until CFG-01 is decided, keep this as a Wrapper-local experimental report and avoid inventing the shared schema. Preserve unknown versus failed versus unsupported.
+
+**Gate:** a pinned signature-pass/bus-fail case fails a named bus invariant, and a pinned known-good case passes it under the same supported profile. Review the HDL and Python diffs, then rerun focused unit and simulator tests before accepting each commit.
+
+### WRAP-01 / P1: typed mapping after contract decision
+
+Extract observed top ports with elaborator evidence, then validate a typed connection plan for role, direction, resolved width, reset polarity, address unit, masks and explicit nulls. Standard mappings should be deterministic; ambiguous mappings remain unresolved. Keep discovered topology distinct from physical memory organization, especially the seven conflicting `two_memory=false` / dual-interface records. Accept no silent constant on an unknown required input. The shared core schema and resolver belong to CFG-01 and are not implemented here.
+
+### WRAP-02 / P1: VHDL and nonintrusive integration
+
+Compare GHDL and Verilator against the same transaction expectations, recording supported timing/width differences. For VHDL, preserve source ordering, library assignments and generics; library settings apply only to VHDL. Keep generated wrappers, traces and reports in a candidate output directory; no source RTL or authored config write. Resolve stage source sets through CFG-01 once provided: `source_sets.files` is ordered RTL, `source_sets.source_files` is authored provenance, excludes preserve order and includes append in order. Until shadow comparison passes, run legacy inputs unchanged.
+
+### WRAP-03 / P1: consumer handoff
+
+Publish a versioned Wrapper integration reference containing source/effective-job digest, observed interface/bindings, explicit nulls, topology uncertainty, validation level and test artifact references. Inspector consumes operational observations without receiving descriptive characterization claims from Wrapper. NTV and Tests select workloads from their own contracts. Consumers reject stale digests; an integration failure must not be relabeled as a core ISA failure without paired evidence.
+
+**Pending cross-tool decisions:** CFG-01 effective-job and report shape; definition of split ports versus storage organization; supported Wishbone timing variant; minimum directed suite and VHDL parity gate. These decisions do not block the bounded fixture, transaction and input-immutability work above.
