@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from scripts.legacy_wrapper_capture import capture_api_argv, compare_input_fields
+from scripts.legacy_wrapper_capture import capture_api_argv, compare_capture, compare_input_fields
 
 BASELINE = json.loads((Path(__file__).resolve().parents[1] / "docs/legacy-wrapper-effective-input-baseline.json").read_text())
 CASES = ["ibex", "neorv32", "F03x", "T02x"]
@@ -26,6 +26,20 @@ def _normalize(cmds, build_dir):
 
 
 class TestCaptureApiArgv(TestCase):
+    def test_five_case_regeneration_and_command_drift(self):
+        baseline_path = Path(__file__).resolve().parents[1] / 'docs/legacy-wrapper-effective-input-baseline.json'
+        rv_root = Path(BASELINE['configs']['ibex']['config_path']).parents[2]
+        original = baseline_path.read_bytes()
+        self.assertEqual(compare_capture(baseline_path, rv_root), [])
+        self.assertEqual(baseline_path.read_bytes(), original)
+        changed = json.loads(original)
+        changed['configs']['ibex']['commands_normalized'][0][5] = '--assert'
+        with TemporaryDirectory() as temp_dir:
+            changed_path = Path(temp_dir) / 'baseline.json'
+            changed_path.write_text(json.dumps(changed))
+            self.assertIn('ibex: commands_normalized differs',
+                          compare_capture(changed_path, rv_root))
+
     def test_legacy_fields_preserve_selection_and_nulls(self):
         for case, block in BASELINE['configs'].items():
             raw = json.loads(Path(block['config_path']).read_text())

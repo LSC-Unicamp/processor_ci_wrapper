@@ -20,3 +20,7 @@ The capture is a **read-only API projection**, not a full `main.py` execution. `
 - `main.py:340` derives `second_memory` from `interface.memory_interface == 'Dual'`; `two_memory` does not decide the harness selection. For `neorv32`, `F03x`, and `T02x`, the two notions conflict. The contract's separate memory organization and bus topology fields are necessary; the observed legacy selection must be retained during shadow comparison.
 
 The accepted-edge instrumentation commit supplies only trace evidence. Signature success remains smoke-only; an expected ordered bus oracle, response cardinality and testcase completion remain pending.
+
+## Read-only regeneration check
+
+Run `python -m scripts.legacy_wrapper_capture --baseline docs/legacy-wrapper-effective-input-baseline.json --rv-bench-root /home/gabcro/Code/Processor_CI/RV-Bench` from this Wrapper checkout. The check compares all five current raw legacy input projections, config SHA-256s, source Git HEADs, ordered pre-discovery RTL, missing-source status, and the four available normalized validation-API command lists. It substitutes `{SOURCE_ROOT}`, `{RV_BENCH_ROOT}` and `{BUILD_DIR}` for relocation and temporary build paths. The VexRiscv generated RTL remains absent; its result is explicitly `unavailable_source_or_wrapper` with no command capture. Commands are intercepted, not executed, and generated harness files stay in disposable build directories. This establishes the pinned API projection only; final `main.py` generated-wrapper argv and executable outcomes remain open.
