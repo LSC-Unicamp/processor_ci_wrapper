@@ -8,6 +8,14 @@
 #define TARGET_ADDR 60          // Endereço que você quer monitorar
 #define TARGET_DATA 5           // Valor que você quer monitorar
 
+// Port identity for the accepted-event record: disambiguates the core bus
+// from the second (data_mem) bus when ENABLE_SECOND_MEMORY is selected.
+#ifdef ENABLE_SECOND_MEMORY
+#define BUS_PORT "data_mem"
+#else
+#define BUS_PORT "core"
+#endif
+
 int main(int argc, char **argv, char **env) {
         int sim_cycles = SIMULATION_CYCLES;
         if (const char *cycles_env = std::getenv("SIMULATION_CYCLES")) {
@@ -34,7 +42,25 @@ int main(int argc, char **argv, char **env) {
     // Inicializa sinais
     top->clk = 0;
     top->rst_n = 0;
-    
+
+    // Detecção de borda de subida (posedge): amostra os sinais do barramento
+    // estáveis na borda ativa usando os valores pré-borda (salvos na iteração
+    // anterior). Isso captura a requisição exatamente como apresentada na borda
+    // de aceitação, mesmo quando o FSM sai desse estado na mesma borda.
+    // A linha BUS legacy (5 campos, formato byte-para-byte original) é
+    // mantida para compatibilidade com o parser legacy. Uma linha separada,
+    // claramente nomeada ACCEPTED_EVENT, é emitida com identidade de porta,
+    // WE, addr, SEL, dados de escrita/leitura e ciclo — usando valores
+    // pré-borda — e serve para desambiguar a seleção de porta dividida
+    // (ENABLE_SECOND_MEMORY). Ambas são apenas evidência de rastreamento:
+    // não comprovam aceitação de protocolo, qualificação comportamental ou
+    // conclusão. A linha de assinatura legacy (0x%08X,0x%08X,%d) e o
+    // END_OF_SIM são mantidos inalterados para compatibilidade de smoke
+    // detection.
+    int prev_clk = 0;
+    int saved_cyc = 0, saved_stb = 0, saved_we = 0, saved_ack = 0;
+    unsigned int saved_addr = 0, saved_data_out = 0, saved_data_in = 0, saved_sel = 0;
+
     // Reset
     int i = 0;
     for (i = 0; i < 10; i++) {
@@ -42,30 +68,69 @@ int main(int argc, char **argv, char **env) {
         top->eval();
         trace->dump(i * CLOCK_PERIOD);
         Verilated::timeInc(CLOCK_PERIOD);
+
+        // Salva os valores pós-avaliação para amostragem na próxima borda ativa.
+        saved_cyc   = top->cyc;
+        saved_stb   = top->stb;
+        saved_we    = top->we;
+        saved_ack   = top->ack;
+        saved_addr  = top->addr;
+        saved_data_out = top->data_out;
+        saved_data_in  = top->data_in;
+        saved_sel   = top->sel;
     }
     top->rst_n = 1;
-    
+
     // Simulação
     for (; i < sim_cycles; i++) {
         top->clk = !top->clk;
         top->eval();
 
         // DETERMINISTIC BUS TRACE EVIDENCE.
-        // Every observed cyc && stb request (on either clock phase) is logged in
-        // cycle order. This is trace evidence only: it does not prove the
-        // request was accepted on a clock edge or that ack was asserted, since
-        // ack is combinational and no ACK edge is observed here. The legacy
-        // signature line (0x3C,0x05,<cycle>) is kept unchanged for smoke detection.
-        if (top->cyc && top->stb) {
-            printf(
-                "BUS:%c,0x%08X,0x%08X,0x%08X,%d\n",
-                top->we ? 'W' : 'R',
-                top->addr,
-                top->data_out,
-                top->data_in,
-                i
-            );
+        // Emit one machine-readable legacy BUS line per accepted bus request:
+        //   cyc && stb && ack, sampled on the active (posedge) clock edge using
+        //   the pre-edge (stable) values captured at the previous half-cycle.
+        // This captures the request present at the accepting edge even when the
+        // FSM transitions out on the same edge (post-edge misattribution fix).
+        // This is trace evidence only: it does not prove protocol acceptance,
+        // behavioral qualification, or completion.
+        if (prev_clk == 0 && top->clk == 1) {  // rising edge (posedge)
+            if (saved_cyc && saved_stb && saved_ack) {
+                // Legacy BUS record (5 fields, byte-for-byte original format).
+                printf(
+                    "BUS:%c,0x%08X,0x%08X,0x%08X,%d\n",
+                    saved_we ? 'W' : 'R',
+                    saved_addr,
+                    saved_data_out,
+                    saved_data_in,
+                    i
+                );
+                // Accepted-event record: port identity, WE, addr, SEL,
+                // write/read data, cycle. Trace evidence only.
+                printf(
+                    "ACCEPTED_EVENT:%s,%c,0x%08X,0x%X,0x%08X,0x%08X,%d\n",
+                    BUS_PORT,
+                    saved_we ? 'W' : 'R',
+                    saved_addr,
+                    saved_sel,
+                    saved_data_out,
+                    saved_data_in,
+                    i
+                );
+            }
         }
+
+        // Salva os valores pós-avaliação para amostragem na próxima borda ativa.
+        saved_cyc   = top->cyc;
+        saved_stb   = top->stb;
+        saved_we    = top->we;
+        saved_ack   = top->ack;
+        saved_addr  = top->addr;
+        saved_data_out = top->data_out;
+        saved_data_in  = top->data_in;
+        saved_sel   = top->sel;
+
+        prev_clk = top->clk;
 
         if (top->cyc && top->stb && top->we) {
             if (trace_all_writes) {

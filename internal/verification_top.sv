@@ -11,6 +11,7 @@ module verification_top (
     output logic stb,
     output logic we,
     output logic [3:0] sel,
+    output logic ack,
     output logic [31:0] addr,
     output logic [31:0] data_out,
     output logic [31:0] data_in
@@ -47,6 +48,7 @@ assign cyc      = data_mem_cyc;
 assign stb      = data_mem_stb;
 assign we       = data_mem_we;
 assign sel      = data_mem_sel;
+assign ack      = data_mem_ack;
 assign addr     = data_mem_addr;
 assign data_out = data_mem_data_out;
 assign data_in  = data_mem_data_in;
@@ -55,6 +57,7 @@ assign cyc      = core_cyc;
 assign stb      = core_stb;
 assign we       = core_we;
 assign sel      = core_sel;
+assign ack      = core_ack;
 assign addr     = core_addr;
 assign data_out = core_data_out;
 assign data_in  = core_data_in;
