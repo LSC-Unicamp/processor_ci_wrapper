@@ -401,17 +401,22 @@ def validate_wrapper_simulation(
                 )
         stdout = '\n'.join(stdout_all)
         if 'Expected output reached' in stdout:
+            # VHDL signature success is smoke-only / signature-only: behavioral
+            # validation remains unsupported until an equivalent
+            # accepted-transaction oracle exists.
             return _result(
                 cpu_name,
                 wrapper,
                 config_path,
                 'pass',
-                'runtime',
-                'Expected signature found',
+                'signature',
+                'VHDL signature found (smoke-only/signature-only); not behavioral validation.',
                 stdout,
                 '\n'.join(stderr_all),
                 commands[-1][1],
                 vcd_path,
+                smoke_only=True,
+                signature_found=True,
             )
         return _result(
             cpu_name,
@@ -419,11 +424,13 @@ def validate_wrapper_simulation(
             config_path,
             'signature_missing',
             'signature',
-            'Simulation ran but expected signature not found',
+            'VHDL simulation ran but expected signature not found (signature-only validation).',
             stdout,
             '\n'.join(stderr_all),
             commands[-1][1],
             vcd_path,
+            smoke_only=False,
+            signature_found=False,
             )
 
     rendered_verification_top = build_path / 'verification_top.sv'
