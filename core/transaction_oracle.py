@@ -177,18 +177,6 @@ def compare(
         )
 
     events, malformed = parse_accepted_events(stdout)
-    if malformed is not None:
-        return OracleResult(
-            status=RESULT_MALFORMED,
-            reason=f'malformed ACCEPTED_EVENT record: {malformed}',
-            index=len(events),
-            field='<malformed>',
-            raw_line=malformed,
-            event_count=len(events),
-            expected_count=len(expected_events),
-            events=tuple(events),
-        )
-
     expected_count = len(expected_events)
     observed_count = len(events)
 
@@ -215,22 +203,6 @@ def compare(
                 events=tuple(events),
             )
 
-    if observed_count < expected_count:
-        missing = expected_events[observed_count]
-        return OracleResult(
-            status=RESULT_FAIL,
-            reason=(
-                f'missing accepted event at index {observed_count}: expected '
-                f'{missing!r} but no further event observed'
-            ),
-            index=observed_count,
-            field='<missing>',
-            expected=missing,
-            event_count=observed_count,
-            expected_count=expected_count,
-            events=tuple(events),
-        )
-
     if observed_count > expected_count:
         extra = events[expected_count]
         return OracleResult(
@@ -243,6 +215,34 @@ def compare(
             field='<extra>',
             observed=extra,
             raw_line=extra.raw_line,
+            event_count=observed_count,
+            expected_count=expected_count,
+            events=tuple(events),
+        )
+
+    if malformed is not None:
+        return OracleResult(
+            status=RESULT_MALFORMED,
+            reason=f'malformed ACCEPTED_EVENT record: {malformed}',
+            index=observed_count,
+            field='<malformed>',
+            raw_line=malformed,
+            event_count=observed_count,
+            expected_count=expected_count,
+            events=tuple(events),
+        )
+
+    if observed_count < expected_count:
+        missing = expected_events[observed_count]
+        return OracleResult(
+            status=RESULT_FAIL,
+            reason=(
+                f'missing accepted event at index {observed_count}: expected '
+                f'{missing!r} but no further event observed'
+            ),
+            index=observed_count,
+            field='<missing>',
+            expected=missing,
             event_count=observed_count,
             expected_count=expected_count,
             events=tuple(events),

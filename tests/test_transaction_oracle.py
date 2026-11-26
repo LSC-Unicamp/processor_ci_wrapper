@@ -280,6 +280,18 @@ class TransactionOracleCompareTests(unittest.TestCase):
                          (1, '<malformed>', 1))
         self.assertEqual(len(result.events), 1)
 
+    def test_earlier_mismatch_precedes_later_malformed_record(self):
+        result = compare([_evt()], _line(addr=0x44) + '\nACCEPTED_EVENT:broken\n')
+        self.assertEqual((result.status, result.index, result.field),
+                         (RESULT_FAIL, 0, 'addr'))
+        self.assertEqual(result.raw_line, _line(addr=0x44))
+
+    def test_earlier_extra_precedes_later_malformed_record(self):
+        result = compare([], _line() + '\nACCEPTED_EVENT:broken\n')
+        self.assertEqual((result.status, result.index, result.field),
+                         (RESULT_FAIL, 0, '<extra>'))
+        self.assertEqual(result.raw_line, _line())
+
     # ------------------------------------------------------------------
     # Out-of-order handling (cycle compared at the matching index).
     # ------------------------------------------------------------------
