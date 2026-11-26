@@ -242,7 +242,16 @@ def _build_wrapper(
 
     files = [os.path.relpath(f, start=processor_path) for f in files]
     config_files = config_data.get('files') or config_data.get('sim_files') or []
-    files = set(files + config_files)
+    # Stable dedupe preserving first occurrence: discovered (processed) sources
+    # keep their original order, configured files are appended only when not yet
+    # present. A plain set would lose the ordering the HDL pass produced.
+    merged_files: list[str] = []
+    seen_files: set[str] = set()
+    for source in files + config_files:
+        if source not in seen_files:
+            seen_files.add(source)
+            merged_files.append(source)
+    files = merged_files
     # Select simulation inputs according to the requested output mode.  In
     # particular, ``-sv`` may start from VHDL sources but must validate the
     # synthesized Verilog returned by ``process_verilog``.
@@ -267,10 +276,8 @@ def _build_wrapper(
         # pass is their authoritative compilation unit.
         simulation_files = [os.path.join(BUILD_DIR, f'{processor}_processed.sv')]
 
-    # Save processed files in config json with relative paths
-    config_data['files'] = files
-    with open(config_path, 'w', encoding='utf-8') as file:
-        json.dump(config_data, file, indent=4)
+    # The authored input config is never mutated or written here, on either a
+    # successful or a failed build; ``files`` is used only for this run.
 
     logging.debug(f'Extracted header:\n{header}')
 
