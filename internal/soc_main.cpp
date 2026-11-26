@@ -81,12 +81,12 @@ int main(int argc, char **argv, char **env) {
         Verilated::timeInc(CLOCK_PERIOD);
     }
 
-    // Explicit completion marker: emitted when the simulation loop terminates
-    // with reset released (rst_n high), i.e. the sim got past reset and ran to
-    // its fixed cycle bound. This proves loop termination / end-of-simulation,
-    // not protocol completion or any handshake invariant.
+    // Explicit end-of-simulation marker: emitted when the simulation loop
+    // terminates with reset released (rst_n high), i.e. the sim got past reset
+    // and ran to its fixed cycle bound. This proves loop termination /
+    // end-of-simulation, not protocol completion or any handshake invariant.
     if (top->rst_n) {
-        printf("COMPLETE,%d\n", i);
+        printf("END_OF_SIM,%d\n", i);
     }
 
     trace->close();

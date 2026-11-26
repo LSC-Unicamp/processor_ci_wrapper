@@ -25,9 +25,9 @@ class TransactionValidationTests(unittest.TestCase):
     """Unit tests for the deterministic bus-trace validator.
 
     The validator checks trace-level consistency only (observed cycles strictly
-    increasing, plus an explicit COMPLETE marker). It is NOT protocol validation:
-    no expected address/data/mask or one-response handshake invariant is
-    checked.
+    increasing, plus an explicit END_OF_SIM marker). It is NOT protocol
+    validation: no expected address/data/mask or one-response handshake
+    invariant is checked.
     """
 
     def test_known_good_trace_consistent(self):
@@ -36,7 +36,7 @@ class TransactionValidationTests(unittest.TestCase):
             + '\n'
             + _bus_line(0, 0x10, 0x0, 0xA, 20)
             + '\n'
-            + 'COMPLETE,100\n'
+            + 'END_OF_SIM,100\n'
         )
         result = _validate_transactions(stdout)
         self.assertTrue(result['ordered'])
@@ -50,7 +50,7 @@ class TransactionValidationTests(unittest.TestCase):
             '0x0000003C,0x00000005,10\n'  # legacy signature line
             + _bus_line(1, 0x3C, 0x5, 0x0, 10) + '\n'
             + _bus_line(0, 0x10, 0x0, 0xA, 5) + '\n'  # out of order
-            + 'COMPLETE,100\n'
+            + 'END_OF_SIM,100\n'
         )
         self.assertTrue(_parse_signature(stdout))
         result = _validate_transactions(stdout)
@@ -67,7 +67,7 @@ class TransactionValidationTests(unittest.TestCase):
             '0x0000003C,0x00000005,10\n'  # legacy signature line
             + _bus_line(1, 0xDEAD, 0xBEEF, 0x0, 10) + '\n'  # wrong addr/data
             + _bus_line(0, 0x10, 0x0, 0xA, 20) + '\n'
-            + 'COMPLETE,100\n'
+            + 'END_OF_SIM,100\n'
         )
         self.assertTrue(_parse_signature(stdout))
         result = _validate_transactions(stdout)
@@ -91,7 +91,7 @@ class TransactionValidationTests(unittest.TestCase):
         self.assertFalse(result['trace_consistent'])
 
     def test_no_transactions_not_trace_consistent(self):
-        result = _validate_transactions('COMPLETE,100\n')
+        result = _validate_transactions('END_OF_SIM,100\n')
         self.assertTrue(result['complete'])
         self.assertFalse(result['trace_consistent'])
 
@@ -153,22 +153,26 @@ class WrapperSimulationTransactionTests(unittest.TestCase):
             '0x0000003C,0x00000005,10\n'  # legacy signature line
             + _bus_line(1, 0x3C, 0x5, 0x0, 10) + '\n'
             + _bus_line(0, 0x10, 0x0, 0xA, 20) + '\n'
-            + 'COMPLETE,100\n'
+            + 'END_OF_SIM,100\n'
         )
         result = self._run_validated(stdout)
         self.assertEqual(result['status'], 'pass')
-        self.assertFalse(result['smoke_only'])
+        # Any signature success is smoke-only / signature-only, never full
+        # behavioral validation.
+        self.assertTrue(result['smoke_only'])
         self.assertTrue(result['signature_found'])
         self.assertTrue(result['transaction_validation']['trace_consistent'])
         self.assertTrue(result['transaction_validation']['ordered'])
         self.assertTrue(result['transaction_validation']['complete'])
+        self.assertIn('smoke-only/signature-only', result['reason'])
+        self.assertNotIn('full', result['reason'].lower())
 
     def test_signature_but_broken_is_smoke_only(self):
         stdout = (
             '0x0000003C,0x00000005,10\n'
             + _bus_line(1, 0x3C, 0x5, 0x0, 10) + '\n'
             + _bus_line(0, 0x10, 0x0, 0xA, 5) + '\n'
-            + 'COMPLETE,100\n'
+            + 'END_OF_SIM,100\n'
         )
         result = self._run_validated(stdout)
         # The legacy signature still yields a 'pass' outcome but it is labelled
@@ -178,7 +182,8 @@ class WrapperSimulationTransactionTests(unittest.TestCase):
         self.assertTrue(result['signature_found'])
         self.assertFalse(result['transaction_validation']['trace_consistent'])
         self.assertFalse(result['transaction_validation']['ordered'])
-        self.assertIn('not in order', result['reason'])
+        self.assertIn('smoke-only/signature-only', result['reason'])
+        self.assertNotIn('full', result['reason'].lower())
 
     def test_signature_plus_wrong_transaction_is_not_protocol_pass(self):
         """Negative regression: a signature is present and the trace is
@@ -189,7 +194,7 @@ class WrapperSimulationTransactionTests(unittest.TestCase):
             '0x0000003C,0x00000005,10\n'
             + _bus_line(1, 0xDEAD, 0xBEEF, 0x0, 10) + '\n'
             + _bus_line(0, 0x10, 0x0, 0xA, 20) + '\n'
-            + 'COMPLETE,100\n'
+            + 'END_OF_SIM,100\n'
         )
         result = self._run_validated(stdout)
         self.assertEqual(result['status'], 'pass')
@@ -201,9 +206,11 @@ class WrapperSimulationTransactionTests(unittest.TestCase):
         tx = result['transaction_validation']['transactions'][0]
         self.assertEqual(tx['addr'], 0xDEAD)
         self.assertEqual(tx['wdata'], 0xBEEF)
-        # Not smoke-only (trace is consistent), and explicitly not a protocol pass.
-        self.assertFalse(result['smoke_only'])
-        self.assertNotIn('protocol', result.get('level', ''))
+        # A signature plus wrong transaction does not qualify behaviorally:
+        # it is smoke-only / signature-only, never a protocol or behavioral
+        # pass. trace_consistent is evidence only.
+        self.assertTrue(result['smoke_only'])
+        self.assertIn('smoke-only/signature-only', result['reason'])
 
 
 if __name__ == '__main__':

@@ -103,11 +103,11 @@ def _parse_signature(stdout: str) -> bool:
 
 # Machine-readable behavioral bus trace lines emitted by soc_main.cpp:
 #   BUS:<W|R>,0x<addr>,0x<wdata>,0x<rdata>,<cycle>
-#   COMPLETE,<cycle>
+#   END_OF_SIM,<cycle>
 _BUS_LINE_RE = re.compile(
     r'^BUS:([WR]),(0x[0-9A-Fa-f]+),(0x[0-9A-Fa-f]+),(0x[0-9A-Fa-f]+),(\d+)\s*$'
 )
-_COMPLETE_RE = re.compile(r'^COMPLETE,(\d+)\s*$')
+_COMPLETE_RE = re.compile(r'^END_OF_SIM,(\d+)\s*$')
 
 
 def _validate_transactions(stdout: str) -> dict:
@@ -118,11 +118,11 @@ def _validate_transactions(stdout: str) -> dict:
         transaction_count: number of observed transactions
         ordered          : True when transaction cycles are strictly increasing
         complete         : True when an explicit COMPLETE marker was emitted
-        complete_cycle   : cycle of the COMPLETE marker, or None
+        complete_cycle   : cycle of the END_OF_SIM marker, or None
         trace_consistent : True when there is at least one transaction, the
-                           cycles are strictly increasing, and a COMPLETE marker
-                           was present. This is trace-level consistency only;
-                           it is NOT protocol validation (no expected
+                           cycles are strictly increasing, and an END_OF_SIM
+                           marker was present. This is trace-level consistency
+                           only; it is NOT protocol validation (no expected
                            address/data/mask or one-response handshake
                            invariant is checked).
     """
@@ -160,10 +160,11 @@ def _validate_transactions(stdout: str) -> dict:
         'complete': complete,
         'complete_cycle': complete_cycle,
         # trace_consistent is the honest, primary name (trace-level consistency
-        # only, not protocol validation). fully_valid is kept as an alias for
-        # backward compatibility with existing callers/tests.
+        # only, not protocol validation: no expected address/data/mask or
+        # one-response handshake invariant is checked). There is no fully_valid
+        # field; trace consistency is evidence only and never aliases behavioral
+        # validity.
         'trace_consistent': trace_consistent,
-        'fully_valid': trace_consistent,
     }
 
 
@@ -619,43 +620,24 @@ Memory #(
     signature_found = _parse_signature(sim_proc.stdout)
     transaction_validation = _validate_transactions(sim_proc.stdout)
 
-    if signature_found and transaction_validation['trace_consistent']:
-        return _result(
-            cpu_name,
-            wrapper,
-            config_path,
-            'pass',
-            'runtime',
-            'Full transaction validation passed (trace-level consistency: '
-            'signature confirmed, ordered bus transactions and explicit '
-            'completion; not protocol validation).',
-            sim_proc.stdout,
-            sim_proc.stderr,
-            [str(sim_executable)],
-            vcd_path,
-            smoke_only=False,
-            signature_found=True,
-            transaction_validation=transaction_validation,
-        )
-
     if signature_found:
-        # Legacy signature smoke result: the signature line was seen but the
-        # deterministic behavioral checks (ordered observed transactions and/or
-        # explicit completion) were not satisfied. This is smoke-only and must
-        # never be claimed as full or protocol validation.
-        missing = []
-        if not transaction_validation['ordered']:
-            missing.append('transactions not in order')
-        if not transaction_validation['complete']:
-            missing.append('missing explicit completion marker')
+        # Any signature success is smoke-only / signature-only. trace_consistent
+        # (when true) is trace-level evidence only: ordered cycles plus an
+        # END_OF_SIM marker. It is NOT protocol validation (no expected
+        # address/data/mask or one-response handshake invariant) and never a
+        # full behavioral pass.
+        evidence = (
+            'trace-level consistency evidence (ordered transactions + end-of-sim marker)'
+            if transaction_validation['trace_consistent']
+            else 'trace-level validation not satisfied'
+        )
         return _result(
             cpu_name,
             wrapper,
             config_path,
             'pass',
             'runtime',
-            'Signature found (smoke-only); trace-level validation not '
-            'satisfied: ' + (', '.join(missing) if missing else 'behavioral checks incomplete'),
+            f'Signature found (smoke-only/signature-only); {evidence}; not protocol validation.',
             sim_proc.stdout,
             sim_proc.stderr,
             [str(sim_executable)],
