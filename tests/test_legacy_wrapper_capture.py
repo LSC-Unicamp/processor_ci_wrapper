@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from scripts.legacy_wrapper_capture import capture_api_argv
+from scripts.legacy_wrapper_capture import capture_api_argv, compare_input_fields
 
 BASELINE = json.loads((Path(__file__).resolve().parents[1] / "docs/legacy-wrapper-effective-input-baseline.json").read_text())
 CASES = ["ibex", "neorv32", "F03x", "T02x"]
@@ -26,6 +26,20 @@ def _normalize(cmds, build_dir):
 
 
 class TestCaptureApiArgv(TestCase):
+    def test_legacy_fields_preserve_selection_and_nulls(self):
+        for case, block in BASELINE['configs'].items():
+            raw = json.loads(Path(block['config_path']).read_text())
+            with self.subTest(case=case):
+                self.assertEqual(compare_input_fields(case, block, raw), [])
+            if case == 'ibex':
+                changed = dict(raw, source_files=None)
+                self.assertTrue(any('source_files.state' in difference for difference
+                                    in compare_input_fields(case, block, changed)))
+            if case == 'T02x':
+                changed = dict(raw, connections=dict(raw['connections'], core_we='we_o'))
+                self.assertTrue(any('connections:' in difference for difference
+                                    in compare_input_fields(case, block, changed)))
+
     def test_capture_api_argv_matches_baseline(self):
         for case in CASES:
             with self.subTest(case=case):

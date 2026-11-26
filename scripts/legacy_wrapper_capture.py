@@ -13,6 +13,51 @@ from unittest import mock
 from core.hdl_process import validate_wrapper_simulation
 
 
+def compare_input_fields(case: str, baseline: dict, raw: dict) -> list[str]:
+    """Compare flat legacy inputs before API command capture.
+
+    Return deterministic field-named differences. The baseline's raw field
+    state is separate from any effective default such as include_dirs=[].
+    """
+    differences: list[str] = []
+
+    def check(name: str, actual: object, expected: object) -> None:
+        if actual != expected:
+            differences.append(f'{case}: {name}: {actual!r} != {expected!r}')
+
+    def raw_value(name: str) -> object:
+        return raw[name] if name in raw else '<omitted>'
+
+    for name, expected_state in baseline['raw_field_states'].items():
+        state = ('omitted' if name not in raw else
+                 'explicit_null' if raw[name] is None else 'present')
+        check(f'{name}.state', state, expected_state)
+
+    fields = {
+        'normal_rtl': raw.get('files', []),
+        'sim_rtl': raw.get('sim_files', []),
+        'wrapper_selected_rtl': raw.get('files') or raw.get('sim_files') or [],
+        'authored_source_files': raw.get('source_files'),
+        'selected_top': raw.get('top_module', case),
+        'include_dirs': raw.get('include_dirs'),
+        'vhdl_work_library_declared': raw.get('work_library'),
+        'vhdl_generic_map': raw.get('generic_map'),
+        'parameters': raw_value('parameters'),
+        'extra_flags': raw.get('extra_flags'),
+        'simulation_extra_flags': raw.get('simulation_extra_flags'),
+        'wrapper_simulation_flags': (raw.get('extra_flags') or []) +
+                                    (raw.get('simulation_extra_flags') or []),
+        'prefer_sim_files': raw.get('prefer_sim_files'),
+        'simulation_use_preprocessed': raw.get('simulation_use_preprocessed'),
+    }
+    for name in ('interface', 'interface_sv', 'connections',
+                 'connections_sv', 'two_memory', 'language_version'):
+        fields[name] = raw_value(name)
+    for name, actual in fields.items():
+        check(name, actual, baseline[name])
+    return differences
+
+
 def capture_api_argv(
     case: str,
     source_root: Path,
