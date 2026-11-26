@@ -1,5 +1,9 @@
 # Wrapper work coordination
 
+## Delegation reset and first acceptance gate — 2026-11-26
+
+Supervisor runs as `gpt-6-sol` High in ORCA. `/home/gabcro/Code/Processor_CI/coordination/delegation-policy-v2.md` governs future implementation tickets. Former Medium Dispatch `ctx_f4fb3e7ff49d` and its Nemotron Dispatches `ctx_8d850dcb0c0c` (oracle) and `ctx_8070d1a9b27e` (baseline regeneration) were fenced; checksummed preservation is in root coordination. Baseline regeneration had no diff at freeze. OpenCode's effective `ic-nemotron/nemotron-3.5-super-vl` model body sets `chat_template_kwargs.enable_thinking=true`, `medium_effort=false`, with context 65536; the main coordinator independently confirmed authenticated direct vLLM and OpenCode reasoning responses. No new implementation worker was launched during this reset review. The pure oracle and real trace test increment was accepted as commit `6d571b1` after supervisor corrections and independent regressions; it remains trace evidence only.
+
 Updated 2026-11-26. Scope: this Wrapper worktree only. Source of cross-tool configuration contract: RV-Bench `docs/audits/configuration-consolidation/`; the main coordinator owns CFG-01 decisions.
 
 ## Baseline and findings
@@ -127,3 +131,21 @@ Launched local supervised OpenCode Dispatch `ctx_8d850dcb0c0c` / task `task_f94f
 Main independently accepted `08a375a` after four real Verilator fixture passes and accepted `8b679a8` as an API capture, with final `main.py` argv equivalence still open. It requested a checked-in read-only regeneration command/test and normalized source root plus build dir before CFG-02 argv acceptance. A separate local no-commit OpenCode Dispatch `ctx_8070d1a9b27e` / task `task_d42075706f7d` launched with receipt-confirmed `ic-nemotron/nemotron-3.5-super-vl`, scoped only to the capture script/test and paired baseline documents. It must avoid the active oracle worker's files. Supervisor review and rerun remain pending. Keep ibex source precedence, neorv32 work-library, VHDL generic, and Dual-memory distinctions explicit.
 
 Main reports neutral package `89ac119` now has an explicit Wrapper files-first pre-discovery projection matching all five pinned copied capture cases (17 package tests). This is a **shadow match**, not a production parser/argv switch. The capture worker was told that omitted `include_dirs` must retain raw omission/null state separately from `main.py`'s effective `[]`; SOURCE_ROOT and BUILD_DIR both need stable normalization. Final `main.py` command and VHDL generic/library comparisons remain open.
+
+## First reset-gate review and accepted commit — 2026-11-26
+
+The preserved oracle worker `ctx_8d850dcb0c0c` left `core/transaction_oracle.py` and `tests/test_transaction_oracle.py` untracked, plus imports in `tests/test_accepted_bus_trace.py`. Independent review found that comparator length checks ran before shared-prefix field checks, hiding an earlier mismatch behind a later missing/extra event; malformed parsing discarded valid preceding events. The supervisor fixed both and added focused tests. It also pinned explicit expected events and exact cycles for the immediate ACK, delayed ACK, no ACK and back-to-back real Verilator fixtures. The separate baseline-regeneration Dispatch `ctx_8070d1a9b27e` left no diff, so no baseline regeneration work was accepted.
+
+| Check | Independent result |
+| --- | --- |
+| `python -m unittest discover -s tests -p 'test_transaction_oracle.py' -q` | 26 passed |
+| `python -m unittest discover -s tests -p 'test_accepted_bus_trace.py' -q` | 4 real Verilator fixtures passed, 23.846 s |
+| `python -m unittest discover -s tests -p 'test_regression_fixtures.py' -q` | 4 real Verilator legacy fixtures passed, 18.102 s |
+| Full `python -m unittest discover -s tests -q` | 76 passed, 44.530 s |
+| Diff review and serial commit | `6d571b1 Add trace-only expected accepted-event oracle` |
+
+`compare(None, stdout)` remains `unsupported`; an explicit empty plan expects zero events; malformed lines preserve prior parsed evidence. The oracle is pure and is not wired into `core/hdl_process.py`; signature success remains `smoke_only=True`. The real trace tests establish exact emitted records for synthetic fixtures. They do not establish a response-cardinality invariant, explicit testcase completion, a production behavioral gate, real-core correctness or VHDL parity. No `protocol_pass` or `directed_pass` claim follows.
+
+## Reconciled roadmap and pending decisions
+
+`processorci_wrapper_roadmap.md` now marks config immutability, stable selected-source ordering, synthetic fixtures and this trace-only oracle as completed increments while retaining original phases and WRAP-01/02/03 IDs. Section 14 has bounded next tickets and acceptance criteria. Immediate eligible work is WRAP-01-T2, a test-side accepted-event negative against the existing signature-pass/extra-write fixture, and WRAP-02-T1a, a read-only reproducible validation-API capture. Before either implementation delegation, supervisor must inspect exact source and fixture output and provide code/test design under policy v2; no worker has been assigned yet. WRAP-01-T3 needs the main coordinator's Wishbone timing and split-interface/storage decision. WRAP-01-T4 and WRAP-03 report promotion require a separately reviewed response monitor and report contract. CFG-01 permits neutral package shadow comparison, while production Wrapper remains on legacy inputs pending CFG-02 exact final `main.py` argv and VHDL library/generic comparison. Inspector remains untouched.
