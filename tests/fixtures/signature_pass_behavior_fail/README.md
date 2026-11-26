@@ -6,9 +6,22 @@
 ## Purpose
 Signature-pass-but-behavior-fail regression fixture.
 
-A `processorci_top` that writes to the target address (`0x3C`) after reset, but with the WRONG data (`0x00000009` instead of the expected `0x00000005`). Because the address matches, a naive signature-only certification (scanning output for the address `0x3C`) would report this as passing — this is where a signature pass hides a fault. The real validation logic, `_parse_signature`, requires BOTH the address (`0x3C`) AND the data (`0x5`) to match `EXPECTED_SIGNATURE == (0x3C, 0x5)`, so `signature_found` is `False` and the result is `signature_missing` at stage `signature`.
+This `processorci_top` writes the EXPECTED signature (addr `0x3C`, data `0x5`) after
+reset, so `_parse_signature` recognizes the expected signature `(0x3C, 0x5)` and
+reports `signature_found=True`. It ALSO performs an additional WRONG/unexpected bus
+transaction — a second write to addr `0x3C` with the wrong data `0x00000009`.
 
-This guards against regressions where a wrapper appears to pass a superficial signature check but fails the actual validation — it exercises actual validation logic, not signature-only certification.
+The intent is that a signature pass does NOT imply clean behavior: the design emits
+the expected signature yet also performs a wrong transaction. However, the current
+validator has NO expected-transaction oracle (it only checks trace-level
+consistency: ordered cycles + end-of-sim marker), so it cannot turn the wrong
+transaction into a behavioral fail. Any signature success is reported as smoke-only
+(`pass`, smoke_only=True). Hence this fixture is **behavior-unqualified**: the
+signature passes, but the additional wrong transaction means the behavior must not
+be trusted, and no behavioral pass/failure is asserted.
+
+This guards against regressions where a signature pass is mistaken for a full
+behavioral pass.
 
 ## Fixture manifest (WRAP-01 / P0)
 | Field | Value |
@@ -18,24 +31,28 @@ This guards against regressions where a wrapper appears to pass a superficial si
 | exact config | `wrapper_path` = this fixture's `processorci_top.sv`; `files_list` = `[]`; `include_flags` = `[]`; `memory_file` = `internal/memory.hex` (default) |
 | compiler / simulator | Verilator (verified 5.054) |
 | memory image | `internal/memory.hex` (default signature test image) |
-| expected transaction list | `BUS:W,0x0000003C,0x00000009,0x00000000,<cycle>` (address matches target, data is wrong), followed by `COMPLETE,<cycle>` |
-| failure category | known-failing integration — `signature_missing` at stage `signature` (signature-pass hides a fault) |
-| expected signature | `(0x3C, 0x5)` — NOT produced (data is `0x9`, not `0x5`) |
+| expected transaction list | `BUS:W,0x0000003C,0x00000005,0x00000000,<cycle>` (expected signature), followed by `BUS:W,0x0000003C,0x00000009,0x00000000,<cycle>` (additional wrong transaction at the target address), cycles strictly increasing, followed by `END_OF_SIM,<cycle>` |
+| failure category | known-failing integration — behavior-unqualified: signature passes, wrong transaction present, no behavioral oracle |
+| expected signature | `(0x3C, 0x5)` — produced (in addition to a wrong transaction) |
 
 ## Files
-- `processorci_top.sv` — the wrapper / `processorci_top` source (writes addr `0x3C` with data `0x9`).
+- `processorci_top.sv` — the wrapper / `processorci_top` source (writes the expected signature `0x3C,0x5` plus an additional wrong transaction `0x3C,0x9`).
 - `README.md` — this manifest.
 
 ## Expected validation result (`core.hdl_process.validate_wrapper_simulation`)
 | Field | Expected value |
 |-------|----------------|
-| status | `signature_missing` |
-| stage | `signature` |
-| smoke_only | `False` |
-| signature_found | `False` |
-| transaction_validation.fully_valid | `False` |
-| reason | `Simulation ran but expected signature not found` |
-| stdout evidence | contains `0000003C` (address present — naive scan would pass) and `00000009` (wrong data), does NOT contain `00000005` |
+| status | `pass` |
+| stage | `runtime` |
+| smoke_only | `True` (signature-smoke; not a full behavioral pass) |
+| signature_found | `True` |
+| transaction_validation.trace_consistent | `True` (ordered cycles + end-of-sim marker; trace-level evidence only) |
+| reason | contains `Signature found (smoke-only/signature-only)` and `not protocol validation` |
+| stdout evidence | contains `0000003C` and `00000005` (expected signature) AND `00000009` (additional wrong transaction) |
 
 ## Gate alignment
-This is the pinned "signature pass hides a fault" case: a naive address-only scan reports a signature pass, but the real `_parse_signature` (full address + data match) fails. The test asserts both that the address `0000003C` is present (proving the harness emitted the write) and that `00000005` is absent (proving the behavior fault), so the result is `signature_missing`, not a behavioral pass.
+This is the pinned "signature pass hides a fault" case: the expected signature is
+produced (so `_parse_signature` hits), yet an additional wrong/unexpected bus
+transaction is also emitted. The current validator reports smoke-only `pass`
+because there is no expected-transaction oracle; no behavioral pass/failure is
+asserted. This fixture is NOT a behavioral pass and must not be treated as one.

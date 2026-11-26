@@ -3,7 +3,7 @@
 Every fixture in this directory is **SYNTHETIC**: an explicit, model-free regression fixture. No external core commit, RTL repo, Ollama, or network access is required. Synthetic fixtures cannot count as a real core regression; they are pinned regression cases only.
 
 ## Purpose
-These fixtures are used by `tests/test_regression_fixtures.py`. They exercise the **real** validation logic in `core/hdl_process.py` (`validate_wrapper_simulation`): Verilator compilation, simulation execution, `_parse_signature` (full address + data match), and behavioral transaction validation — **not** signature-only certification.
+These fixtures are used by `tests/test_regression_fixtures.py`. They exercise the **real** validation logic in `core/hdl_process.py` (`validate_wrapper_simulation`): Verilator compilation, simulation execution, `_parse_signature` (full address + data match), and observed BUS trace evidence. A separate test-side oracle compares expected transactions; the production validator remains signature-only for success.
 
 ## Convention
 Each fixture is a subdirectory containing:
@@ -16,23 +16,24 @@ The `wrapper_path` passed to `validate_wrapper_simulation` is the `processorci_t
 
 | Fixture | Origin | Intended status | Intended stage | What it validates |
 |---------|--------|-----------------|----------------|-------------------|
-| `known_good` | synthetic | `pass` | `runtime` | A correct wrapper produces the expected signature `(0x3C, 0x5)` with ordered transactions + `COMPLETE` → full behavioral `pass` (not smoke-only). |
+| `known_good` | synthetic | `pass` (smoke-only) | `runtime` | Produces the expected signature `(0x3C, 0x5)`; signature-smoke example only, no behavioral oracle, no behavioral pass/failure asserted. |
 | `known_failing_compile` | synthetic | `compile_error` | `compile` | Invalid SystemVerilog fails Verilator compilation before simulation. |
 | `known_failing_signature` | synthetic | `signature_missing` | `signature` | Valid wrapper that simulates but never produces the signature `(0x3C, 0x5)`. |
-| `signature_pass_behavior_fail` | synthetic | `signature_missing` | `signature` | Address matches target (`0x3C`) but data is wrong (`0x9`): a naive address-only scan would pass, but `_parse_signature` requires both addr AND data. |
+| `signature_pass_behavior_fail` | synthetic | `pass` (smoke-only) | `runtime` | Produces the expected signature `(0x3C, 0x5)` PLUS an additional wrong transaction `0x3C,0x9`; behavior-unqualified, no behavioral oracle, no behavioral pass/failure asserted. |
 
 ## Expected result fields (provenance)
 Each assertion checks the structured result dict returned by `validate_wrapper_simulation`:
 - `status` — e.g. `pass`, `compile_error`, `signature_missing`
 - `stage` — e.g. `runtime`, `compile`, `signature`
 - `reason` — human-readable diagnostic/provenance string
-- `smoke_only` — `False` when the result rests on full behavioral validation; `True` only when it rests on the legacy signature alone
+- `smoke_only` — `True` for every current signature success; no production behavioral gate exists yet
 - `signature_found` — whether `_parse_signature` found `(0x3C, 0x5)`
-- `transaction_validation.fully_valid` — whether ordered accepted transactions + explicit completion were observed
+- `transaction_validation.trace_consistent` — whether ordered transactions + end-of-sim marker were observed (trace-level evidence only, NOT protocol validation)
 
 ## Gate alignment (WRAP-01 / P0)
-- The pinned known-good case passes the named bus invariant (ordered accepted transactions + explicit completion) under the supported profile; its signature hit is a full `pass`, not `smoke_pass` only.
-- The pinned `signature_pass_behavior_fail` case fails the named bus invariant: a signature pass would hide a fault, but real validation reports `signature_missing`.
+- The pinned `known_good` case produces the expected signature `(0x3C, 0x5)` but is reported smoke-only because the validator has no behavioral oracle; it is NOT a full behavioral pass.
+- The pinned `signature_pass_behavior_fail` case produces the expected signature PLUS an additional wrong transaction; it is reported smoke-only and is behavior-unqualified — no behavioral pass/failure is asserted.
+- The pinned `known_failing_compile` and `known_failing_signature` cases are known-failing integration cases.
 - All fixtures are labeled synthetic and are not real core regressions.
 
 ## Notes

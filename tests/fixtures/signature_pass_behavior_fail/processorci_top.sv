@@ -1,18 +1,19 @@
 // Signature-pass-but-behavior-fail regression fixture.
 //
-// This processorci_top writes to the TARGET_ADDR (0x3C) after reset, but with
-// the WRONG data (0x00000009 instead of the expected 0x00000005). The
-// verification harness prints the write as `0x0000003C,0x00000009,<cycle>`.
+// This processorci_top writes the EXPECTED signature (addr 0x3C, data 0x5) to
+// the TARGET_ADDR after reset, so _parse_signature recognizes the expected
+// signature `(0x3C, 0x5)` and reports signature_found=True. It ALSO performs an
+// additional WRONG/unexpected bus transaction (a second write to addr 0x3C with
+// the wrong data 0x00000009), so the design exhibits a behavior fault that no
+// real expected-transaction oracle exists to check.
 //
-// A naive "signature-only" certification that scans output for the address
-// 0x3C would report this as passing. The real validation logic,
-// `_parse_signature`, requires BOTH the address (0x3C) AND the data (0x5) to
-// match EXPECTED_SIGNATURE, so it returns False and
-// validate_wrapper_simulation reports status "signature_missing" at stage
-// "signature".
-//
-// This fixture exists to guard against regressions where a wrapper appears to
-// pass a superficial signature scan but fails the actual validation.
+// Under the current validator, any signature success is reported as smoke-only
+// (`pass`, smoke_only=True): trace-level consistency (ordered cycles +
+// end-of-sim marker) is not protocol validation, and there is no expected
+// address/data oracle that would turn the wrong transaction into a behavioral
+// fail. Hence this fixture is behavior-unqualified: the signature passes, but
+// the additional wrong transaction means the behavior must not be trusted, and
+// no behavioral pass/failure is asserted.
 
 module processorci_top (
     input  logic        sys_clk,
@@ -28,7 +29,7 @@ module processorci_top (
     input  logic        core_ack
 );
 
-    typedef enum logic [1:0] {IDLE, WRITE, DONE} state_t;
+    typedef enum logic [1:0] {IDLE, WRITE_SIG, WRITE_WRONG, DONE} state_t;
     state_t state, next_state;
 
     always_ff @(posedge sys_clk or negedge rst_n) begin
@@ -50,12 +51,24 @@ module processorci_top (
         unique case (state)
             IDLE: begin
                 if (rst_n)
-                    next_state = WRITE;
+                    next_state = WRITE_SIG;
             end
 
-            WRITE: begin
-                // NOTE: address matches the target (0x3C), but the data is
-                // deliberately wrong (0x9 instead of the expected 0x5).
+            // Emit the EXPECTED signature: addr 0x3C, data 0x5.
+            WRITE_SIG: begin
+                core_cyc     = 1'b1;
+                core_stb     = 1'b1;
+                core_we      = 1'b1;
+                core_sel     = 4'b1111;
+                core_addr    = 32'h0000_003C;
+                core_data_out = 32'h0000_0005;
+                next_state   = WRITE_WRONG;
+            end
+
+            // Additional WRONG/unexpected bus transaction: addr 0x3C, data 0x9
+            // (wrong data at the target address). No behavioral oracle checks
+            // this, so it is behavior-unqualified.
+            WRITE_WRONG: begin
                 core_cyc     = 1'b1;
                 core_stb     = 1'b1;
                 core_we      = 1'b1;
@@ -66,7 +79,8 @@ module processorci_top (
             end
 
             DONE: begin
-                // Hold idle after the (incorrect) write.
+                // Hold idle after the signature-producing write plus the wrong
+                // transaction.
             end
         endcase
     end

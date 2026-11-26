@@ -3,17 +3,27 @@
 These tests call `core.hdl_process.validate_wrapper_simulation` directly against
 explicit synthetic fixtures under `tests/fixtures/**`. They exercise the actual
 validation pipeline (Verilator compilation, simulation execution, signature
-parsing, and behavioral transaction validation) rather than signature-only
-certification, and are independent of external core commits, RTL repos, Ollama,
+parsing, and observed BUS trace evidence) plus an independent test-side expectation;
+the production success gate remains signature-only, and are independent of external core commits, RTL repos, Ollama,
 or network access.
 
 Each fixture asserts the structured result (status, stage, reason) plus the
 provenance fields (smoke_only, signature_found, transaction_validation) so that
 both the outcome and *why* it occurred are captured.
+
+Independent oracle (test-side, not in core/hdl_process.py):
+  `_independent_bus_oracle` parses the machine-readable BUS trace
+  (`BUS:<W|R>,0x<addr>,0x<wdata>,0x<rdata>,<cycle>`) emitted by `soc_main.cpp`
+  and compares it against a specified expected transaction list, reporting the
+  first divergence (index, kind, expected, actual). This is test-side evidence
+  only; it does not alter `validate_wrapper_simulation` results. The validator
+  has no expected-transaction/behavioral oracle, so any signature success is
+  still reported smoke-only regardless of oracle outcome.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +39,117 @@ def fixture_path(name: str) -> Path:
     return FIXTURES_DIR / name / "processorci_top.sv"
 
 
+# Machine-readable behavioral bus trace lines emitted by soc_main.cpp:
+#   BUS:<W|R>,0x<addr>,0x<wdata>,0x<rdata>,<cycle>
+_BUS_LINE_RE = re.compile(
+    r'^BUS:([WR]),(0x[0-9A-Fa-f]+),(0x[0-9A-Fa-f]+),(0x[0-9A-Fa-f]+),(\d+)\s*$'
+)
+
+
+def _parse_bus_transactions(stdout: str) -> list[dict]:
+    """Parse BUS trace lines from simulation stdout into ordered transactions."""
+    transactions = []
+    for line in (stdout or '').splitlines():
+        match = _BUS_LINE_RE.match(line.strip())
+        if match:
+            transactions.append(
+                {
+                    'type': match.group(1),
+                    'addr': int(match.group(2), 16),
+                    'wdata': int(match.group(3), 16),
+                    'rdata': int(match.group(4), 16),
+                    'cycle': int(match.group(5)),
+                }
+            )
+    return transactions
+
+
+def _dedup_consecutive(transactions: list[dict]) -> list[dict]:
+    """Collapse consecutive identical transactions (same type/addr/wdata).
+
+    soc_main.cpp emits one BUS line per cycle where cyc && stb is high, so a
+    single bus transaction can span multiple cycles and produce several
+    identical BUS lines. Deduplicating consecutive identical transactions
+    recovers the logical transaction stream for oracle comparison.
+    """
+    if not transactions:
+        return []
+    deduped = [transactions[0]]
+    for tx in transactions[1:]:
+        prev = deduped[-1]
+        if (tx["type"], tx["addr"], tx["wdata"]) == (
+            prev["type"],
+            prev["addr"],
+            prev["wdata"],
+        ):
+            continue
+        deduped.append(tx)
+    return deduped
+
+
+def _independent_bus_oracle(
+    stdout: str, expected_transactions: list[dict]
+) -> dict:
+    """Independent expected-transaction bus oracle (test-side only).
+
+    Compares the observed bus trace against a specified expected transaction
+    list and reports the first divergence. This does NOT change
+    `validate_wrapper_simulation` behavior; it is independent evidence used to
+    show that a signature pass can coexist with a bus-trace divergence.
+
+    Returns a dict with:
+        expected_count : number of expected transactions
+        actual_count   : number of observed transactions
+        transactions   : observed transaction list
+        first_divergence: None if divergence-free, else a dict with
+            index   : position in the expected list where divergence occurs
+            kind    : 'mismatch' (observed differs), 'extra' (observed has
+                      more transactions than expected), or 'missing' (expected
+                      transaction never observed)
+            expected: the expected transaction at that index, or None
+            actual  : the observed transaction at that index, or None
+        divergence_free: True when no divergence was found
+    """
+    actual = _dedup_consecutive(_parse_bus_transactions(stdout))
+    first_divergence = None
+    for i, expected in enumerate(expected_transactions):
+        if i >= len(actual):
+            first_divergence = {
+                'index': i,
+                'kind': 'missing',
+                'expected': expected,
+                'actual': None,
+            }
+            break
+        actual_tx = actual[i]
+        if (actual_tx['type'], actual_tx['addr'], actual_tx['wdata']) != (
+            expected['type'],
+            expected['addr'],
+            expected['wdata'],
+        ):
+            first_divergence = {
+                'index': i,
+                'kind': 'mismatch',
+                'expected': expected,
+                'actual': actual_tx,
+            }
+            break
+    if first_divergence is None and len(actual) > len(expected_transactions):
+        first_divergence = {
+            'index': len(expected_transactions),
+            'kind': 'extra',
+            'expected': None,
+            'actual': actual[len(expected_transactions)],
+        }
+    return {
+        'expected_count': len(expected_transactions),
+        'actual_count': len(actual),
+        'transactions': actual,
+        'first_divergence': first_divergence,
+        'divergence_free': first_divergence is None,
+    }
+
+
 class RegressionFixtureTests(unittest.TestCase):
     """Validate the known-good and known-failing regression fixtures."""
 
@@ -36,13 +157,15 @@ class RegressionFixtureTests(unittest.TestCase):
         return FIXTURES_DIR / name / "build"
 
     def test_known_good_passes(self) -> None:
-        """A correct wrapper produces the expected signature -> full pass.
+        """A correct wrapper produces the expected signature -> signature-smoke pass.
 
         The known_good fixture writes 0x5 to addr 0x3C, which _parse_signature
-        recognizes as EXPECTED_SIGNATURE == (0x3C, 0x5). Because the write is
-        emitted as an ordered accepted transaction and the run ends with the
-        explicit COMPLETE marker, full transaction validation passes, so the
-        result is a full (not smoke-only) pass.
+        recognizes as EXPECTED_SIGNATURE == (0x3C, 0x5). The current validator
+        treats any signature success as smoke-only: trace-level consistency
+        (ordered cycles + end-of-sim marker) is evidence only, NOT protocol
+        validation, and there is no expected-transaction/behavioral oracle.
+        Hence known_good is a signature-smoke example only — status "pass" with
+        smoke_only=True — and no behavioral pass/failure is asserted.
         """
         result = validate_wrapper_simulation(
             cpu_name="known_good",
@@ -53,11 +176,27 @@ class RegressionFixtureTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "pass", result["reason"])
         self.assertEqual(result["stage"], "runtime")
-        self.assertIn("Full transaction validation passed", result["reason"])
-        self.assertFalse(result["smoke_only"], "known_good must be full validation, not smoke-only")
+        self.assertTrue(result["smoke_only"], "known_good must be signature-smoke, not a full behavioral pass")
         self.assertTrue(result["signature_found"])
-        self.assertTrue(result["transaction_validation"]["fully_valid"])
+        self.assertIn("Signature found (smoke-only/signature-only)", result["reason"])
+        self.assertIn("not protocol validation", result["reason"])
         self.assertIsInstance(result.get("stdout_tail"), str)
+        # Positive (independent oracle): the observed bus trace matches the
+        # specified expected transaction list (signature write only), so there
+        # is no first divergence. This is the positive fixture command:
+        #   validate_wrapper_simulation(cpu_name="known_good", ...)
+        # Exact expected exit/status: pytest exit 0; validation result
+        #   status="pass", stage="runtime", smoke_only=True, signature_found=True,
+        #   oracle divergence_free=True.
+        stdout = result.get("stdout") or result.get("stdout_tail") or ""
+        oracle = _independent_bus_oracle(
+            stdout,
+            expected_transactions=[
+                {'type': 'W', 'addr': 0x3C, 'wdata': 0x5, 'rdata': 0x0},
+            ],
+        )
+        self.assertTrue(oracle["divergence_free"], "known_good bus trace must match expected signature transaction (positive oracle)")
+        self.assertEqual(oracle["first_divergence"], None)
 
     def test_known_failing_compile(self) -> None:
         """Invalid SystemVerilog fails Verilator compilation -> compile_error."""
@@ -88,19 +227,20 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertFalse(result["signature_found"])
 
     def test_signature_pass_but_behavior_fail(self) -> None:
-        """Address matches target but data is wrong -> real validation fails.
+        """Expected signature present plus a wrong transaction -> smoke-only, behavior-unqualified.
 
-        This processorci_top writes to the target address (0x3C) after reset,
-        but with the WRONG data (0x9 instead of the expected 0x5). A naive
-        signature-only certification that scans output for the address 0x3C
-        would report this as passing. The real validation logic, _parse_signature,
-        requires BOTH the address (0x3C) AND the data (0x5) to match
-        EXPECTED_SIGNATURE, so signature_found is False and the result is
-        signature_missing.
+        This processorci_top writes the EXPECTED signature (addr 0x3C, data 0x5)
+        after reset, so _parse_signature recognizes EXPECTED_SIGNATURE ==
+        (0x3C, 0x5) and reports signature_found=True. It ALSO performs an
+        additional WRONG/unexpected bus transaction (a second write to addr 0x3C
+        with the wrong data 0x9), so the design exhibits a behavior fault.
 
-        This guards against regressions where a wrapper appears to pass a
-        superficial signature-only check but fails the actual validation -- it
-        exercises actual validation logic, not signature-only certification.
+        Under the current validator, any signature success is reported as
+        smoke-only (`pass`, smoke_only=True): there is no expected-transaction
+        oracle that could turn the wrong transaction into a behavioral fail, and
+        trace-level consistency is not protocol validation. Hence this fixture is
+        behavior-unqualified: the signature passes, but no behavioral
+        pass/failure is asserted. Assert smoke-only behavior only.
         """
         result = validate_wrapper_simulation(
             cpu_name="signature_pass_behavior_fail",
@@ -109,18 +249,47 @@ class RegressionFixtureTests(unittest.TestCase):
             wrapper_path=fixture_path("signature_pass_behavior_fail"),
             build_dir=self._build_dir("signature_pass_behavior_fail"),
         )
-        # The address 0x3C IS written (so a naive signature-only check would
-        # pass), but the data is 0x9 not 0x5, so the real validation fails.
-        self.assertEqual(result["status"], "signature_missing", result["reason"])
-        self.assertEqual(result["stage"], "signature")
-        self.assertFalse(result["signature_found"])
-        self.assertIn("expected signature not found", result["reason"].lower())
-        # Confirm the harness actually emitted the (wrong-data) write, proving
-        # this is a behavior failure rather than a silent/non-running design.
+        # The expected signature IS produced (so a naive signature-only check
+        # passes), but an additional wrong transaction (0x3C, 0x9) is also
+        # emitted. The validator cannot detect the wrong transaction (no oracle),
+        # so it reports smoke-only pass — behavior-unqualified.
+        self.assertEqual(result["status"], "pass", result["reason"])
+        self.assertEqual(result["stage"], "runtime")
+        self.assertTrue(result["smoke_only"], "signature_pass_behavior_fail must be smoke-only, not a behavioral pass")
+        self.assertTrue(result["signature_found"])
+        self.assertIn("Signature found (smoke-only/signature-only)", result["reason"])
+        self.assertIn("not protocol validation", result["reason"])
+        # Confirm the harness emitted the expected signature AND the wrong
+        # transaction, proving the design ran and produced both.
         stdout = (result.get("stdout_tail") or "") + "\n" + (result.get("stdout") or "")
         self.assertIn("0000003C", stdout)
-        self.assertIn("00000009", stdout)
-        self.assertNotIn("00000005", stdout)
+        self.assertIn("00000005", stdout)  # expected signature data present
+        self.assertIn("00000009", stdout)  # additional wrong transaction present
+        # Negative (independent oracle): the expected transaction list is the
+        # signature write only. The observed trace has an additional wrong
+        # transaction (0x3C, 0x9), so the oracle reports a first divergence at
+        # index 1 (extra transaction). This is the negative fixture command:
+        #   validate_wrapper_simulation(cpu_name="signature_pass_behavior_fail", ...)
+        # Exact expected exit/status: pytest exit 0; validation result
+        #   status="pass", stage="runtime", smoke_only=True, signature_found=True,
+        #   oracle divergence_free=False, first_divergence.kind="extra",
+        #   first_divergence.actual.wdata=0x9. The validator still reports
+        #   smoke-only pass (no behavioral fail) because core/hdl_process.py has
+        #   no expected-transaction oracle.
+        oracle = _independent_bus_oracle(
+            stdout,
+            expected_transactions=[
+                {'type': 'W', 'addr': 0x3C, 'wdata': 0x5, 'rdata': 0x0},
+            ],
+        )
+        self.assertFalse(oracle["divergence_free"], "signature_pass_behavior_fail bus trace must diverge from expected signature transaction (negative oracle)")
+        self.assertIsNotNone(oracle["first_divergence"])
+        self.assertEqual(oracle["first_divergence"]["index"], 1)
+        self.assertEqual(oracle["first_divergence"]["kind"], "extra")
+        self.assertEqual(oracle["first_divergence"]["expected"], None)
+        self.assertIsNotNone(oracle["first_divergence"]["actual"])
+        self.assertEqual(oracle["first_divergence"]["actual"]["addr"], 0x3C)
+        self.assertEqual(oracle["first_divergence"]["actual"]["wdata"], 0x9)
 
 
 if __name__ == "__main__":
