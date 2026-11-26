@@ -1,5 +1,7 @@
 # ProcessorCI Wrapper — Development Roadmap
 
+Project-manager progress tracker: [Wrapper checklist](docs/project-progress-checklist.md). Update its accepted sub-items and evidence as implementation commits land; keep phase and M1–M4 gates open until their full criteria pass.
+
 **Status:** Active plan; implementation and evidence tracked in `docs/wrapper-coordination.md`
 **Reviewed:** 2026-11-26
 **Repository:** https://github.com/LSC-Unicamp/processor_ci_wrapper

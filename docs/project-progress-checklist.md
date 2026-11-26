@@ -1,0 +1,96 @@
+# Wrapper project progress checklist
+
+Snapshot: 2026-11-26, accepted implementation baseline `3671ce0`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
+
+**How to read and maintain this:** `[x]` means the precise sub-item was accepted at the cited commit. `[ ]` means that acceptance gate remains open, even if related code exists. The Wrapper supervisor updates the affected item, commit evidence, remaining gate and snapshot HEAD after each accepted implementation or feature checkpoint. A checked prerequisite does not check its parent phase or M1–M4 milestone. Apply [testing policy v3](/home/gabcro/Code/Processor_CI/coordination/testing-policy-v3.md): focused validation for the assembled feature, broader regression at a justified milestone, and real RTL only when behavior/mapping requires it. Do not use worker self-report alone. Inspector implementation remains outside current scope.
+
+## Phase 0 — reproducible baseline and contracts (in progress)
+
+### Accepted groundwork
+
+- [x] Keep authored legacy core JSON immutable during candidate generation, including failed attempts; preserve selected authored RTL order and append discovered extras in order. `f6e949d` and coordination review.
+- [x] Pin synthetic known-good, compile-failing, signature-missing and signature-pass/extra-transaction fixtures with honest synthetic provenance. `dca0243`; [fixture notes](../tests/fixtures/README.md).
+- [x] Freeze five representative legacy input/status projections (`ibex`, `neorv32`, `vexriscv_minimal`, `F03x`, `T02x`) and four available validation-API command lists without executing HDL. `8b679a8`, `4e9f1c6`.
+- [x] Reproduce the five-case read-only validation-API capture from pinned sources with source-root/build-dir normalization; mark missing generated VexRiscv RTL unavailable and reject command drift. `6e4a25a`, `2dfb007`, `4e9f1c6`.
+- [x] Capture the pinned `neorv32` `main.py` validation-call boundary and three exact mocked GHDL argv lists with 20 ordered authored RTL files. The effective library is `work` although the config declares `neorv32`; no compiler ran. `52b199e`, `3671ce0`.
+
+### Remaining Phase 0 acceptance
+
+- [ ] Expand the pinned corpus to supported Wishbone, AHB, AXI/AXI-Lite, unified/split memory and Verilog/SV/VHDL cases with source revision, toolchain, generated wrapper and execution evidence.
+- [ ] Classify the first existing RV32I workload failure after signature success, separating wrapper, core, harness and environment evidence.
+- [ ] Define versioned `InterfaceSpec`, `ConnectionPlan` and `ValidationReport` contracts, allowed ports, clock/reset, address, endian, byte-mask and completion semantics.
+- [ ] Prove failed generation never changes source RTL or known-good wrapper artifacts and establish a deterministic model-free `--validate` path for existing wrappers.
+
+## Phase 1 / WRAP-01 — behavioral qualification (in progress; M1 open)
+
+### Accepted trace and smoke foundations
+
+- [x] Label SV and VHDL signature success as `smoke_only`; a fixed-cycle end marker is `END_OF_SIM`, not proof of testcase completion. `146b7ca`, `0a31315`.
+- [x] Emit accepted Wishbone-like bus records at active clock edges with pre-edge `cyc && stb && ack`, port identity and byte select while retaining legacy BUS output. Immediate, delayed, no-ACK and back-to-back synthetic Verilator traces were reviewed. `08a375a`.
+- [x] Parse and compare an **explicit** ordered expected accepted-event plan (port, direction, address, mask, applicable data, cycle and exact count); preserve malformed and first-divergence evidence. `6d571b1`, `334d13c`.
+- [x] Demonstrate that the pinned signature-pass fixture can emit an extra wrong accepted write while production still returns smoke-only; the test-side oracle rejects the extra event. `7ac0f2c`, `96a806e`.
+
+### Required before behavioral or protocol pass
+
+- [ ] Settle the supported Wishbone timing profile and distinguish bus-interface count from memory-storage organization with the cross-tool CFG-01 decision. `WRAP-01-T3` design gate.
+- [ ] Add a per-port request/ACK/response monitor with reset epochs, stalled-signal stability, one response per request, duplicate/lost/unsolicited response checks and exact accepted/complete semantics. `WRAP-01-T3`.
+- [ ] Use a deterministic variable-latency memory responder, including delayed ACK, consecutive requests, split ports, backpressure, mask/data and out-of-range/alignment behavior under a defined profile.
+- [ ] Run a directed workload with an independent expected transaction/memory-response plan and explicit testcase completion; a signature-pass/extra-transaction case must fail the same gate that a positive fixture passes. `WRAP-01-T4`.
+- [ ] Add the minimum ALU, load/store, branch/jump, read-after-write, separate-memory and final-state workload set specified in the roadmap; do not infer core ISA correctness solely from Wrapper traces.
+- [ ] Separate strict simulation from compatibility mode, review `--no-assert`, blackboxing, injected defines and broad warning suppressions, and retain per-test build path, timeout and status.
+- [ ] Achieve equivalent VHDL/GHDL runtime evidence and report levels before claiming language parity. Current VHDL success is signature-only.
+- [ ] Close M1 only when a reusable, response-aware validator rejects known broken wrappers and reports per-test evidence without treating the target signature store as full validation.
+
+## Phase 2 — deterministic interface extraction and generation (in progress; M2 open)
+
+- [x] Preserve legacy configured source-list precedence/order and keep authored `source_files` separate from RTL closure during current candidate generation. `f6e949d`; this is input hygiene, not typed generation.
+- [ ] Extract top ports, hierarchy, resolved width/type, parameter/generic values, clocks/reset and bus role from HDL tooling rather than relying only on regex.
+- [ ] Distinguish supported Wishbone, AXI/AXI-Lite, AHB and custom variants explicitly; keep unknown/ambiguous states instead of defaulting to Wishbone.
+- [ ] Define and validate typed `InterfaceSpec` and `ConnectionPlan` mappings for names, direction, width, role, duplicate drivers, transformations and required/unconnected signals. `WRAP-01-T5` / M2.
+- [ ] Verify actual split/unified instruction/data interface topology independently of legacy `two_memory=false` and resolve `F03x`, `T02x`, `neorv32` null/dual conflicts without silent correction.
+- [ ] Generate wrappers in isolated candidate output, validate source/config digests before promotion and reproduce known-good generated wrappers under pinned inputs.
+
+## Phase 3 — optional agent-driven creation and repair (open; M3 open)
+
+- [ ] Remove hardcoded Ollama endpoint/model defaults from deterministic generation and provide model-neutral CLI or optional MCP tools with typed inputs/errors.
+- [ ] Use bounded inspect → plan → edit → validate → diagnose/retry with minimal context, disposable worktree patches and reviewable provenance.
+- [ ] Demonstrate repair of curated real mapping failures without allowing agents to alter tests/references, disable assertions or self-approve failures.
+
+## Phase 4 / WRAP-02 — bus adapters, VHDL and nonintrusive integration (in progress)
+
+### Accepted compatibility evidence
+
+- [x] Capture exact **validation-API** command shapes for four available pinned configs and classify VexRiscv generation as unavailable until its recipe runs. `4e9f1c6`.
+- [x] Capture one mocked final `main.py` → GHDL validation path for `neorv32`: ordered sources, Dual-interface harness selection and effective `--work=work`. `3671ce0`; this is a call/argv prerequisite, not executable equivalence.
+
+### Remaining WRAP-02 gates
+
+- [ ] Capture actual generated-wrapper `main.py` argv after deterministic source preparation and mapping for representative SV and VHDL configs, then classify every difference from the API baseline. `WRAP-02-T1b`.
+- [ ] Use a generic-bearing VHDL fixture to compare instance `generic_map`, effective GHDL work library, source library tags, frontend flags and exact command order. `WRAP-02-T2`.
+- [ ] Run real GHDL mapping/runtime parity only after equivalent accepted-event/response evidence exists; retain signature-only status until then.
+- [ ] Audit Wishbone timing and AXI/AHB protocol adapters, explicit unsupported protocols, byte versus word addresses, 32/64-bit widths/masks, reset and separate/unified memories using independent protocol fixtures.
+
+## Phase 5 / WRAP-03 — ProcessorCI Tests and consumer handoff (open)
+
+- [ ] Define stable test manifests (ISA requirement, image, layout, completion, reference and timeout) and run a representative qualification subset through the Wrapper simulator.
+- [ ] Publish an immutable integration report tied to authored input, source and effective-job digests, commands, artifacts, transaction evidence and per-test status. `WRAP-03-T1`.
+- [ ] Distinguish mapping, bus, harness/environment, core behavior and unknown failures only when evidence supports the classification; preserve first-failure trace for later repair.
+- [ ] Deliver a typed handoff to NTV, Inspector and Tests after shared report-contract decisions; reject stale digests. Inspector implementation remains outside this work.
+
+## Phase 6 — reproducibility and qualification (open)
+
+- [ ] Pin real representative core revisions, tools, seeds, wrappers, memory images and status reports beyond the current synthetic/API capture set.
+- [ ] Maintain CI tiers for quick unit/schema checks, simulator protocol checks, selected core integration and broader benchmark on demand; use risk-based testing rather than full-suite runs per micro-task.
+- [ ] Validate negative wiring mutations and benchmark known-good versus known-bad wrappers under the same supported protocol profile.
+- [ ] Establish stage resource limits, reproducible cache keys, documented manual/agent modes and artifact promotion policy.
+
+## Phase 7 — optional advanced scope (open)
+
+- [ ] Multi-core/SoC boundaries, multiple clocks/reset domains, complex/burst buses, FPGA hardware qualification and multi-tool agent planning as demand justifies. No current completion claim.
+
+## Shared configuration migration gates (open)
+
+- [ ] `CFG-02`: compare final effective Wrapper source selection, flags, VHDL generics/library and generated-wrapper argv against legacy behavior before a production consumer switch. The current five-case API projection is a partial shadow baseline only.
+- [ ] `WRAP-01`: separate memory organization from bus-interface count, retain explicit null bindings and validate typed topology/ports after CFG-01/02 contract decisions.
+- [ ] `WRAP-02`: move timeout/program/backend policy into a reproducible effective job while preserving legacy compatibility and nonintrusive integration.
+- [ ] `WRAP-03`: publish the reviewed integration report and typed consumer reference only after behavioral/report acceptance. No Inspector edits in this phase.

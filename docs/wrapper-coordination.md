@@ -1,5 +1,7 @@
 # Wrapper work coordination
 
+Project-manager tracker: [project-progress-checklist.md](project-progress-checklist.md). After each accepted Wrapper increment, update its matching checked sub-item, evidence commit and remaining gate; do not check a phase/M1–M4 from partial work or a worker self-report. Keep mocked argv, trace-only evidence and behavioral qualification distinct under testing policy v3.
+
 ## Delegation reset and first acceptance gate — 2026-11-26
 
 Supervisor runs as `gpt-6-sol` High in ORCA. `/home/gabcro/Code/Processor_CI/coordination/delegation-policy-v2.md` governs future implementation tickets. Former Medium Dispatch `ctx_f4fb3e7ff49d` and its Nemotron Dispatches `ctx_8d850dcb0c0c` (oracle) and `ctx_8070d1a9b27e` (baseline regeneration) were fenced; checksummed preservation is in root coordination. Baseline regeneration had no diff at freeze. OpenCode's effective `ic-nemotron/nemotron-3.5-super-vl` model body sets `chat_template_kwargs.enable_thinking=true`, `medium_effort=false`, with context 65536; the main coordinator independently confirmed authenticated direct vLLM and OpenCode reasoning responses. No new implementation worker was launched during this reset review. The pure oracle and real trace test increment was accepted as commit `6d571b1` after supervisor corrections and independent regressions; it remains trace evidence only.
