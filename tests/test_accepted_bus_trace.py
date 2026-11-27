@@ -125,7 +125,7 @@ def _parse_wb_edge_lines(stdout):
     return events
 
 
-def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges=False):
+def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges=False, second_memory=False):
     """Compile verification_top.sv + soc_main.cpp + the given processor +
     memory directly with Verilator, run the simulation, return stdout.
 
@@ -133,6 +133,10 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges
     ``TRACE_WB_EDGES=1`` is passed to the simulation executable only; compiler
     flags and fixture RTL are unchanged. When false, the existing invocation
     is preserved.
+
+    When ``second_memory`` is true, the Verilator HDL flag
+    ``-DENABLE_SECOND_MEMORY`` is added right before ``-CFLAGS`` so the harness
+    elaborates the split data_mem port; when false the command is unchanged.
     """
     with tempfile.TemporaryDirectory(prefix='accepted-bus-trace-') as td:
         root = Path(td)
@@ -175,8 +179,10 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges
             'verification_top.sv',
             'processorci_top.sv',
             'memory.sv',
-            '-CFLAGS', '-std=c++17',
         ]
+        if second_memory:
+            verilator_cmd.append('-DENABLE_SECOND_MEMORY')
+        verilator_cmd.extend(['-CFLAGS', '-std=c++17'])
         compile_proc = subprocess.run(
             verilator_cmd, cwd=root, capture_output=True, text=True
         )
@@ -474,6 +480,58 @@ endmodule
 
         # Default (unflagged) run must not emit any WB_EDGE record.
         self.assertNotIn('WB_EDGE', stdout)
+
+    # ------------------------------------------------------------------
+    # Split port: core and data_mem accepted at the same cycle.
+    # ------------------------------------------------------------------
+    def test_split_port_accepted_same_cycle(self):
+        """A core write and a data_mem write accepted at the same cycle in
+        split mode produce one WB_EDGE completion per port and a selected
+        (data_mem) ACCEPTED_EVENT only."""
+        stdout = _compile_and_run(
+            (FIXTURE_DIR / 'processorci_top_split.sv').read_text(encoding='utf-8'),
+            self._STANDARD_MEMORY_SV,
+            sim_cycles=200,
+            trace_wb_edges=True,
+            second_memory=True,
+        )
+
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 1), ('data_mem', 1)))
+        self.assertEqual(len(response.completions), 2)
+        cycles = {c.cycle for c in response.completions}
+        self.assertEqual(
+            len(cycles), 1, f'completions must share one cycle: {response.completions}'
+        )
+        by_port = {c.port: c for c in response.completions}
+        self.assertIn('core', by_port)
+        self.assertIn('data_mem', by_port)
+        core = by_port['core']
+        data_mem = by_port['data_mem']
+        self.assertTrue(core.we)
+        self.assertEqual(core.addr, 0x0000_003C)
+        self.assertEqual(core.sel, 0xF)
+        self.assertEqual(core.wdata, 0x0000_0005)
+        self.assertTrue(data_mem.we)
+        self.assertEqual(data_mem.addr, 0x0000_0044)
+        self.assertEqual(data_mem.sel, 0x3)
+        self.assertEqual(data_mem.wdata, 0x0000_0009)
+
+        # Selected-only ACCEPTED_EVENT: one data_mem write at addr 0x44/data 9.
+        accepted = _parse_accepted_events(stdout)
+        self.assertEqual(
+            len(accepted), 1, f'expected exactly 1 ACCEPTED_EVENT, got {len(accepted)}: {accepted}'
+        )
+        port, we, addr, sel, wdata, rdata, cycle = accepted[0]
+        self.assertEqual(port, 'data_mem')
+        self.assertTrue(we)
+        self.assertEqual(addr, 0x0000_0044)
+        self.assertEqual(sel, 0x3)
+        self.assertEqual(wdata, 0x0000_0009)
+        self.assertEqual(cycle, next(iter(cycles)))
+
+        self.assertRegex(stdout, r'END_OF_SIM,\d+')
 
 
 if __name__ == '__main__':
