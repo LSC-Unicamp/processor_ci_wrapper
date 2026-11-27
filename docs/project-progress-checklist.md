@@ -1,6 +1,6 @@
 # Wrapper project progress checklist
 
-Snapshot: 2026-11-27, accepted implementation baseline `b5ede85`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
+Snapshot: 2026-11-27, accepted implementation baseline `955c4ba`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
 
 **How to read and maintain this:** `[x]` means the precise sub-item was accepted at the cited commit. `[ ]` means that acceptance gate remains open, even if related code exists. The Wrapper supervisor updates the affected item, commit evidence, remaining gate and snapshot HEAD after each accepted implementation or feature checkpoint. A checked prerequisite does not check its parent phase or M1–M4 milestone. Apply [testing policy v3](/home/gabcro/Code/Processor_CI/coordination/testing-policy-v3.md): focused validation for the assembled feature, broader regression at a justified milestone, and real RTL only when behavior/mapping requires it. Do not use worker self-report alone. Inspector implementation remains outside current scope.
 
@@ -29,6 +29,7 @@ Snapshot: 2026-11-27, accepted implementation baseline `b5ede85`. Scope sources:
 - [x] Emit accepted Wishbone-like bus records at active clock edges with pre-edge `cyc && stb && ack`, port identity and byte select while retaining legacy BUS output. Immediate, delayed, no-ACK and back-to-back synthetic Verilator traces were reviewed. `08a375a`.
 - [x] Parse and compare an **explicit** ordered expected accepted-event plan (port, direction, address, mask, applicable data, cycle and exact count); preserve malformed and first-divergence evidence. `6d571b1`, `334d13c`.
 - [x] Demonstrate that the pinned signature-pass fixture can emit an extra wrong accepted write while production still returns smoke-only; the test-side oracle rejects the extra event. `7ac0f2c`, `96a806e`.
+- [x] Emit opt-in pre-edge `WB_EDGE` records for the harness-selected port while preserving legacy output; synthetic immediate, delayed and absent ACK fixtures show the expected edge evidence, and an unflagged fixture emits none. `955c4ba`; this is a WRAP-01-T3 instrumentation increment, not a response monitor or protocol pass.
 
 ### Required before behavioral or protocol pass
 
