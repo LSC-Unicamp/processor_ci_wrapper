@@ -125,7 +125,7 @@ def _parse_wb_edge_lines(stdout):
     return events
 
 
-def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges=False, second_memory=False):
+def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges=False, second_memory=False, reset_at_cycle=None, reset_rising_edges=0):
     """Compile verification_top.sv + soc_main.cpp + the given processor +
     memory directly with Verilator, run the simulation, return stdout.
 
@@ -133,6 +133,13 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges
     ``TRACE_WB_EDGES=1`` is passed to the simulation executable only; compiler
     flags and fixture RTL are unchanged. When false, the existing invocation
     is preserved.
+
+    When ``reset_at_cycle`` is not None, a copied process environment is passed
+    to the simulation executable with ``TEST_RESET_AT_CYCLE`` and
+    ``TEST_RESET_RISING_EDGES`` set to the supplied integers as strings,
+    directing soc_main.cpp to assert/release reset around the given cycle.
+    This is combined with ``trace_wb_edges`` handling; when neither trace nor
+    reset is requested, the existing invocation (env=None) is preserved.
 
     When ``second_memory`` is true, the Verilator HDL flag
     ``-DENABLE_SECOND_MEMORY`` is added right before ``-CFLAGS`` so the harness
@@ -195,9 +202,13 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges
 
         sim_exe = build_dir / 'Vverification_top'
         env = None
-        if trace_wb_edges:
+        if trace_wb_edges or reset_at_cycle is not None:
             env = os.environ.copy()
-            env['TRACE_WB_EDGES'] = '1'
+            if trace_wb_edges:
+                env['TRACE_WB_EDGES'] = '1'
+            if reset_at_cycle is not None:
+                env['TEST_RESET_AT_CYCLE'] = str(int(reset_at_cycle))
+                env['TEST_RESET_RISING_EDGES'] = str(int(reset_rising_edges))
         run_proc = subprocess.run(
             [str(sim_exe)], cwd=root, capture_output=True, text=True,
             timeout=60,
@@ -416,6 +427,78 @@ endmodule
             sum(1 for e in active if e['ack'] == 1), 1,
             f'only the accepting edge may have ack=1: {active}',
         )
+
+        self.assertIn('0x00000040,0x00000007,', stdout)
+        self.assertRegex(stdout, r'END_OF_SIM,\d+')
+
+    # ------------------------------------------------------------------
+    # Reset cancels a pending delayed-ACK request.
+    # ------------------------------------------------------------------
+    def test_reset_cancels_pending_request(self):
+        """A reset asserted while a delayed-ACK core request is pending cancels
+        it, and a fresh request completes after reset release in a new epoch."""
+        processor_top = (FIXTURE_DIR / 'processorci_top_delayedack.sv').read_text(encoding='utf-8')
+        memory = (FIXTURE_DIR / 'memory_delayedack.sv').read_text(encoding='utf-8')
+
+        stdout = _compile_and_run(
+            processor_top, memory, sim_cycles=200, trace_wb_edges=True,
+            reset_at_cycle=14, reset_rising_edges=2,
+        )
+
+        wb_edges = _parse_wb_edge_lines(stdout)
+
+        # Pre-reset: an active core request at cycle 12 with ack=0.
+        pre_reset = [e for e in wb_edges if e['cycle'] == 12 and e['port'] == 'core']
+        self.assertEqual(
+            len(pre_reset), 1,
+            f'expected exactly one core WB_EDGE at cycle 12, got {len(pre_reset)}: {wb_edges}',
+        )
+        self.assertEqual(pre_reset[0]['rst_n'], 1)
+        self.assertEqual(pre_reset[0]['cyc'], 1)
+        self.assertEqual(pre_reset[0]['stb'], 1)
+        self.assertEqual(pre_reset[0]['ack'], 0)
+        self.assertEqual(pre_reset[0]['addr'], 0x0000_0040)
+        self.assertEqual(pre_reset[0]['we'], 1)
+        self.assertEqual(pre_reset[0]['sel'], 0xF)
+        self.assertEqual(pre_reset[0]['wdata'], 0x0000_0007)
+
+        # Reset-low WB_EDGE rows exactly at cycles 14 and 16.
+        reset_rows = [e for e in wb_edges if not e['rst_n']]
+        self.assertEqual(
+            [e['cycle'] for e in reset_rows], [14, 16],
+            f'expected reset-low WB_EDGE cycles [14, 16], got '
+            f'{[e["cycle"] for e in reset_rows]}: {wb_edges}',
+        )
+        for e in reset_rows:
+            self.assertEqual(e['port'], 'core')
+            self.assertEqual(e['rst_n'], 0)
+
+        # monitor: pass with exactly one completion in epoch 1 at cycle 24.
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 1),))
+        self.assertEqual(len(response.completions), 1)
+        completion = response.completions[0]
+        self.assertEqual(completion.port, 'core')
+        self.assertEqual(completion.epoch, 1)
+        self.assertEqual(completion.cycle, 24)
+        self.assertEqual(completion.addr, 0x0000_0040)
+        self.assertTrue(completion.we)
+        self.assertEqual(completion.sel, 0xF)
+        self.assertEqual(completion.wdata, 0x0000_0007)
+        self.assertEqual(completion.rdata, 0)
+
+        # Exactly one selected ACCEPTED_EVENT at cycle 24.
+        accepted = _parse_accepted_events(stdout)
+        self.assertEqual(len(accepted), 1, f'expected exactly 1 ACCEPTED_EVENT, got {len(accepted)}: {accepted}')
+        port, we, addr, sel, wdata, rdata, cycle = accepted[0]
+        self.assertEqual(port, 'core')
+        self.assertTrue(we)
+        self.assertEqual(addr, 0x0000_0040)
+        self.assertEqual(sel, 0xF)
+        self.assertEqual(wdata, 0x0000_0007)
+        self.assertEqual(rdata, 0)
+        self.assertEqual(cycle, 24)
 
         self.assertIn('0x00000040,0x00000007,', stdout)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
