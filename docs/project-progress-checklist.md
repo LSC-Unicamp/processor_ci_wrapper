@@ -33,7 +33,7 @@ Snapshot: 2026-11-27, accepted implementation baseline `955c4ba`. Scope sources:
 
 ### Required before behavioral or protocol pass
 
-- [ ] Settle the supported Wishbone timing profile and distinguish bus-interface count from memory-storage organization with the cross-tool CFG-01 decision. `WRAP-01-T3` design gate. A [provisional classic edge profile](wishbone-edge-profile.md) now defines synthetic-fixture semantics; shared acceptance remains open.
+- [x] Settle the supported Wishbone timing profile and distinguish bus-interface count from memory-storage organization for `WRAP-01-T3`: the main coordinator's 2026-11-27 timing decision adopts the [classic edge profile](wishbone-edge-profile.md) for synthetic fixtures and keeps interface count independent of backing storage. This decision does not establish any pinned core's timing variant.
 - [ ] Add a per-port request/ACK/response monitor with reset epochs, stalled-signal stability, one response per request, duplicate/lost/unsolicited response checks and exact accepted/complete semantics. `WRAP-01-T3`.
 - [ ] Use a deterministic variable-latency memory responder, including delayed ACK, consecutive requests, split ports, backpressure, mask/data and out-of-range/alignment behavior under a defined profile.
 - [ ] Run a directed workload with an independent expected transaction/memory-response plan and explicit testcase completion; a signature-pass/extra-transaction case must fail the same gate that a positive fixture passes. `WRAP-01-T4`.
