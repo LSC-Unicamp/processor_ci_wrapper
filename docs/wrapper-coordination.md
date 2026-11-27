@@ -1,5 +1,13 @@
 # Wrapper work coordination
 
+## WRAP-02-T2 required generic selection gate — 2026-11-26
+
+Accepted production commit `e70ee04` makes `generate_instance_vhdl` reject required generic declarations without explicit, non-null `generic_map` values before wrapper rendering or GHDL. The pinned `neorv32_cpu` declares 47 required generics without source defaults, while its base operational config has `parameters={}` and omits `generic_map`. CFG-01 keeps selected design values distinct from catalog declarations/defaults; the overlay wrapper's defaults are evidence of an existing preset, not selections in this authored core config. This increment does not infer values from the catalog, overlay, `parameters`, or a new schema.
+
+The focused pinned test confirms the base config now names missing `HART_ID` and late `NUM_HW_TRIGGERS` without writing a wrapper or invoking simulation. A disposable config with 47 explicit test-only values parsed from the pinned overlay proceeds through real `main.py` generation and GHDL source/harness imports to the next elaboration error: `ibus_rsp_i` receives an invalid scalar because connection inference was deliberately mocked to `{}`. No missing generic actual remains in that compiler result, but component binding and bus mapping are not proven. High-risk config/mapping validation used `test_make_wrapper.py` (3 tests), `test_main_vhdl_call_capture.py` (3 tests), `test_pinned_neorv32_library_gate.py` (1 real GHDL test) and `test_vhdl_executable_mapping.py` (1 synthetic GHDL test); all passed, as did `git diff --check`. No broad suite ran.
+
+The frozen historical `--work=work` baseline and its CFG-02 command drift remain open. Reviewed CPU selected values, deterministic connections, final harness execution, other pinned libraries, CFG-02 equivalence and behavioral protocol qualification remain open; production VHDL validation remains signature smoke-only.
+
 ## WRAP-02-T2 explicit source-library forwarding — 2026-11-26
 
 Accepted production commit `8461dc6` forwards an explicit VHDL `work_library` from `main.py::_build_wrapper` through `simulate_to_check` to the existing `validate_wrapper_simulation` library split. Configs without that field retain the default call shape, and authored JSON is not rewritten. The pinned neorv32 main-path compiler check now imports its 20 sources with `--work=neorv32`, imports generated wrapper and harness files with `--work=work`, and reaches GHDL elaboration errors for missing mandatory CPU generic actuals, including late `NUM_HW_TRIGGERS`; the old `cannot find resource library "neorv32"` error is absent. Connection inference is mocked to `{}` because the pinned config has no deterministic connection map, so this does not establish wiring or runtime behavior.
