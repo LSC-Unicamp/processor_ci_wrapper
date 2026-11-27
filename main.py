@@ -386,6 +386,8 @@ def _build_wrapper(
         {'vhdl_work_library': config_data['work_library']}
         if is_vhdl and config_data.get('work_library') else {}
     )
+    if is_vhdl and 'wrapper_generic_map' in config_data:
+        vhdl_library_kwargs['vhdl_generics'] = config_data['wrapper_generic_map']
     simulate_to_check(
         processor,
         simulation_files,

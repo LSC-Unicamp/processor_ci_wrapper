@@ -83,6 +83,20 @@ def _vhdl_assignment(target: str, expression) -> str:
     return f'{target} <= {_vhdl_literal(value)};'
 
 
+def _vhdl_record_input_connection(port: str, fields: dict) -> str:
+    """Render explicitly named input record members as a VHDL aggregate."""
+    if not fields:
+        raise ValueError(f'Empty VHDL record connection for {port}')
+    members = []
+    for name, expression in fields.items():
+        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', name):
+            raise ValueError(f'Invalid VHDL record member for {port}: {name!r}')
+        if not isinstance(expression, str) or not expression.strip() or '\n' in expression or ';' in expression:
+            raise ValueError(f'Invalid VHDL record expression for {port}.{name}')
+        members.append(f'{name} => {expression.strip()}')
+    return '(' + ', '.join(members) + ')'
+
+
 def is_identifier(tok):
     return bool(re.match(r'^[A-Za-z_]\w*$', tok))
 
@@ -931,7 +945,11 @@ def generate_instance_vhdl(
             else:
                 conn = wrapper_connection(mapped_wrapper)
         elif port in mapping:
-            if mapping[port] is None or mapping[port] == '' or mapping[port] == 'null':
+            if isinstance(mapping[port], dict):
+                if direction != 'in':
+                    raise ValueError(f'VHDL record connection requires an input port: {port}')
+                conn = _vhdl_record_input_connection(port, mapping[port])
+            elif mapping[port] is None or mapping[port] == '' or mapping[port] == 'null':
                 conn = ''
             else:
                 conn = str(mapping[port])

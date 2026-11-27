@@ -140,6 +140,54 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
                 pinned['config_sha256'],
             )
 
+            # The image's first instruction loads x11 with 5 and its fifth
+            # stores x11 to byte address 0x3c. That independently predicts
+            # the harness marker, but does not qualify the bus protocol.
+            image = (Path(__file__).resolve().parents[1] / 'internal/memory.hex').read_text().splitlines()
+            self.assertEqual((image[0], image[4]), ('00500593', '02b02e23'))
+            candidate['wrapper_generic_map'] = {'PIPELINED_WISHBONE': True}
+            candidate['connections'] = {
+                'core_addr': 'ibus_req_o.addr',
+                'core_data_out': 'ibus_req_o.data',
+                'core_sel': 'ibus_req_o.ben',
+                'core_stb': 'ibus_req_o.stb',
+                'core_we': 'ibus_req_o.rw',
+                'core_cyc': '1',
+                'data_mem_addr': 'dbus_req_o.addr',
+                'data_mem_data_out': 'dbus_req_o.data',
+                'data_mem_sel': 'dbus_req_o.ben',
+                'data_mem_stb': 'dbus_req_o.stb',
+                'data_mem_we': 'dbus_req_o.rw',
+                'data_mem_cyc': '1',
+                'ibus_rsp_i': {
+                    'ack': 'core_ack_mux', 'err': "'0'", 'data': 'core_data_in_mux',
+                },
+                'dbus_rsp_i': {
+                    'ack': 'data_mem_ack_mux', 'err': "'0'", 'data': 'data_mem_data_in_mux',
+                },
+            }
+            candidate_path.write_text(json.dumps(candidate), encoding='utf-8')
+            observed.clear()
+            with mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
+                    mock.patch.object(hdl_process, '_run_capture', side_effect=run_bounded):
+                main._build_wrapper(
+                    str(candidate_config), 'neorv32', 10, 'unused',
+                    str(source_root), str(output), False, False,
+                )
+            self.assertEqual([result.returncode for result in observed], [0, 0, 0, 0])
+            self.assertIn('Expected output reached', observed[-1].stdout)
+            waveform = (root / 'effective_build/build/top.vcd').read_text(encoding='utf-8')
+            ack_signal = re.search(
+                r'\$var\s+\w+\s+1\s+(\S+)\s+core_ack_mux\s+\$end',
+                waveform,
+            )
+            self.assertIsNotNone(ack_signal)
+            self.assertRegex(waveform, rf'(?m)^1{re.escape(ack_signal.group(1))}$')
+            self.assertEqual(
+                hashlib.sha256(config_path.read_bytes()).hexdigest(),
+                pinned['config_sha256'],
+            )
+
 
 if __name__ == '__main__':
     unittest.main()

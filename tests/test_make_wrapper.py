@@ -96,6 +96,26 @@ class VhdlGenericMappingTests(unittest.TestCase):
         self.assertIn('ibus_rsp_i => rsp_terminate_c', instance)
         self.assertIn('ibus_req_o => open', instance)
 
+    def test_record_input_accepts_named_member_connections(self) -> None:
+        header = """library custom_lib;
+        use custom_lib.bus_pkg.all;
+        entity cpu is
+          port (clk_i : in std_logic;
+                ibus_rsp_i : in bus_rsp_t);
+        end entity;"""
+        instance, *_ = generate_instance_vhdl(header, {
+            'ibus_rsp_i': {
+                'ack': 'core_ack_mux', 'err': "'0'",
+                'data': 'core_data_in_mux',
+            },
+        })
+        self.assertIn(
+            "ibus_rsp_i => (ack => core_ack_mux, err => '0', data => core_data_in_mux)",
+            instance,
+        )
+        with self.assertRaisesRegex(ValueError, 'Empty VHDL record connection'):
+            generate_instance_vhdl(header, {'ibus_rsp_i': {}})
+
     def test_named_source_library_uses_direct_entity_binding(self) -> None:
         header = """library ieee;
         use ieee.std_logic_1164.all;

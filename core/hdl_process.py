@@ -1232,6 +1232,7 @@ def simulate_to_check(
     is_vhdl: bool = False,
     extra_flags: list[str] | None = None,
     vhdl_work_library: str | None = None,
+    vhdl_generics: dict[str, object] | None = None,
 ):
     result = validate_wrapper_simulation(
         cpu_name=cpu_name,
@@ -1243,6 +1244,7 @@ def simulate_to_check(
         build_dir=BUILD_DIR,
         extra_flags=extra_flags,
         vhdl_work_library=vhdl_work_library,
+        vhdl_generics=vhdl_generics,
     )
     if result['status'] == 'pass':
         return True
