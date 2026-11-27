@@ -1,5 +1,11 @@
 # Wrapper work coordination
 
+## WRAP-02-T2 pinned neorv32 compiler gates — 2026-11-26
+
+Accepted test commit `5568994` checks the pinned neorv32 config SHA-256 and source Git revision, drives its 20 selected VHDL files through actual `main.py` extraction and wrapper rendering, then runs the real GHDL 6.0.0 compiler boundary through `validate_wrapper_simulation`. The config omits connections, so `connect_interfaces` is mocked to `{}` to avoid model inference; `main.simulate_to_check` is mocked so the test can inspect both library assignments with separate build directories. The current effective `--work=work` path fails at elaboration because pinned RTL names the absent `neorv32` library. Assigning the 20 sources to `--work=neorv32` lets source import and harness import complete, then elaboration fails because the generated CPU component has no actuals for mandatory generics including `HART_ID` and the later `NUM_HW_TRIGGERS`. The test captures the split source/harness compile commands and confirms authored config immutability.
+
+This medium-risk pinned-source mapping prerequisite used one focused executable test: `python -m unittest discover -s tests -p 'test_pinned_neorv32_library_gate.py' -q` passed 1 test in 0.136 s; `git diff --check` passed. No full suite or behavioral RTL run was warranted. Effective `--work=work` mismatch, deterministic connection and generic assignments, final `main.py` harness parity, other pinned source library classification, CFG-02 equivalence and protocol qualification remain open; production VHDL validation remains signature smoke-only.
+
 ## WRAP-02-T2 executable synthetic generic mapping — 2026-11-26
 
 The prior Gemma worker's unfinished executable experiment was not accepted. Review of the preserved change found that its core declared no generics and emitted its marker unconditionally; its broadened signature parser could accept unrelated hex text. After confirming the coordinator's patch/archive preservation, this worker removed those unaccepted worktree edits and resumed from clean `fc7db2d`.
