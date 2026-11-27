@@ -19,7 +19,7 @@ BASELINE = Path(__file__).resolve().parents[1] / 'docs' / 'legacy-wrapper-effect
 
 class PinnedNeorv32LibraryGateTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ghdl'), 'GHDL is unavailable')
-    def test_missing_selected_generics_then_explicit_values_reach_compiler(self):
+    def test_missing_selections_then_disposable_candidate_runs_final_harness(self):
         pinned = json.loads(BASELINE.read_text(encoding='utf-8'))['configs']['neorv32']
         config_path = Path(pinned['config_path'])
         source_root = Path(pinned['source_root'])
@@ -98,19 +98,17 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             candidate_path.write_text(json.dumps(candidate), encoding='utf-8')
 
             real_run_capture = hdl_process._run_capture
-            compiled = []
+            observed = []
 
-            def compile_only(command, cwd, env=None, timeout=None):
-                if '-r' in command:
-                    return subprocess.CompletedProcess(command, 0, '', '')
-                result = real_run_capture(command, cwd, env=env, timeout=timeout)
-                compiled.append(result)
+            def run_bounded(command, cwd, env=None, timeout=None):
+                result = real_run_capture(command, cwd, env=env, timeout=5)
+                observed.append(result)
                 return result
 
             with mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
                     mock.patch.object(hdl_process, '_run_capture',
-                                      side_effect=compile_only) as capture, \
-                    mock.patch.object(hdl_process.logger, 'error'):
+                                      side_effect=run_bounded) as capture, \
+                    mock.patch.object(hdl_process.logger, 'error') as failure_log:
                 with self.assertRaises(subprocess.CalledProcessError) as raised:
                     main._build_wrapper(
                         str(candidate_config), 'neorv32', 10, 'unused',
@@ -123,8 +121,12 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             self.assertIn('NUM_HW_TRIGGERS => 0', rendered)
             self.assertNotIn('no actual for constant interface',
                              raised.exception.stderr)
-            self.assertEqual([result.returncode for result in compiled], [0, 0, 0])
-            self.assertNotIn('not bound', compiled[-1].stderr)
+            self.assertEqual([result.returncode for result in observed], [0, 0, 0, 1])
+            self.assertNotIn('not bound', observed[2].stderr)
+            self.assertIn('Timeout waiting for expected output', observed[3].stdout)
+            self.assertIn('Timeout waiting for expected output', raised.exception.output)
+            self.assertEqual(failure_log.call_args.args[1:3],
+                             ('runtime', 'runtime_error'))
 
             commands = [call.args[0] for call in capture.call_args_list]
             self.assertEqual(len(commands), 4)
