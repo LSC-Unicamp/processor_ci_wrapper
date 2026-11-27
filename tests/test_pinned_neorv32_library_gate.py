@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -11,7 +12,6 @@ from unittest import mock
 
 import main
 from core import hdl_process
-from core.hdl_process import validate_wrapper_simulation
 
 
 BASELINE = Path(__file__).resolve().parents[1] / 'docs' / 'legacy-wrapper-effective-input-baseline.json'
@@ -19,7 +19,7 @@ BASELINE = Path(__file__).resolve().parents[1] / 'docs' / 'legacy-wrapper-effect
 
 class PinnedNeorv32LibraryGateTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ghdl'), 'GHDL is unavailable')
-    def test_effective_work_library_then_missing_cpu_generic_actuals(self):
+    def test_missing_selected_generics_then_explicit_values_reach_compiler(self):
         pinned = json.loads(BASELINE.read_text(encoding='utf-8'))['configs']['neorv32']
         config_path = Path(pinned['config_path'])
         source_root = Path(pinned['source_root'])
@@ -40,39 +40,40 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / 'output'
-            # The pinned config omits connections and would otherwise call a
-            # model. This empty map isolates compiler library/generic gates;
-            # it does not establish bus wiring or behavior.
+            # The pinned config omits connections. An empty map isolates the
+            # generic gate without inferring bus wiring from a model.
             with mock.patch.object(main, 'connect_interfaces', return_value={}), \
                     mock.patch.object(main, 'simulate_to_check') as simulation:
-                main._build_wrapper(
-                    str(config_path.parent), 'neorv32', 10, 'unused',
-                    str(source_root), str(output), False, False,
-                )
+                with self.assertRaises(ValueError) as missing:
+                    main._build_wrapper(
+                        str(config_path.parent), 'neorv32', 10, 'unused',
+                        str(source_root), str(output), False, False,
+                    )
+            simulation.assert_not_called()
+            self.assertIn('Missing required VHDL generic values for neorv32_cpu:',
+                          str(missing.exception))
+            self.assertIn('HART_ID', str(missing.exception))
+            self.assertIn('NUM_HW_TRIGGERS', str(missing.exception))
+            self.assertFalse((output / 'neorv32.vhd').exists())
 
-            simulation.assert_called_once()
-            args, kwargs = simulation.call_args
-            self.assertEqual(args[1], selected)
-            self.assertEqual(kwargs, {
-                'second_memory': True, 'is_vhdl': True, 'extra_flags': [],
-                'vhdl_work_library': 'neorv32',
-            })
-            wrapper = output / 'neorv32.vhd'
-            self.assertTrue(wrapper.is_file())
-
-            def compile_with(work_library, build_name):
-                return validate_wrapper_simulation(
-                    'neorv32', selected, args[2], wrapper_path=wrapper,
-                    build_dir=root / build_name, second_memory=True,
-                    is_vhdl=True, timeout=15,
-                    vhdl_work_library=work_library,
-                )
-
-            legacy = compile_with(None, 'legacy_work')
-            self.assertEqual((legacy['status'], legacy['stage']),
-                             ('compile_error', 'compile'))
-            self.assertIn('cannot find resource library "neorv32"', legacy['reason'])
-            self.assertIn('--work=work', legacy['command'])
+            # These test-only selections come from the pinned overlay wrapper.
+            # The operational config is not given implicit catalog defaults.
+            overlay = source_root.parents[1] / 'overlay/neorv32/wrappers/neorv32.vhd'
+            generic_block = overlay.read_text(encoding='utf-8').split(
+                'entity processorci_top is', 1
+            )[1].split('\n  port (', 1)[0]
+            selected_values = dict(re.findall(
+                r'(?m)^\s*([A-Za-z_]\w*)\s*:\s*[^;\n]+?\s*:=\s*([^;\n]+?)\s*;?\s*$',
+                generic_block,
+            ))
+            self.assertEqual(len(selected_values), 47)
+            candidate_config = root / 'config'
+            candidate_config.mkdir()
+            candidate = json.loads(config_path.read_text(encoding='utf-8'))
+            candidate['generic_map'] = selected_values
+            (candidate_config / 'neorv32.json').write_text(
+                json.dumps(candidate), encoding='utf-8',
+            )
 
             with mock.patch.object(main, 'connect_interfaces', return_value={}), \
                     mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
@@ -81,19 +82,23 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
                     mock.patch.object(hdl_process.logger, 'error'):
                 with self.assertRaises(subprocess.CalledProcessError) as raised:
                     main._build_wrapper(
-                        str(config_path.parent), 'neorv32', 10, 'unused',
+                        str(candidate_config), 'neorv32', 10, 'unused',
                         str(source_root), str(output), False, False,
                     )
+            wrapper = output / 'neorv32.vhd'
+            rendered = wrapper.read_text(encoding='utf-8')
+            self.assertIn('VENDOR_ID => (others => \'0\')', rendered)
+            self.assertIn('NUM_HW_TRIGGERS => 0', rendered)
+            self.assertNotIn('no actual for constant interface',
+                             raised.exception.stderr)
+            self.assertIn('ibus_rsp_i', raised.exception.stderr)
+
             commands = [call.args[0] for call in capture.call_args_list]
             self.assertEqual(len(commands), 3)
             self.assertEqual(commands[0][-20:], selected)
             self.assertIn('--work=neorv32', commands[0])
             self.assertIn('--work=work', commands[1])
             self.assertEqual(commands[2][1], '-m')
-            self.assertNotIn('cannot find resource library "neorv32"',
-                             raised.exception.stderr)
-            self.assertIn('no actual for constant interface "NUM_HW_TRIGGERS"',
-                          raised.exception.stderr)
             self.assertEqual(
                 hashlib.sha256(config_path.read_bytes()).hexdigest(),
                 pinned['config_sha256'],

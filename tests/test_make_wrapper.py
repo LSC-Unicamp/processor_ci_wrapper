@@ -42,13 +42,19 @@ class VhdlGenericMappingTests(unittest.TestCase):
           port (clk_i : in std_logic);
         end entity;"""
 
+        with self.assertRaisesRegex(ValueError, 'Missing required VHDL generic values for cpu: DATA'):
+            generate_instance_vhdl(header, {}, generic_overrides={'ENABLE': True})
+        with self.assertRaisesRegex(ValueError, 'Missing required VHDL generic values for cpu: DATA'):
+            generate_instance_vhdl(header, {}, generic_overrides={'DATA': None, 'ENABLE': True})
+
         instance, _, _, component, _ = generate_instance_vhdl(
-            header, {}, generic_overrides={'ENABLE': True},
+            header, {}, generic_overrides={'DATA': 'x"00"', 'ENABLE': True},
         )
 
         self.assertIn('DATA : std_logic_vector(7 downto 0);', component)
         self.assertIn('ENABLE : boolean := false', component)
         self.assertIn('ENABLE => true', instance)
+        self.assertIn('DATA => x"00"', instance)
 
     def test_generated_wrapper_keeps_source_library_before_use(self) -> None:
         header = """library ieee;

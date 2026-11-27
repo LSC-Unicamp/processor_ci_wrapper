@@ -705,6 +705,17 @@ def generate_instance_vhdl(
                     gtypeval = gm.group(2).strip().rstrip(';')
                     generics.append((gname, gtypeval))
 
+    generic_overrides = generic_overrides or {}
+    missing_generics = [
+        name for name, declaration in generics
+        if ':=' not in declaration and generic_overrides.get(name) is None
+    ]
+    if missing_generics:
+        raise ValueError(
+            f'Missing required VHDL generic values for {entity_name}: '
+            f'{", ".join(missing_generics)}; provide explicit generic_map values'
+        )
+
     # Parse VHDL ports — store full type string, not just width
     ports = []
     chunks = _split_top_level_semicolons(ports_block)
@@ -827,7 +838,6 @@ def generate_instance_vhdl(
     # Build instantiation using component
     lines = []
     lines.append(f'{instance_name} : {entity_name}')
-    generic_overrides = generic_overrides or {}
     selected_generics = [
         (name, generic_overrides[name])
         for name, _declaration in generics
