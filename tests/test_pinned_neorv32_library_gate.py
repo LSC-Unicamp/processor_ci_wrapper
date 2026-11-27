@@ -71,14 +71,42 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             candidate_config.mkdir()
             candidate = json.loads(config_path.read_text(encoding='utf-8'))
             candidate['generic_map'] = selected_values
-            (candidate_config / 'neorv32.json').write_text(
+            candidate_path = candidate_config / 'neorv32.json'
+            candidate_path.write_text(
                 json.dumps(candidate), encoding='utf-8',
             )
 
             with mock.patch.object(main, 'connect_interfaces', return_value={}), \
-                    mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
+                    mock.patch.object(main, 'simulate_to_check') as simulation:
+                with self.assertRaisesRegex(
+                    ValueError,
+                    'Unsupported unmapped VHDL input ibus_rsp_i : bus_rsp_t',
+                ):
+                    main._build_wrapper(
+                        str(candidate_config), 'neorv32', 10, 'unused',
+                        str(source_root), str(output), False, False,
+                    )
+            simulation.assert_not_called()
+            self.assertFalse((output / 'neorv32.vhd').exists())
+
+            # A direct expression is test-only wiring, not a reviewed bus
+            # connection plan or accepted response behavior.
+            candidate['connections'] = {
+                'ibus_rsp_i': 'rsp_terminate_c',
+                'dbus_rsp_i': 'rsp_terminate_c',
+            }
+            candidate_path.write_text(json.dumps(candidate), encoding='utf-8')
+
+            real_run_capture = hdl_process._run_capture
+
+            def compile_only(command, cwd, env=None, timeout=None):
+                if '-r' in command:
+                    return subprocess.CompletedProcess(command, 0, '', '')
+                return real_run_capture(command, cwd, env=env, timeout=timeout)
+
+            with mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
                     mock.patch.object(hdl_process, '_run_capture',
-                                      wraps=hdl_process._run_capture) as capture, \
+                                      side_effect=compile_only) as capture, \
                     mock.patch.object(hdl_process.logger, 'error'):
                 with self.assertRaises(subprocess.CalledProcessError) as raised:
                     main._build_wrapper(
@@ -91,14 +119,16 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             self.assertIn('NUM_HW_TRIGGERS => 0', rendered)
             self.assertNotIn('no actual for constant interface',
                              raised.exception.stderr)
-            self.assertIn('ibus_rsp_i', raised.exception.stderr)
+            self.assertIn('component "neorv32_cpu" is not bound',
+                          raised.exception.stderr)
 
             commands = [call.args[0] for call in capture.call_args_list]
-            self.assertEqual(len(commands), 3)
+            self.assertEqual(len(commands), 4)
             self.assertEqual(commands[0][-20:], selected)
             self.assertIn('--work=neorv32', commands[0])
             self.assertIn('--work=work', commands[1])
             self.assertEqual(commands[2][1], '-m')
+            self.assertEqual(commands[3][1], '-r')
             self.assertEqual(
                 hashlib.sha256(config_path.read_bytes()).hexdigest(),
                 pinned['config_sha256'],

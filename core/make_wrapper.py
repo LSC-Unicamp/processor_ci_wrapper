@@ -920,6 +920,16 @@ def generate_instance_vhdl(
                 conn = str(mapping[port])
         elif direction == 'in':
             pl = port.lower()
+            # The existing fallback can form a bit/vector literal. Records,
+            # integers and other types need an explicit connection expression.
+            if not re.fullmatch(
+                r'(?:std_(?:u)?logic|bit)(?:_vector(?:\s*\(.*\))?)?',
+                type_str.strip(), re.IGNORECASE | re.DOTALL,
+            ):
+                raise ValueError(
+                    f'Unsupported unmapped VHDL input {port} : {type_str}; '
+                    'provide an explicit connections mapping'
+                )
             # Wishbone input signal mapping (for simulation)
             wb_input_mapping = {
                 'wb_dat_in': 'core_data_in',

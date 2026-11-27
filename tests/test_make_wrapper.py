@@ -76,6 +76,26 @@ class VhdlGenericMappingTests(unittest.TestCase):
         self.assertLess(library_at, use_at)
         self.assertLess(use_at, entity_at)
 
+    def test_record_input_requires_explicit_connection(self) -> None:
+        header = """library custom_lib;
+        use custom_lib.bus_pkg.all;
+        entity cpu is
+          port (clk_i : in std_logic;
+                ibus_rsp_i : in bus_rsp_t;
+                ibus_req_o : out bus_req_t);
+        end entity;"""
+
+        with self.assertRaisesRegex(
+            ValueError, 'Unsupported unmapped VHDL input ibus_rsp_i : bus_rsp_t'
+        ):
+            generate_instance_vhdl(header, {})
+
+        instance, *_ = generate_instance_vhdl(
+            header, {'ibus_rsp_i': 'rsp_terminate_c'},
+        )
+        self.assertIn('ibus_rsp_i => rsp_terminate_c', instance)
+        self.assertIn('ibus_req_o => open', instance)
+
 
 if __name__ == "__main__":
     unittest.main()
