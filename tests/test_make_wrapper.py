@@ -3,10 +3,11 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from core.make_wrapper import generate_instance, generate_instance_vhdl
+from core.make_wrapper import generate_instance, generate_instance_vhdl, generate_wrapper
 
 
 class SystemVerilogExpressionMappingTests(unittest.TestCase):
@@ -48,6 +49,26 @@ class VhdlGenericMappingTests(unittest.TestCase):
         self.assertIn('DATA : std_logic_vector(7 downto 0);', component)
         self.assertIn('ENABLE : boolean := false', component)
         self.assertIn('ENABLE => true', instance)
+
+    def test_generated_wrapper_keeps_source_library_before_use(self) -> None:
+        header = """library ieee;
+        use ieee.std_logic_1164.all;
+        library custom_lib;
+        use custom_lib.pkg.all;
+        entity cpu is
+          port (clk_i : in std_logic);
+        end entity;"""
+
+        generated = generate_instance_vhdl(header, {})
+        with TemporaryDirectory() as output:
+            generate_wrapper('cpu', generated, 'Custom', False, output, is_vhdl=True)
+            wrapper = (Path(output) / 'cpu.vhd').read_text(encoding='utf-8')
+
+        library_at = wrapper.index('library custom_lib;')
+        use_at = wrapper.index('use custom_lib.pkg.all;')
+        entity_at = wrapper.index('entity processorci_top is')
+        self.assertLess(library_at, use_at)
+        self.assertLess(use_at, entity_at)
 
 
 if __name__ == "__main__":

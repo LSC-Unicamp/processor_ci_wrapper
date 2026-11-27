@@ -675,12 +675,9 @@ def generate_instance_vhdl(
     Returns:
         tuple: (instance_code, signal_assignments, signal_declarations, component_declarations, use_clauses)
     """
-    # Extract 'use' clauses (e.g. use work.pp_types.all;) from entity code
-    use_clauses = []
-    use_matches = re.findall(r'^\s*use\s+([A-Za-z_]\w*\.[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;\s*$', code, re.MULTILINE | re.IGNORECASE)
-    for use_match in use_matches:
-        use_clauses.append(f'use {use_match};')
-    use_clauses_str = '\n'.join(use_clauses)
+    # Extract 'library' and 'use' clauses from entity code
+    clauses = re.findall(r'^[ \t]*((?:library|use)[ \t]+[^;\n]+;)', code, re.MULTILINE | re.IGNORECASE)
+    use_clauses_str = '\n'.join(clauses)
     
     # Locate entity ... port ( ... ) using a permissive parser that tolerates
     # comments and VHDL formatting variations.
