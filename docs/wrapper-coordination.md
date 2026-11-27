@@ -1,5 +1,13 @@
 # Wrapper work coordination
 
+## WRAP-02-T2 explicit cross-library entity binding — 2026-11-27
+
+Accepted production commit `6ebbac9` passes the authored VHDL `work_library` into `generate_instance_vhdl`. An explicit non-`work` library now renders `u_processor : entity <library>.<entity>` and its library clause, with no unused component declaration; omitted/`work` libraries retain the prior component path. Library names outside the supported identifier form fail before rendering. This resolves the generated component's unbound-library failure through direct binding, consistent with [GHDL's direct entity form](https://ghdl.github.io/ghdl/pyGHDL/pyGHDL.dom.Concurrent.html) and [its documented unbound-component warning](https://ghdl.github.io/ghdl/using/InvokingGHDL.html).
+
+Focused high-risk mapping validation passed `test_make_wrapper.py` (5 tests), `test_main_vhdl_call_capture.py` (3 mocked command/renderer tests), `test_vhdl_executable_mapping.py` (1 real GHDL positive/negative named-library core execution test), and `test_pinned_neorv32_library_gate.py` (1 real 20-source GHDL import/elaboration test); `git diff --check` passed. Pinned neorv32 elaboration returns 0 without a binding warning using only disposable overlay-derived generic values and `rsp_terminate_c` record expressions. Its runtime is intercepted, so this proves library-qualified binding at elaboration, not CPU execution or bus behavior. The synthetic core executes and detects a deliberately wrong later generic across separate `fixture_lib` and `work` libraries, providing a direct binding check.
+
+Reviewed neorv32 generic selections, typed response mapping and timing, final pinned harness execution, other pinned libraries, frozen `--work=work` CFG-02 command drift and behavioral protocol qualification remain open. Production VHDL validation remains signature smoke-only.
+
 ## WRAP-02-T2 unmapped VHDL record input gate — 2026-11-27
 
 Accepted production commit `b2ba956` prevents `generate_instance_vhdl` from emitting the scalar literal `'0'` for an unmapped input whose type is outside the existing bit/bit-vector fallback. The pinned neorv32 base config still lacks reviewed generic selections and deterministic connections; a disposable candidate with the 47 explicit test-only overlay values now fails before rendering with `Unsupported unmapped VHDL input ibus_rsp_i : bus_rsp_t`. Existing direct processor-port expressions remain available for an explicit mapping, and authored config/input bytes remain unchanged. This is a typed failure boundary, not a proposed neorv32 bus adapter or CFG-01 schema migration.
