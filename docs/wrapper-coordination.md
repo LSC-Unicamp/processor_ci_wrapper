@@ -1,5 +1,13 @@
 # Wrapper work coordination
 
+## WRAP-02-T2 executable synthetic generic mapping — 2026-11-26
+
+The prior Gemma worker's unfinished executable experiment was not accepted. Review of the preserved change found that its core declared no generics and emitted its marker unconditionally; its broadened signature parser could accept unrelated hex text. After confirming the coordinator's patch/archive preservation, this worker removed those unaccepted worktree edits and resumed from clean `fc7db2d`.
+
+Accepted commit `7715657` adds one focused generated-wrapper execution test. Real `main.py` extraction and rendering put `WIDTH => 16` and a later `ENABLE => true` after a nested vector generic declaration into the core component. GHDL 6.0.0 imports, elaborates and runs the generated wrapper in `work`; the core assertion and note prove the values reached the executing instance. A copy with `ENABLE => false` fails at runtime, checking that the fixture detects a broken binding. `python -m unittest discover -s tests -p 'test_vhdl_executable_mapping.py' -q` passed 1 test in 0.120 s, and `git diff --check` passed. This medium-risk validation ran only the focused GHDL fixture, without a broad suite.
+
+The authored fixture declares `work_library=fixture_lib`, but the current `main.py` call does not forward it; the direct GHDL probe deliberately compiles in effective `work`. It does not execute the final validation harness, classify pinned neorv32/F03x/T02x library tags, establish prepared-source/frontend flag parity, or prove CFG-02 equivalence. Effective `--work=work` mismatch, pinned-core mapping, and behavioral qualification remain open; VHDL production validation remains signature smoke-only.
+
 ## 2026-11-26 model switch and generic VHDL fixture acceptance
 
 The project manager replaced the looping Wrapper Nemotron worker choice with Gemma 4 `ic-gemma/gemma-4-26b-a4b`. The main coordinator verified the 65,536-token model through OpenCode and the authenticated local vLLM provider, configured `chat_template_kwargs.enable_thinking=true`, and observed reasoning plus answer content in both paths. Nemotron dispatch `ctx_ced4a4dff77a` was stopped (`state=stopped`, terminal closed); its unfinished 24-line edit to `tests/test_main_vhdl_call_capture.py` was preserved at `/home/gabcro/Code/Processor_CI/coordination/delegation-reset-preservation/wrapper-gemma-switch-vhdl-fixture.patch` (SHA-256 `00e541d25b5084bb3e81c229807a77bd0f4779748f007910bf118575ed29315a`). The supervisor reviewed the diff and transcript, corrected its invalid VHDL generic declaration, and completed the narrowly scoped test directly after repeated worker context loops. No Gemma worker was needed for this increment.

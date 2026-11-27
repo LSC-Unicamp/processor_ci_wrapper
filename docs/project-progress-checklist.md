@@ -1,6 +1,6 @@
 # Wrapper project progress checklist
 
-Snapshot: 2026-11-26, accepted implementation baseline `ac433a6`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
+Snapshot: 2026-11-26, accepted implementation baseline `7715657`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
 
 **How to read and maintain this:** `[x]` means the precise sub-item was accepted at the cited commit. `[ ]` means that acceptance gate remains open, even if related code exists. The Wrapper supervisor updates the affected item, commit evidence, remaining gate and snapshot HEAD after each accepted implementation or feature checkpoint. A checked prerequisite does not check its parent phase or M1–M4 milestone. Apply [testing policy v3](/home/gabcro/Code/Processor_CI/coordination/testing-policy-v3.md): focused validation for the assembled feature, broader regression at a justified milestone, and real RTL only when behavior/mapping requires it. Do not use worker self-report alone. Inspector implementation remains outside current scope.
 
@@ -64,12 +64,13 @@ Snapshot: 2026-11-26, accepted implementation baseline `ac433a6`. Scope sources:
 - [x] Capture one mocked final `main.py` → GHDL validation path for `neorv32`: ordered sources, Dual-interface harness selection and effective `--work=work`. `3671ce0`; this is a call/argv prerequisite, not executable equivalence.
 - [x] Drive a synthetic generic-bearing VHDL source through real `main.py` extraction, instance generation and wrapper rendering: `WIDTH => 16` and `ENABLE => true` reach the core instance, while the harness receives no core generic map. Pin the three mocked final GHDL argv lists, `-frelaxed-rules`, source order and effective `--work=work` despite declared `fixture_lib`. `fd4f640`; no compiler ran.
 - [x] Preserve VHDL generic declarations after nested type parentheses in `generate_instance_vhdl`; a focused regression keeps a later boolean override, and a read-only neorv32 probe retains its final generic. `d3dae95`; parser evidence only, no GHDL run.
-- [x] Carry ordered VHDL `library` and `use` source context into the rendered wrapper; pinned neorv32 now emits `library neorv32;` before its package `use`. `ac433a6`; GHDL library assignment and executable binding remain open.
+- [x] Carry ordered VHDL `library` and `use` source context into the rendered wrapper; pinned neorv32 now emits `library neorv32;` before its package `use`. `ac433a6`; GHDL library assignment and pinned-core executable binding remain open.
+- [x] Execute a generated synthetic VHDL wrapper with GHDL: a core assertion proves `WIDTH => 16` and a later `ENABLE => true` bind at runtime, while a flipped `ENABLE` fails. `7715657`; this direct `work`-library probe does not run the final `main.py` validation harness or a pinned core.
 
 ### Remaining WRAP-02 gates
 
 - [ ] Capture actual generated-wrapper `main.py` argv after deterministic source preparation and mapping for representative SV and VHDL configs, then classify every difference from the API baseline. `WRAP-02-T1b`.
-- [ ] Classify pinned source library tags against effective GHDL `--work` assignment, then establish prepared-source/frontend flag semantics and executable generic binding. The synthetic fixture pins call shape and the wrapper carries source context, but `WRAP-02-T2` remains open.
+- [ ] Classify pinned source library tags against effective GHDL `--work` assignment, then establish prepared-source/frontend flag semantics and pinned-core executable generic binding. Synthetic direct-wrapper binding is proved in `work`, but the declared-library mismatch and `WRAP-02-T2` remain open.
 - [ ] Run real GHDL mapping/runtime parity only after equivalent accepted-event/response evidence exists; retain signature-only status until then.
 - [ ] Audit Wishbone timing and AXI/AHB protocol adapters, explicit unsupported protocols, byte versus word addresses, 32/64-bit widths/masks, reset and separate/unified memories using independent protocol fixtures.
 
