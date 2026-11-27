@@ -154,9 +154,11 @@ class MainVhdlCallCaptureTests(unittest.TestCase):
 
             wrapper = output / 'generic_cpu.vhd'
             wrapper_text = wrapper.read_text(encoding='utf-8')
-            self.assertIn('WIDTH : integer := 8', wrapper_text)
-            self.assertIn('ENABLE : boolean := false', wrapper_text)
-            instance = wrapper_text.split('u_processor : generic_cpu', 1)[1].split('port map', 1)[0]
+            self.assertIn('library fixture_lib;', wrapper_text)
+            self.assertNotIn('component generic_cpu is', wrapper_text)
+            instance = wrapper_text.split(
+                'u_processor : entity fixture_lib.generic_cpu', 1
+            )[1].split('port map', 1)[0]
             self.assertIn('generic map (', instance)
             self.assertIn('WIDTH => 16', instance)
             self.assertIn('ENABLE => true', instance)

@@ -354,6 +354,7 @@ def _build_wrapper(
             instance_name='u_processor',
             use_adapter=use_adapter,
             generic_overrides=config_data.get('generic_map', {}),
+            source_library=config_data.get('work_library'),
         )
     else:
         instance, assign_list, create_signals = generate_instance(

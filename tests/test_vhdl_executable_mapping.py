@@ -13,7 +13,7 @@ import main
 
 class VhdlExecutableMappingTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ghdl'), 'GHDL is unavailable')
-    def test_generated_wrapper_binds_later_generic_in_work_library(self):
+    def test_generated_wrapper_binds_later_generic_across_libraries(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / 'src'
@@ -71,15 +71,17 @@ class VhdlExecutableMappingTests(unittest.TestCase):
             wrapper = output / 'generic_cpu.vhd'
             rendered = wrapper.read_text(encoding='utf-8')
             self.assertIn('ENABLE => true', rendered)
+            self.assertIn('u_processor : entity fixture_lib.generic_cpu', rendered)
 
             def run_wrapper(wrapper_path: Path, build_dir: Path):
                 build_dir.mkdir()
-                common = ['--std=08', '--work=work', f'--workdir={build_dir}',
-                          f'-P{build_dir}']
+                common = ['--std=08', f'--workdir={build_dir}', f'-P{build_dir}']
                 commands = [
-                    ['ghdl', '-i', *common, str(core), str(wrapper_path)],
-                    ['ghdl', '-m', *common, 'processorci_top'],
-                    ['ghdl', '-r', *common, 'processorci_top', '--stop-time=1ns'],
+                    ['ghdl', '-i', '--work=fixture_lib', *common, str(core)],
+                    ['ghdl', '-i', '--work=work', *common, str(wrapper_path)],
+                    ['ghdl', '-m', '--work=work', *common, 'processorci_top'],
+                    ['ghdl', '-r', '--work=work', *common,
+                     'processorci_top', '--stop-time=1ns'],
                 ]
                 results = []
                 for command in commands:
@@ -93,9 +95,10 @@ class VhdlExecutableMappingTests(unittest.TestCase):
                 return results
 
             positive = run_wrapper(wrapper, root / 'positive_work')
-            self.assertEqual([result.returncode for result in positive], [0, 0, 0],
+            self.assertEqual([result.returncode for result in positive], [0, 0, 0, 0],
                              [result.stderr for result in positive])
             self.assertIn('GENERIC_BINDING_OK', positive[-1].stdout)
+            self.assertNotIn('not bound', '\n'.join(result.stderr for result in positive))
 
             broken_wrapper = root / 'broken_generic.vhd'
             broken_wrapper.write_text(
@@ -103,7 +106,7 @@ class VhdlExecutableMappingTests(unittest.TestCase):
                 encoding='utf-8',
             )
             negative = run_wrapper(broken_wrapper, root / 'negative_work')
-            self.assertEqual([result.returncode for result in negative[:2]], [0, 0])
+            self.assertEqual([result.returncode for result in negative[:3]], [0, 0, 0])
             self.assertNotEqual(negative[-1].returncode, 0)
             self.assertIn('generic binding wrong', negative[-1].stdout)
 

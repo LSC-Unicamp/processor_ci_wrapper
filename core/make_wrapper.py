@@ -661,9 +661,10 @@ def generate_instance_vhdl(
     instance_name: str = 'u_processor',
     use_adapter: bool = False,
     generic_overrides: dict | None = None,
+    source_library: str | None = None,
 ):
     """
-    Generates a VHDL component instantiation from an entity declaration.
+    Generates a VHDL core instantiation from an entity declaration.
     
     Args:
         code: VHDL entity code (entity ... port (...) ...)
@@ -671,12 +672,25 @@ def generate_instance_vhdl(
         second_memory: Whether dual memory is enabled
         instance_name: Instance name for the component
         use_adapter: Whether bus adapters are used
+        source_library: Explicit source library for direct entity binding
     
     Returns:
         tuple: (instance_code, signal_assignments, signal_declarations, component_declarations, use_clauses)
     """
     # Extract 'library' and 'use' clauses from entity code
     clauses = re.findall(r'^[ \t]*((?:library|use)[ \t]+[^;\n]+;)', code, re.MULTILINE | re.IGNORECASE)
+    named_library = None
+    if source_library and source_library.lower() != 'work':
+        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', source_library):
+            raise ValueError(f'Invalid VHDL source library: {source_library!r}')
+        named_library = source_library
+        declared_libraries = {
+            name.strip().lower()
+            for clause in clauses if clause.lower().startswith('library ')
+            for name in clause[8:-1].split(',')
+        }
+        if source_library.lower() not in declared_libraries:
+            clauses.insert(0, f'library {source_library};')
     use_clauses_str = '\n'.join(clauses)
     
     # Locate entity ... port ( ... ) using a permissive parser that tolerates
@@ -837,7 +851,10 @@ def generate_instance_vhdl(
 
     # Build instantiation using component
     lines = []
-    lines.append(f'{instance_name} : {entity_name}')
+    if named_library:
+        lines.append(f'{instance_name} : entity {named_library}.{entity_name}')
+    else:
+        lines.append(f'{instance_name} : {entity_name}')
     selected_generics = [
         (name, generic_overrides[name])
         for name, _declaration in generics
@@ -974,7 +991,7 @@ def generate_instance_vhdl(
     
     lines.append('  );')
 
-    component_declarations = '\n'.join(comp_lines)
+    component_declarations = '' if named_library else '\n'.join(comp_lines)
     instance_code = '\n'.join(lines)
 
     return (

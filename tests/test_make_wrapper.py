@@ -96,6 +96,32 @@ class VhdlGenericMappingTests(unittest.TestCase):
         self.assertIn('ibus_rsp_i => rsp_terminate_c', instance)
         self.assertIn('ibus_req_o => open', instance)
 
+    def test_named_source_library_uses_direct_entity_binding(self) -> None:
+        header = """library ieee;
+        use ieee.std_logic_1164.all;
+        entity cpu is
+          port (clk_i : in std_logic);
+        end entity;"""
+
+        instance, _, _, component, clauses = generate_instance_vhdl(
+            header, {}, source_library='fixture_lib',
+        )
+        self.assertIn('u_processor : entity fixture_lib.cpu', instance)
+        self.assertEqual(component, '')
+        self.assertIn('library fixture_lib;', clauses)
+
+        default_instance, _, _, default_component, _ = generate_instance_vhdl(header, {})
+        self.assertIn('u_processor : cpu', default_instance)
+        self.assertIn('component cpu is', default_component)
+        work_instance, _, _, work_component, _ = generate_instance_vhdl(
+            header, {}, source_library='work',
+        )
+        self.assertIn('u_processor : cpu', work_instance)
+        self.assertIn('component cpu is', work_component)
+
+        with self.assertRaisesRegex(ValueError, 'Invalid VHDL source library'):
+            generate_instance_vhdl(header, {}, source_library='bad;library')
+
 
 if __name__ == "__main__":
     unittest.main()

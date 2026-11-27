@@ -98,11 +98,14 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             candidate_path.write_text(json.dumps(candidate), encoding='utf-8')
 
             real_run_capture = hdl_process._run_capture
+            compiled = []
 
             def compile_only(command, cwd, env=None, timeout=None):
                 if '-r' in command:
                     return subprocess.CompletedProcess(command, 0, '', '')
-                return real_run_capture(command, cwd, env=env, timeout=timeout)
+                result = real_run_capture(command, cwd, env=env, timeout=timeout)
+                compiled.append(result)
+                return result
 
             with mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
                     mock.patch.object(hdl_process, '_run_capture',
@@ -115,12 +118,13 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
                     )
             wrapper = output / 'neorv32.vhd'
             rendered = wrapper.read_text(encoding='utf-8')
+            self.assertIn('u_processor : entity neorv32.neorv32_cpu', rendered)
             self.assertIn('VENDOR_ID => (others => \'0\')', rendered)
             self.assertIn('NUM_HW_TRIGGERS => 0', rendered)
             self.assertNotIn('no actual for constant interface',
                              raised.exception.stderr)
-            self.assertIn('component "neorv32_cpu" is not bound',
-                          raised.exception.stderr)
+            self.assertEqual([result.returncode for result in compiled], [0, 0, 0])
+            self.assertNotIn('not bound', compiled[-1].stderr)
 
             commands = [call.args[0] for call in capture.call_args_list]
             self.assertEqual(len(commands), 4)
