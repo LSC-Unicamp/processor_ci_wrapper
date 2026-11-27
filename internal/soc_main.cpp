@@ -20,6 +20,21 @@ int main(int argc, char **argv, char **env) {
         const bool trace_all_writes = std::getenv("TRACE_ALL_WRITES") != nullptr;
         const bool trace_all_transactions = std::getenv("TRACE_ALL_TRANSACTIONS") != nullptr;
         const bool trace_wb_edges = std::getenv("TRACE_WB_EDGES") != nullptr;
+        // Directed reset stimulus for the T3 fixture. The reset starts on a
+        // rising edge and is released on the low half-cycle before the next
+        // active edge, so the captured pre-edge bus reflects deassertion.
+        int test_reset_at_cycle = -1;
+        int test_reset_rising_edges = 0;
+        if (const char *at = std::getenv("TEST_RESET_AT_CYCLE")) {
+            if (const char *length = std::getenv("TEST_RESET_RISING_EDGES")) {
+                test_reset_at_cycle = std::atoi(at);
+                test_reset_rising_edges = std::atoi(length);
+                if (test_reset_at_cycle < 10 || test_reset_at_cycle % 2 != 0 ||
+                    test_reset_rising_edges < 1) {
+                    test_reset_at_cycle = -1;
+                }
+            }
+        }
 
     Verilated::commandArgs(argc, argv);
     Vverification_top *top = new Vverification_top;
@@ -87,6 +102,13 @@ int main(int argc, char **argv, char **env) {
 
     // Simulação
     for (; i < sim_cycles; i++) {
+        if (i == test_reset_at_cycle) {
+            top->rst_n = 0;
+        }
+        if (test_reset_at_cycle >= 10 &&
+            i == test_reset_at_cycle + 2 * test_reset_rising_edges - 1) {
+            top->rst_n = 1;
+        }
         top->clk = !top->clk;
         top->eval();
 
@@ -139,7 +161,7 @@ int main(int argc, char **argv, char **env) {
                     );
                 }
             }
-            if (saved_cyc && saved_stb && saved_ack) {
+            if (top->rst_n && saved_cyc && saved_stb && saved_ack) {
                 // Legacy BUS record (5 fields, byte-for-byte original format).
                 printf(
                     "BUS:%c,0x%08X,0x%08X,0x%08X,%d\n",
