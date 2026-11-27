@@ -1,5 +1,11 @@
 # Wrapper work coordination
 
+## WRAP-02-T2 pinned final harness execution boundary — 2026-11-27
+
+Accepted test commit `0668f60` advances the existing pinned neorv32 fixture through the actual final `main.py` → `simulate_to_check` → GHDL runtime path. The disposable config alone supplies 47 overlay-derived generic expressions and maps both response records to `rsp_terminate_c`; these are test inputs, not reviewed production selections or a memory adapter. With the pinned 20 sources and GHDL 6.0.0, source import, wrapper/harness import and elaboration return 0, then real `ghdl -r verification_tb` returns 1 after the testbench's `Timeout waiting for expected output` assertion. Wrapper classifies that failure as `runtime_error`; no signature success or accepted-event evidence is inferred. Each subprocess has a five-second test deadline, and the authored config hash remains unchanged.
+
+High-risk focused runtime validation used `python -m unittest discover -s tests -p 'test_pinned_neorv32_library_gate.py' -q`: 1 test passed in 0.307 s; `git diff --check` passed. This test now proves final harness execution and honest failure classification under its disposable inputs. Reviewed CPU generic selections, typed response mapping and timing, a positive final-harness case with an independent transaction oracle, other pinned libraries, frozen `--work=work` CFG-02 drift and behavioral protocol qualification remain open. Production VHDL validation remains signature smoke-only.
+
 ## WRAP-02-T2 explicit cross-library entity binding — 2026-11-27
 
 Accepted production commit `6ebbac9` passes the authored VHDL `work_library` into `generate_instance_vhdl`. An explicit non-`work` library now renders `u_processor : entity <library>.<entity>` and its library clause, with no unused component declaration; omitted/`work` libraries retain the prior component path. Library names outside the supported identifier form fail before rendering. This resolves the generated component's unbound-library failure through direct binding, consistent with [GHDL's direct entity form](https://ghdl.github.io/ghdl/pyGHDL/pyGHDL.dom.Concurrent.html) and [its documented unbound-component warning](https://ghdl.github.io/ghdl/using/InvokingGHDL.html).
