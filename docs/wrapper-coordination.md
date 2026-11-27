@@ -1,5 +1,13 @@
 # Wrapper work coordination
 
+## WRAP-02-T2 unmapped VHDL record input gate — 2026-11-27
+
+Accepted production commit `b2ba956` prevents `generate_instance_vhdl` from emitting the scalar literal `'0'` for an unmapped input whose type is outside the existing bit/bit-vector fallback. The pinned neorv32 base config still lacks reviewed generic selections and deterministic connections; a disposable candidate with the 47 explicit test-only overlay values now fails before rendering with `Unsupported unmapped VHDL input ibus_rsp_i : bus_rsp_t`. Existing direct processor-port expressions remain available for an explicit mapping, and authored config/input bytes remain unchanged. This is a typed failure boundary, not a proposed neorv32 bus adapter or CFG-01 schema migration.
+
+For the focused compiler checkpoint, the test-only candidate maps `ibus_rsp_i` and `dbus_rsp_i` to the package constant `rsp_terminate_c`. Real GHDL 6.0.0 completes source import, wrapper/harness import and elaboration; it warns that the generated `neorv32_cpu` component is unbound across the `neorv32` and `work` libraries. Runtime is intercepted, so this does not demonstrate that the CPU executes or that termination responses are correct. High-risk mapping validation used `test_make_wrapper.py` (4 tests), `test_pinned_neorv32_library_gate.py` (1 pinned compiler test), and `test_main_vhdl_call_capture.py` (3 call/argv tests); all passed, as did `git diff --check`. No broad suite ran.
+
+Reviewed CPU selected values, typed bus connection semantics and response timing, explicit cross-library component binding, final harness execution, the frozen `--work=work` CFG-02 drift, other pinned libraries and behavioral protocol qualification remain open. Production VHDL validation remains signature smoke-only.
+
 ## WRAP-02-T2 required generic selection gate — 2026-11-26
 
 Accepted production commit `e70ee04` makes `generate_instance_vhdl` reject required generic declarations without explicit, non-null `generic_map` values before wrapper rendering or GHDL. The pinned `neorv32_cpu` declares 47 required generics without source defaults, while its base operational config has `parameters={}` and omits `generic_map`. CFG-01 keeps selected design values distinct from catalog declarations/defaults; the overlay wrapper's defaults are evidence of an existing preset, not selections in this authored core config. This increment does not infer values from the catalog, overlay, `parameters`, or a new schema.
