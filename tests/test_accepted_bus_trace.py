@@ -514,6 +514,7 @@ endmodule
             (FIXTURE_DIR / 'processorci_top_backtoback.sv').read_text(encoding='utf-8'),
             self._STANDARD_MEMORY_SV,
             sim_cycles=200,
+            trace_wb_edges=True,
         )
 
         events = _parse_bus_events(stdout)
@@ -557,12 +558,27 @@ endmodule
         result = compare(plan, stdout)
         self.assertEqual(result.status, 'pass', result.reason)
 
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 2),))
+        self.assertEqual(
+            [(item.port, item.cycle, item.addr, item.sel, item.wdata)
+             for item in response.completions],
+            [('core', 12, 0x3C, 0xF, 0x5),
+             ('core', 14, 0x44, 0x3, 0x9)],
+        )
+
         self.assertIn('0x0000003C,0x00000005,', stdout)
         self.assertIn('0x00000044,0x00000009,', stdout)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
 
-        # Default (unflagged) run must not emit any WB_EDGE record.
-        self.assertNotIn('WB_EDGE', stdout)
+        # Keep the accepted flag-off evidence using the same synthetic RTL.
+        unflagged = _compile_and_run(
+            (FIXTURE_DIR / 'processorci_top_backtoback.sv').read_text(encoding='utf-8'),
+            self._STANDARD_MEMORY_SV,
+            sim_cycles=200,
+        )
+        self.assertNotIn('WB_EDGE', unflagged)
 
     # ------------------------------------------------------------------
     # Split port: core and data_mem accepted at the same cycle.
