@@ -379,6 +379,12 @@ def _build_wrapper(
 
     logging.info('Starting simulation for verification...')
 
+    # Preserve the omitted-library call shape; only an explicit VHDL library
+    # moves source RTL out of the default work library.
+    vhdl_library_kwargs = (
+        {'vhdl_work_library': config_data['work_library']}
+        if is_vhdl and config_data.get('work_library') else {}
+    )
     simulate_to_check(
         processor,
         simulation_files,
@@ -388,6 +394,7 @@ def _build_wrapper(
         is_vhdl=is_vhdl,
         extra_flags=(extra_flags if is_vhdl or not source_is_vhdl else [])
         + config_data.get('simulation_extra_flags', []),
+        **vhdl_library_kwargs,
     )
 
 

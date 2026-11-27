@@ -55,6 +55,7 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             self.assertEqual(args[1], selected)
             self.assertEqual(kwargs, {
                 'second_memory': True, 'is_vhdl': True, 'extra_flags': [],
+                'vhdl_work_library': 'neorv32',
             })
             wrapper = output / 'neorv32.vhd'
             self.assertTrue(wrapper.is_file())
@@ -73,23 +74,26 @@ class PinnedNeorv32LibraryGateTests(unittest.TestCase):
             self.assertIn('cannot find resource library "neorv32"', legacy['reason'])
             self.assertIn('--work=work', legacy['command'])
 
-            with mock.patch.object(hdl_process, '_run_capture',
-                                   wraps=hdl_process._run_capture) as capture:
-                assigned = compile_with('neorv32', 'declared_library')
+            with mock.patch.object(main, 'connect_interfaces', return_value={}), \
+                    mock.patch.object(hdl_process, 'BUILD_DIR', root / 'effective_build'), \
+                    mock.patch.object(hdl_process, '_run_capture',
+                                      wraps=hdl_process._run_capture) as capture, \
+                    mock.patch.object(hdl_process.logger, 'error'):
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
+                    main._build_wrapper(
+                        str(config_path.parent), 'neorv32', 10, 'unused',
+                        str(source_root), str(output), False, False,
+                    )
             commands = [call.args[0] for call in capture.call_args_list]
             self.assertEqual(len(commands), 3)
             self.assertEqual(commands[0][-20:], selected)
             self.assertIn('--work=neorv32', commands[0])
             self.assertIn('--work=work', commands[1])
             self.assertEqual(commands[2][1], '-m')
-            self.assertEqual((assigned['status'], assigned['stage']),
-                             ('compile_error', 'compile'))
             self.assertNotIn('cannot find resource library "neorv32"',
-                             assigned['reason'])
-            self.assertIn('no actual for constant interface "HART_ID"',
-                          assigned['reason'])
+                             raised.exception.stderr)
             self.assertIn('no actual for constant interface "NUM_HW_TRIGGERS"',
-                          assigned['reason'])
+                          raised.exception.stderr)
             self.assertEqual(
                 hashlib.sha256(config_path.read_bytes()).hexdigest(),
                 pinned['config_sha256'],

@@ -13,7 +13,7 @@ from core import hdl_process
 
 
 class MainVhdlCallCaptureTests(unittest.TestCase):
-    def test_neorv32_legacy_validation_arguments(self):
+    def test_neorv32_library_reaches_validation_arguments(self):
         config_path = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/neorv32.json')
         config = json.loads(config_path.read_text())
         source_root = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32')
@@ -40,12 +40,12 @@ class MainVhdlCallCaptureTests(unittest.TestCase):
         self.assertEqual(args[:3], ('neorv32', selected, []))
         self.assertEqual(kwargs, {
             'second_memory': True, 'is_vhdl': True, 'extra_flags': [],
+            'vhdl_work_library': 'neorv32',
         })
         self.assertEqual(config['work_library'], 'neorv32')
-        self.assertNotIn('vhdl_work_library', kwargs)
         self.assertNotIn('vhdl_generics', kwargs)
 
-    def test_neorv32_legacy_ghdl_argv_after_main_call(self):
+    def test_neorv32_split_library_ghdl_argv_after_main_call(self):
         config_path = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/neorv32.json')
         config = json.loads(config_path.read_text())
         source_root = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32')
@@ -82,10 +82,13 @@ class MainVhdlCallCaptureTests(unittest.TestCase):
                     convert=False, format=False,
                 )
 
-            prefix = ['ghdl', '-i', '--std=08', '--work=work',
-                      f'--workdir={build}', f'-P{build}']
+            source_prefix = ['ghdl', '-i', '--std=08', '--work=neorv32',
+                             f'--workdir={build}', f'-P{build}']
+            harness_prefix = ['ghdl', '-i', '--std=08', '--work=work',
+                              f'--workdir={build}', f'-P{build}']
             self.assertEqual(commands, [
-                prefix + selected + [
+                source_prefix + selected,
+                harness_prefix + [
                     str(wrapper), str(Path(INTERNAL_DIR) / 'memory.vhd'),
                     str(build / 'verification_top.vhd'),
                     str(build / 'verification_tb.vhd'),
@@ -162,13 +165,15 @@ class MainVhdlCallCaptureTests(unittest.TestCase):
             ptop = harness.split('ptop : entity work.processorci_top', 1)[1].split('port map', 1)[0]
             self.assertNotIn('generic map', ptop)
 
-            prefix = ['ghdl', '-i', '--std=08', '--work=work',
-                      f'--workdir={build}', f'-P{build}', '-frelaxed-rules']
+            source_prefix = ['ghdl', '-i', '--std=08', '--work=fixture_lib',
+                             f'--workdir={build}', f'-P{build}', '-frelaxed-rules']
+            harness_prefix = ['ghdl', '-i', '--std=08', '--work=work',
+                              f'--workdir={build}', f'-P{build}', '-frelaxed-rules']
             self.assertEqual(commands, [
-                prefix + [str(src / 'core.vhd'), str(wrapper),
-                          str(Path(INTERNAL_DIR) / 'memory.vhd'),
-                          str(build / 'verification_top.vhd'),
-                          str(build / 'verification_tb.vhd')],
+                source_prefix + [str(src / 'core.vhd')],
+                harness_prefix + [str(wrapper), str(Path(INTERNAL_DIR) / 'memory.vhd'),
+                                  str(build / 'verification_top.vhd'),
+                                  str(build / 'verification_tb.vhd')],
                 ['ghdl', '-m', '--std=08', '--work=work',
                  f'--workdir={build}', f'-P{build}', '-frelaxed-rules',
                  'verification_tb'],

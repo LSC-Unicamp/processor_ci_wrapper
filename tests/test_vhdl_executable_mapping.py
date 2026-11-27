@@ -66,7 +66,8 @@ class VhdlExecutableMappingTests(unittest.TestCase):
             self.assertEqual(authored.read_bytes(), authored_bytes)
             simulation.assert_called_once()
             self.assertEqual(simulation.call_args.args[1], [str(core)])
-            self.assertNotIn('vhdl_work_library', simulation.call_args.kwargs)
+            self.assertEqual(simulation.call_args.kwargs['vhdl_work_library'],
+                             'fixture_lib')
             wrapper = output / 'generic_cpu.vhd'
             rendered = wrapper.read_text(encoding='utf-8')
             self.assertIn('ENABLE => true', rendered)
