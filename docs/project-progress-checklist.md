@@ -1,6 +1,6 @@
 # Wrapper project progress checklist
 
-Snapshot: 2026-11-26, accepted implementation baseline `5568994`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
+Snapshot: 2026-11-26, accepted implementation baseline `8461dc6`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
 
 **How to read and maintain this:** `[x]` means the precise sub-item was accepted at the cited commit. `[ ]` means that acceptance gate remains open, even if related code exists. The Wrapper supervisor updates the affected item, commit evidence, remaining gate and snapshot HEAD after each accepted implementation or feature checkpoint. A checked prerequisite does not check its parent phase or M1–M4 milestone. Apply [testing policy v3](/home/gabcro/Code/Processor_CI/coordination/testing-policy-v3.md): focused validation for the assembled feature, broader regression at a justified milestone, and real RTL only when behavior/mapping requires it. Do not use worker self-report alone. Inspector implementation remains outside current scope.
 
@@ -67,11 +67,12 @@ Snapshot: 2026-11-26, accepted implementation baseline `5568994`. Scope sources:
 - [x] Carry ordered VHDL `library` and `use` source context into the rendered wrapper; pinned neorv32 now emits `library neorv32;` before its package `use`. `ac433a6`; GHDL library assignment and pinned-core executable binding remain open.
 - [x] Execute a generated synthetic VHDL wrapper with GHDL: a core assertion proves `WIDTH => 16` and a later `ENABLE => true` bind at runtime, while a flipped `ENABLE` fails. `7715657`; this direct `work`-library probe does not run the final `main.py` validation harness or a pinned core.
 - [x] Run the pinned neorv32 20-source generated-wrapper compiler boundary with GHDL: effective `--work=work` cannot resolve the explicit `neorv32` library, while assigning sources to `neorv32` reaches missing mandatory CPU generic actuals. `5568994`; connection inference is mocked, and neither path elaborates or runs the wrapper.
+- [x] Forward an explicitly authored VHDL `work_library` from `main.py` through `simulate_to_check`: neorv32 sources import into `neorv32` and the generated wrapper/harness import into `work`; real GHDL now reaches missing mandatory CPU generic actuals. `8461dc6`; omitted libraries retain the prior default, and the frozen `--work=work` baseline command drift still needs CFG-02 reconciliation.
 
 ### Remaining WRAP-02 gates
 
 - [ ] Capture actual generated-wrapper `main.py` argv after deterministic source preparation and mapping for representative SV and VHDL configs, then classify every difference from the API baseline. `WRAP-02-T1b`.
-- [ ] Complete pinned source library classification and prepared-source/frontend flag semantics, supply valid neorv32 CPU generic actuals and deterministic connections, then establish executable pinned-core binding. The effective `--work=work` versus declared `neorv32` mismatch and `WRAP-02-T2` remain open.
+- [ ] Reconcile the frozen effective `--work=work` baseline against the new neorv32 source-library assignment, classify other pinned libraries and prepared-source/frontend flags, supply valid CPU generic actuals and deterministic connections, then establish executable pinned-core binding. `WRAP-02-T2` and CFG-02 equivalence remain open.
 - [ ] Run real GHDL mapping/runtime parity only after equivalent accepted-event/response evidence exists; retain signature-only status until then.
 - [ ] Audit Wishbone timing and AXI/AHB protocol adapters, explicit unsupported protocols, byte versus word addresses, 32/64-bit widths/masks, reset and separate/unified memories using independent protocol fixtures.
 
