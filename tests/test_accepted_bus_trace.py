@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from core.transaction_oracle import ExpectedEvent, compare
+from core.wishbone_response_monitor import monitor
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INTERNAL_DIR = REPO_ROOT / 'internal'
@@ -267,6 +268,15 @@ endmodule
         result = compare(plan, stdout)
         self.assertEqual(result.status, 'pass', result.reason)
 
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 1),))
+        self.assertEqual(len(response.completions), 1)
+        self.assertEqual(
+            (response.completions[0].port, response.completions[0].cycle),
+            ('core', 12),
+        )
+
         # Opt-in WB_EDGE pre-edge evidence: at the accepted-event cycle exactly
         # one edge record captures cyc=stb=ack=we=1 for address 0x3C, sel 0xF,
         # wdata 5, using the stable pre-edge state.
@@ -308,6 +318,13 @@ endmodule
         self.assertEqual(len(accepted), 0, f'expected 0 ACCEPTED_EVENTs without ack, got {len(accepted)}: {accepted}')
         result = compare([], stdout)
         self.assertEqual(result.status, 'pass', result.reason)
+
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'fail', response.reason)
+        self.assertEqual(response.port, 'core')
+        self.assertEqual(response.field, 'cyc')
+        self.assertEqual(response.completions, ())
+        self.assertIn('stalled request changed cyc', response.reason)
 
         # WB_EDGE pre-edge evidence: active request edges (cyc && stb) exist
         # while ack is never asserted, so none of them carries ack=1.
@@ -358,6 +375,15 @@ endmodule
         plan = [_accepted_event_expected('core', True, 0x40, 0xF, 0x7, 0, 16)]
         result = compare(plan, stdout)
         self.assertEqual(result.status, 'pass', result.reason)
+
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 1),))
+        self.assertEqual(len(response.completions), 1)
+        self.assertEqual(
+            (response.completions[0].port, response.completions[0].cycle),
+            ('core', 16),
+        )
 
         # WB_EDGE pre-edge evidence: active pre-ACK request edges exist, carry
         # stable we/addr/sel/wdata across the accepting edge, and only the
