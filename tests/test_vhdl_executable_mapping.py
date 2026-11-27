@@ -1,0 +1,111 @@
+"""Executable evidence for a generated VHDL core generic map."""
+
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+import main
+
+
+class VhdlExecutableMappingTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ghdl'), 'GHDL is unavailable')
+    def test_generated_wrapper_binds_later_generic_in_work_library(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'src'
+            config = root / 'config'
+            output = root / 'output'
+            for path in (source, config, output):
+                path.mkdir()
+
+            core = source / 'core.vhd'
+            core.write_text(
+                'library ieee;\n'
+                'use ieee.std_logic_1164.all;\n'
+                'entity generic_cpu is\n'
+                '  generic (\n'
+                '    WIDTH : natural := 8;\n'
+                '    VENDOR_ID : std_logic_vector(31 downto 0) := (others => \'0\');\n'
+                '    ENABLE : boolean := false\n'
+                '  );\n'
+                '  port (clk_i : in std_logic; rst_i : in std_logic);\n'
+                'end entity;\n'
+                'architecture rtl of generic_cpu is\n'
+                'begin\n'
+                '  process\n'
+                '  begin\n'
+                '    assert WIDTH = 16 and ENABLE\n'
+                '      report "generic binding wrong" severity failure;\n'
+                '    report "GENERIC_BINDING_OK" severity note;\n'
+                '    wait;\n'
+                '  end process;\n'
+                'end architecture;\n',
+                encoding='utf-8',
+            )
+            authored = config / 'generic_cpu.json'
+            authored.write_text(json.dumps({
+                'top_module': 'generic_cpu',
+                'files': ['core.vhd'],
+                'generic_map': {'WIDTH': 16, 'ENABLE': True},
+                'work_library': 'fixture_lib',
+                'interface': {'bus_type': 'Custom', 'memory_interface': 'Single'},
+                'connections': {},
+            }), encoding='utf-8')
+            authored_bytes = authored.read_bytes()
+
+            with mock.patch.object(main, 'simulate_to_check') as simulation:
+                main._build_wrapper(
+                    str(config), 'generic_cpu', 10, 'unused', str(source),
+                    str(output), False, False,
+                )
+
+            self.assertEqual(authored.read_bytes(), authored_bytes)
+            simulation.assert_called_once()
+            self.assertEqual(simulation.call_args.args[1], [str(core)])
+            self.assertNotIn('vhdl_work_library', simulation.call_args.kwargs)
+            wrapper = output / 'generic_cpu.vhd'
+            rendered = wrapper.read_text(encoding='utf-8')
+            self.assertIn('ENABLE => true', rendered)
+
+            def run_wrapper(wrapper_path: Path, build_dir: Path):
+                build_dir.mkdir()
+                common = ['--std=08', '--work=work', f'--workdir={build_dir}',
+                          f'-P{build_dir}']
+                commands = [
+                    ['ghdl', '-i', *common, str(core), str(wrapper_path)],
+                    ['ghdl', '-m', *common, 'processorci_top'],
+                    ['ghdl', '-r', *common, 'processorci_top', '--stop-time=1ns'],
+                ]
+                results = []
+                for command in commands:
+                    result = subprocess.run(
+                        command, cwd=root, capture_output=True, text=True,
+                        timeout=10, check=False,
+                    )
+                    results.append(result)
+                    if result.returncode:
+                        break
+                return results
+
+            positive = run_wrapper(wrapper, root / 'positive_work')
+            self.assertEqual([result.returncode for result in positive], [0, 0, 0],
+                             [result.stderr for result in positive])
+            self.assertIn('GENERIC_BINDING_OK', positive[-1].stdout)
+
+            broken_wrapper = root / 'broken_generic.vhd'
+            broken_wrapper.write_text(
+                rendered.replace('ENABLE => true', 'ENABLE => false', 1),
+                encoding='utf-8',
+            )
+            negative = run_wrapper(broken_wrapper, root / 'negative_work')
+            self.assertEqual([result.returncode for result in negative[:2]], [0, 0])
+            self.assertNotEqual(negative[-1].returncode, 0)
+            self.assertIn('generic binding wrong', negative[-1].stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()
