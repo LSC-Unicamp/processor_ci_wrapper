@@ -8,14 +8,6 @@
 #define TARGET_ADDR 60          // Endereço que você quer monitorar
 #define TARGET_DATA 5           // Valor que você quer monitorar
 
-// Port identity for the accepted-event record: disambiguates the core bus
-// from the second (data_mem) bus when ENABLE_SECOND_MEMORY is selected.
-#ifdef ENABLE_SECOND_MEMORY
-#define BUS_PORT "data_mem"
-#else
-#define BUS_PORT "core"
-#endif
-
 int main(int argc, char **argv, char **env) {
         int sim_cycles = SIMULATION_CYCLES;
         if (const char *cycles_env = std::getenv("SIMULATION_CYCLES")) {
@@ -61,6 +53,9 @@ int main(int argc, char **argv, char **env) {
     int prev_clk = 0;
     int saved_cyc = 0, saved_stb = 0, saved_we = 0, saved_ack = 0;
     unsigned int saved_addr = 0, saved_data_out = 0, saved_data_in = 0, saved_sel = 0;
+    int saved_core_cyc = 0, saved_core_stb = 0, saved_core_we = 0, saved_core_ack = 0;
+    unsigned int saved_core_addr = 0, saved_core_data_out = 0;
+    unsigned int saved_core_data_in = 0, saved_core_sel = 0;
 
     // Reset
     int i = 0;
@@ -79,6 +74,14 @@ int main(int argc, char **argv, char **env) {
         saved_data_out = top->data_out;
         saved_data_in  = top->data_in;
         saved_sel   = top->sel;
+        saved_core_cyc = top->monitor_core_cyc;
+        saved_core_stb = top->monitor_core_stb;
+        saved_core_we = top->monitor_core_we;
+        saved_core_ack = top->monitor_core_ack;
+        saved_core_addr = top->monitor_core_addr;
+        saved_core_sel = top->monitor_core_sel;
+        saved_core_data_out = top->monitor_core_data_out;
+        saved_core_data_in = top->monitor_core_data_in;
     }
     top->rst_n = 1;
 
@@ -96,6 +99,7 @@ int main(int argc, char **argv, char **env) {
         // This is trace evidence only: it does not prove protocol acceptance,
         // behavioral qualification, or completion.
         if (prev_clk == 0 && top->clk == 1) {  // rising edge (posedge)
+            const char *selected_port = top->monitor_data_mem_present ? "data_mem" : "core";
             if (trace_wb_edges) {
                 // Opt-in pre-edge snapshot for every selected-port rising edge
                 // in the simulation loop, including idle. Values are the saved
@@ -107,7 +111,7 @@ int main(int argc, char **argv, char **env) {
                 // END_OF_SIM are unchanged.
                 printf(
                     "WB_EDGE:%s,%d,%d,%d,%d,%d,0x%08X,0x%X,0x%08X,0x%08X,%d\n",
-                    BUS_PORT,
+                    selected_port,
                     top->rst_n ? 1 : 0,
                     saved_cyc ? 1 : 0,
                     saved_stb ? 1 : 0,
@@ -119,6 +123,21 @@ int main(int argc, char **argv, char **env) {
                     saved_data_in,
                     i
                 );
+                if (top->monitor_data_mem_present) {
+                    printf(
+                        "WB_EDGE:core,%d,%d,%d,%d,%d,0x%08X,0x%X,0x%08X,0x%08X,%d\n",
+                        top->rst_n ? 1 : 0,
+                        saved_core_cyc ? 1 : 0,
+                        saved_core_stb ? 1 : 0,
+                        saved_core_ack ? 1 : 0,
+                        saved_core_we ? 1 : 0,
+                        saved_core_addr,
+                        saved_core_sel,
+                        saved_core_data_out,
+                        saved_core_data_in,
+                        i
+                    );
+                }
             }
             if (saved_cyc && saved_stb && saved_ack) {
                 // Legacy BUS record (5 fields, byte-for-byte original format).
@@ -134,7 +153,7 @@ int main(int argc, char **argv, char **env) {
                 // write/read data, cycle. Trace evidence only.
                 printf(
                     "ACCEPTED_EVENT:%s,%c,0x%08X,0x%X,0x%08X,0x%08X,%d\n",
-                    BUS_PORT,
+                    selected_port,
                     saved_we ? 'W' : 'R',
                     saved_addr,
                     saved_sel,
@@ -154,6 +173,14 @@ int main(int argc, char **argv, char **env) {
         saved_data_out = top->data_out;
         saved_data_in  = top->data_in;
         saved_sel   = top->sel;
+        saved_core_cyc = top->monitor_core_cyc;
+        saved_core_stb = top->monitor_core_stb;
+        saved_core_we = top->monitor_core_we;
+        saved_core_ack = top->monitor_core_ack;
+        saved_core_addr = top->monitor_core_addr;
+        saved_core_sel = top->monitor_core_sel;
+        saved_core_data_out = top->monitor_core_data_out;
+        saved_core_data_in = top->monitor_core_data_in;
 
         prev_clk = top->clk;
 

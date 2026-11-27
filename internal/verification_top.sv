@@ -14,7 +14,19 @@ module verification_top (
     output logic ack,
     output logic [31:0] addr,
     output logic [31:0] data_out,
-    output logic [31:0] data_in
+    output logic [31:0] data_in,
+
+    // Explicit trace taps. The selected legacy outputs above may point to
+    // data_mem, so expose the core bus separately for per-port edge evidence.
+    output logic monitor_data_mem_present,
+    output logic monitor_core_cyc,
+    output logic monitor_core_stb,
+    output logic monitor_core_we,
+    output logic [3:0] monitor_core_sel,
+    output logic monitor_core_ack,
+    output logic [31:0] monitor_core_addr,
+    output logic [31:0] monitor_core_data_out,
+    output logic [31:0] monitor_core_data_in
 );
 
 `ifndef RVBENCH_DATA_MEM_WIDTH
@@ -31,7 +43,17 @@ logic [3:0]  core_sel;      // Seletores de byte
 logic [31:0] core_addr;     // Endereço
 logic [31:0] core_data_out; // Dados de entrada (para escrita)
 
+assign monitor_core_cyc = core_cyc;
+assign monitor_core_stb = core_stb;
+assign monitor_core_we = core_we;
+assign monitor_core_sel = core_sel;
+assign monitor_core_ack = core_ack;
+assign monitor_core_addr = core_addr;
+assign monitor_core_data_out = core_data_out;
+assign monitor_core_data_in = core_data_in;
+
 `ifdef ENABLE_SECOND_MEMORY
+assign monitor_data_mem_present = 1'b1;
 logic        data_mem_cyc;
 logic        data_mem_stb;
 logic        data_mem_we;
@@ -41,6 +63,8 @@ logic [`RVBENCH_DATA_MEM_WIDTH-1:0] data_mem_data_out;
 
 logic [`RVBENCH_DATA_MEM_WIDTH-1:0] data_mem_data_in;
 logic        data_mem_ack;
+`else
+assign monitor_data_mem_present = 1'b0;
 `endif
 
 `ifdef ENABLE_SECOND_MEMORY
