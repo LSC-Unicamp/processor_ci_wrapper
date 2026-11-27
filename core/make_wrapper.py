@@ -694,17 +694,19 @@ def generate_instance_vhdl(
     
     # Parse VHDL generics (if present) and ports
     generics = []
-    gen_match = re.search(r'\bgeneric\s*\((.*?)\)\s*;', code, re.DOTALL | re.IGNORECASE)
+    clean_code = re.sub(r'--.*', '', code)
+    gen_match = re.search(r'\bgeneric\s*\(', clean_code, re.IGNORECASE)
     if gen_match:
-        gen_block = re.sub(r'--[^\n]*', '', gen_match.group(1))
-        # split top-level semicolon-separated generic entries
-        gen_chunks = _split_top_level_semicolons(gen_block)
-        for g in gen_chunks:
-            gm = re.match(r'\s*([A-Za-z_]\w*)\s*:\s*(.+)', g.strip())
-            if gm:
-                gname = gm.group(1)
-                gtypeval = gm.group(2).strip().rstrip(';')
-                generics.append((gname, gtypeval))
+        open_paren_idx = gen_match.end() - 1
+        gen_inner, end_idx = _extract_balanced_parentheses(clean_code, open_paren_idx)
+        if gen_inner is not None and re.match(r'\s*;', clean_code[end_idx:]):
+            gen_chunks = _split_top_level_semicolons(gen_inner)
+            for g in gen_chunks:
+                gm = re.match(r'\s*([A-Za-z_]\w*)\s*:\s*(.+)', g.strip())
+                if gm:
+                    gname = gm.group(1)
+                    gtypeval = gm.group(2).strip().rstrip(';')
+                    generics.append((gname, gtypeval))
 
     # Parse VHDL ports — store full type string, not just width
     ports = []

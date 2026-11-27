@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from core.make_wrapper import generate_instance
+from core.make_wrapper import generate_instance, generate_instance_vhdl
 
 
 class SystemVerilogExpressionMappingTests(unittest.TestCase):
@@ -29,6 +29,25 @@ class SystemVerilogExpressionMappingTests(unittest.TestCase):
         self.assertIn("assign core_sel = (bus_width == 2'b00)", assignments)
         self.assertIn("logic [1:0] bus_width;", declarations)
         self.assertNotIn("logic core_ack;", declarations)
+
+
+class VhdlGenericMappingTests(unittest.TestCase):
+    def test_nested_generic_type_keeps_later_declarations_and_override(self) -> None:
+        header = """entity cpu is
+          generic (
+            DATA : std_logic_vector(7 downto 0); -- nested type parentheses
+            ENABLE : boolean := false
+          );
+          port (clk_i : in std_logic);
+        end entity;"""
+
+        instance, _, _, component, _ = generate_instance_vhdl(
+            header, {}, generic_overrides={'ENABLE': True},
+        )
+
+        self.assertIn('DATA : std_logic_vector(7 downto 0);', component)
+        self.assertIn('ENABLE : boolean := false', component)
+        self.assertIn('ENABLE => true', instance)
 
 
 if __name__ == "__main__":
