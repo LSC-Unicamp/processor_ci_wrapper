@@ -27,6 +27,7 @@ int main(int argc, char **argv, char **env) {
 
         const bool trace_all_writes = std::getenv("TRACE_ALL_WRITES") != nullptr;
         const bool trace_all_transactions = std::getenv("TRACE_ALL_TRANSACTIONS") != nullptr;
+        const bool trace_wb_edges = std::getenv("TRACE_WB_EDGES") != nullptr;
 
     Verilated::commandArgs(argc, argv);
     Vverification_top *top = new Vverification_top;
@@ -95,6 +96,30 @@ int main(int argc, char **argv, char **env) {
         // This is trace evidence only: it does not prove protocol acceptance,
         // behavioral qualification, or completion.
         if (prev_clk == 0 && top->clk == 1) {  // rising edge (posedge)
+            if (trace_wb_edges) {
+                // Opt-in pre-edge snapshot for every selected-port rising edge
+                // in the simulation loop, including idle. Values are the saved
+                // pre-edge state (sampled at the previous half-cycle) so a
+                // master state transition at this edge cannot alter the
+                // recorded transfer. rst_n is the harness input value at this
+                // rising edge. Emitted only when TRACE_WB_EDGES is set; off by
+                // default. Legacy BUS, ACCEPTED_EVENT, signature and
+                // END_OF_SIM are unchanged.
+                printf(
+                    "WB_EDGE:%s,%d,%d,%d,%d,%d,0x%08X,0x%X,0x%08X,0x%08X,%d\n",
+                    BUS_PORT,
+                    top->rst_n ? 1 : 0,
+                    saved_cyc ? 1 : 0,
+                    saved_stb ? 1 : 0,
+                    saved_ack ? 1 : 0,
+                    saved_we ? 1 : 0,
+                    saved_addr,
+                    saved_sel,
+                    saved_data_out,
+                    saved_data_in,
+                    i
+                );
+            }
             if (saved_cyc && saved_stb && saved_ack) {
                 // Legacy BUS record (5 fields, byte-for-byte original format).
                 printf(

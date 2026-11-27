@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -82,9 +83,56 @@ def _parse_accepted_events(stdout):
     return events
 
 
-def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200):
+def _parse_wb_edge_lines(stdout):
+    """Return list of WB_EDGE records as dicts with keys port, rst_n, cyc,
+    stb, ack, we, addr, sel, wdata, rdata, cycle.
+
+    The record is emitted only when TRACE_WB_EDGES is set, once per selected
+    port rising edge (including idle), using the stable pre-edge bus state:
+
+        WB_EDGE:<port>,<rst_n>,<cyc>,<stb>,<ack>,<we>,0x<addr>,0x<sel>,
+        0x<wdata>,0x<rdata>,<cycle>
+
+    Control fields are decimal 0/1; address and data are fixed-width
+    eight-digit uppercase hex; SEL is uppercase hex; cycle is the simulator
+    loop index. Trace evidence only: no behavioral qualification claim.
+    """
+    events = []
+    for line in stdout.splitlines():
+        m = re.match(
+            r'WB_EDGE:(core|data_mem),([01]),([01]),([01]),([01]),([01]),'
+            r'0x([0-9A-Fa-f]+),0x([0-9A-Fa-f]+),0x([0-9A-Fa-f]+),'
+            r'0x([0-9A-Fa-f]+),(\d+)$',
+            line,
+        )
+        if m:
+            events.append(
+                {
+                    'port': m.group(1),
+                    'rst_n': int(m.group(2)),
+                    'cyc': int(m.group(3)),
+                    'stb': int(m.group(4)),
+                    'ack': int(m.group(5)),
+                    'we': int(m.group(6)),
+                    'addr': int(m.group(7), 16),
+                    'sel': int(m.group(8), 16),
+                    'wdata': int(m.group(9), 16),
+                    'rdata': int(m.group(10), 16),
+                    'cycle': int(m.group(11)),
+                }
+            )
+    return events
+
+
+def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges=False):
     """Compile verification_top.sv + soc_main.cpp + the given processor +
-    memory directly with Verilator, run the simulation, return stdout."""
+    memory directly with Verilator, run the simulation, return stdout.
+
+    When ``trace_wb_edges`` is true, a copied process environment with
+    ``TRACE_WB_EDGES=1`` is passed to the simulation executable only; compiler
+    flags and fixture RTL are unchanged. When false, the existing invocation
+    is preserved.
+    """
     with tempfile.TemporaryDirectory(prefix='accepted-bus-trace-') as td:
         root = Path(td)
 
@@ -139,9 +187,14 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200):
             )
 
         sim_exe = build_dir / 'Vverification_top'
+        env = None
+        if trace_wb_edges:
+            env = os.environ.copy()
+            env['TRACE_WB_EDGES'] = '1'
         run_proc = subprocess.run(
             [str(sim_exe)], cwd=root, capture_output=True, text=True,
             timeout=60,
+            env=env,
         )
         return run_proc.stdout
 
@@ -187,6 +240,7 @@ endmodule
             (FIXTURE_DIR / 'processorci_top_accept.sv').read_text(encoding='utf-8'),
             self._STANDARD_MEMORY_SV,
             sim_cycles=200,
+            trace_wb_edges=True,
         )
 
         events = _parse_bus_events(stdout)
@@ -213,6 +267,25 @@ endmodule
         result = compare(plan, stdout)
         self.assertEqual(result.status, 'pass', result.reason)
 
+        # Opt-in WB_EDGE pre-edge evidence: at the accepted-event cycle exactly
+        # one edge record captures cyc=stb=ack=we=1 for address 0x3C, sel 0xF,
+        # wdata 5, using the stable pre-edge state.
+        wb_edges = _parse_wb_edge_lines(stdout)
+        accepted_cycle = accepted[0][6]
+        at_accepted = [
+            e for e in wb_edges
+            if e['cycle'] == accepted_cycle
+            and e['cyc'] == 1 and e['stb'] == 1 and e['ack'] == 1 and e['we'] == 1
+            and e['addr'] == 0x0000_003C
+            and e['sel'] == 0xF
+            and e['wdata'] == 0x0000_0005
+        ]
+        self.assertEqual(
+            len(at_accepted), 1,
+            f'expected exactly 1 WB_EDGE at accepted cycle {accepted_cycle}, '
+            f'got {len(at_accepted)}: {wb_edges}',
+        )
+
         # Legacy signature line and END_OF_SIM must still be present.
         self.assertIn('0x0000003C,0x00000005,', stdout)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
@@ -225,7 +298,7 @@ endmodule
         processor_top = (FIXTURE_DIR / 'processorci_top_noack.sv').read_text(encoding='utf-8')
         memory_noack = (FIXTURE_DIR / 'memory_noack.sv').read_text(encoding='utf-8')
 
-        stdout = _compile_and_run(processor_top, memory_noack, sim_cycles=200)
+        stdout = _compile_and_run(processor_top, memory_noack, sim_cycles=200, trace_wb_edges=True)
 
         events = _parse_bus_events(stdout)
         self.assertEqual(len(events), 0, f'expected 0 BUS events without ack, got {len(events)}: {events}')
@@ -235,6 +308,18 @@ endmodule
         self.assertEqual(len(accepted), 0, f'expected 0 ACCEPTED_EVENTs without ack, got {len(accepted)}: {accepted}')
         result = compare([], stdout)
         self.assertEqual(result.status, 'pass', result.reason)
+
+        # WB_EDGE pre-edge evidence: active request edges (cyc && stb) exist
+        # while ack is never asserted, so none of them carries ack=1.
+        wb_edges = _parse_wb_edge_lines(stdout)
+        active = [e for e in wb_edges if e['cyc'] == 1 and e['stb'] == 1]
+        self.assertGreater(
+            len(active), 0, 'expected active request edges without ack'
+        )
+        self.assertTrue(
+            all(e['ack'] == 0 for e in active),
+            f'all active edges must have ack=0: {active}',
+        )
 
         # END_OF_SIM must still be emitted (sim ran to completion).
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
@@ -249,7 +334,7 @@ endmodule
         processor_top = (FIXTURE_DIR / 'processorci_top_delayedack.sv').read_text(encoding='utf-8')
         memory = (FIXTURE_DIR / 'memory_delayedack.sv').read_text(encoding='utf-8')
 
-        stdout = _compile_and_run(processor_top, memory, sim_cycles=200)
+        stdout = _compile_and_run(processor_top, memory, sim_cycles=200, trace_wb_edges=True)
 
         events = _parse_bus_events(stdout)
         self.assertEqual(len(events), 1, f'expected exactly 1 BUS event, got {len(events)}: {events}')
@@ -273,6 +358,32 @@ endmodule
         plan = [_accepted_event_expected('core', True, 0x40, 0xF, 0x7, 0, 16)]
         result = compare(plan, stdout)
         self.assertEqual(result.status, 'pass', result.reason)
+
+        # WB_EDGE pre-edge evidence: active pre-ACK request edges exist, carry
+        # stable we/addr/sel/wdata across the accepting edge, and only the
+        # accepting edge has ack=1.
+        wb_edges = _parse_wb_edge_lines(stdout)
+        accepted_cycle = accepted[0][6]
+        active = [e for e in wb_edges if e['cyc'] == 1 and e['stb'] == 1]
+        self.assertGreater(len(active), 0, 'expected active pre-ACK request edges')
+        pre_ack = [e for e in active if e['cycle'] < accepted_cycle]
+        self.assertGreater(
+            len(pre_ack), 0,
+            f'expected active edges before accepting cycle {accepted_cycle}',
+        )
+        for e in pre_ack:
+            self.assertEqual(e['we'], 1, f'pre-ACK edge must keep we=1: {e}')
+            self.assertEqual(e['addr'], 0x0000_0040, f'pre-ACK edge must keep addr: {e}')
+            self.assertEqual(e['sel'], 0xF, f'pre-ACK edge must keep sel: {e}')
+            self.assertEqual(e['wdata'], 0x0000_0007, f'pre-ACK edge must keep wdata: {e}')
+            self.assertEqual(e['ack'], 0, f'pre-ACK edge must have ack=0: {e}')
+        accepting = [e for e in active if e['cycle'] == accepted_cycle]
+        self.assertEqual(len(accepting), 1)
+        self.assertEqual(accepting[0]['ack'], 1)
+        self.assertEqual(
+            sum(1 for e in active if e['ack'] == 1), 1,
+            f'only the accepting edge may have ack=1: {active}',
+        )
 
         self.assertIn('0x00000040,0x00000007,', stdout)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
@@ -334,6 +445,9 @@ endmodule
         self.assertIn('0x0000003C,0x00000005,', stdout)
         self.assertIn('0x00000044,0x00000009,', stdout)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
+
+        # Default (unflagged) run must not emit any WB_EDGE record.
+        self.assertNotIn('WB_EDGE', stdout)
 
 
 if __name__ == '__main__':
