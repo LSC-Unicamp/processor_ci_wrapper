@@ -4,33 +4,35 @@ These tests call `core.hdl_process.validate_wrapper_simulation` directly against
 explicit synthetic fixtures under `tests/fixtures/**`. They exercise the actual
 validation pipeline (Verilator compilation, simulation execution, signature
 parsing, and observed BUS trace evidence) plus an independent test-side expectation;
-the production success gate remains signature-only, and are independent of external core commits, RTL repos, Ollama,
+the default production success gate remains signature-only; a separate named synthetic directed profile is opt-in. They are independent of external core commits, RTL repos, Ollama,
 or network access.
 
 Each fixture asserts the structured result (status, stage, reason) plus the
 provenance fields (smoke_only, signature_found, transaction_validation) so that
 both the outcome and *why* it occurred are captured.
 
-Independent oracle (test-side, not in core/hdl_process.py):
+Legacy independent oracle (test-side, not in core/hdl_process.py):
   `_independent_bus_oracle` parses the machine-readable BUS trace
   (`BUS:<W|R>,0x<addr>,0x<wdata>,0x<rdata>,<cycle>`) emitted by `soc_main.cpp`
   and compares it against a specified expected transaction list, reporting the
   first divergence (index, kind, expected, actual). This is test-side evidence
   only; it does not alter `validate_wrapper_simulation` results. The validator
-  has no expected-transaction/behavioral oracle, so any signature success is
-  still reported smoke-only regardless of oracle outcome.
+  leaves legacy signature success smoke-only regardless of oracle outcome.
+  The separately named synthetic directed profile uses the production gate.
 """
 
 from __future__ import annotations
 
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.hdl_process import validate_wrapper_simulation  # noqa: E402
+from core.directed_workload import WORKLOAD_ID  # noqa: E402
 from core.transaction_oracle import ExpectedEvent, compare  # noqa: E402
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -161,8 +163,8 @@ class RegressionFixtureTests(unittest.TestCase):
         """A correct wrapper produces the expected signature -> signature-smoke pass.
 
         The known_good fixture writes 0x5 to addr 0x3C, which _parse_signature
-        recognizes as EXPECTED_SIGNATURE == (0x3C, 0x5). The current validator
-        treats any signature success as smoke-only: trace-level consistency
+        recognizes as EXPECTED_SIGNATURE == (0x3C, 0x5). Without a named
+        directed workload, the validator treats signature success as smoke-only: trace-level consistency
         (ordered cycles + end-of-sim marker) is evidence only, NOT protocol
         validation, and there is no expected-transaction/behavioral oracle.
         Hence known_good is a signature-smoke example only — status "pass" with
@@ -179,6 +181,7 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertEqual(result["stage"], "runtime")
         self.assertTrue(result["smoke_only"], "known_good must be signature-smoke, not a full behavioral pass")
         self.assertTrue(result["signature_found"])
+        self.assertEqual(result['directed_validation']['status'], 'unknown')
         self.assertIn("Signature found (smoke-only/signature-only)", result["reason"])
         self.assertIn("not protocol validation", result["reason"])
         self.assertIsInstance(result.get("stdout_tail"), str)
@@ -325,6 +328,48 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertEqual(accepted.observed.wdata, 0x9)
         self.assertEqual(accepted.observed.cycle, 14)
         self.assertTrue(result['smoke_only'])
+
+    def test_named_directed_workload_passes_and_extra_write_fails(self) -> None:
+        """The same synthetic classic gate distinguishes exact completion from an extra write."""
+        fixture = FIXTURES_DIR / 'directed_workload' / 'processorci_top.sv'
+        with tempfile.TemporaryDirectory(prefix='wrapper-directed-') as directory:
+            build_root = Path(directory)
+            positive = validate_wrapper_simulation(
+                'directed_positive', [], [], wrapper_path=fixture,
+                build_dir=build_root / 'positive', simulation_cycles=40,
+                directed_workload=WORKLOAD_ID,
+            )
+            extra = validate_wrapper_simulation(
+                'directed_extra', [], [], extra_flags=['-DINJECT_EXTRA'],
+                wrapper_path=fixture, build_dir=build_root / 'extra',
+                simulation_cycles=40, directed_workload=WORKLOAD_ID,
+            )
+
+        self.assertEqual((positive['status'], positive['stage']), ('pass', 'directed'))
+        self.assertTrue(positive['signature_found'])
+        self.assertFalse(positive['smoke_only'])
+        evidence = positive['directed_validation']
+        self.assertEqual(evidence['status'], 'passed')
+        self.assertEqual(evidence['workload_id'], WORKLOAD_ID)
+        self.assertEqual((evidence['monitor_status'], evidence['oracle_status']),
+                         ('pass', 'pass'))
+        self.assertEqual((evidence['response_count'], evidence['accepted_count'],
+                          evidence['completion_count']), (4, 4, 1))
+        self.assertEqual(evidence['observed_events'][1]['rdata'], 0xA1B2C3D4)
+        self.assertEqual(evidence['response_events'][1]['rdata'], 0xA1B2C3D4)
+        self.assertEqual(evidence['observed_events'][-1]['addr'], 0xFC)
+        self.assertEqual(evidence['observed_events'][-1]['wdata'], 0xC0DEF00D)
+
+        self.assertEqual((extra['status'], extra['stage']), ('directed_failed', 'directed'))
+        self.assertTrue(extra['signature_found'])
+        self.assertTrue(extra['smoke_only'])
+        bad = extra['directed_validation']
+        self.assertEqual(bad['status'], 'failed')
+        self.assertEqual(bad['monitor_status'], 'pass')
+        self.assertEqual(bad['oracle_status'], 'fail')
+        self.assertEqual((bad['response_count'], bad['accepted_count'],
+                          bad['completion_count']), (5, 5, 1))
+        self.assertIn('index 3', bad['reason'])
 
 
 if __name__ == "__main__":

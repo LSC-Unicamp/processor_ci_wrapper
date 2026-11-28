@@ -3,7 +3,7 @@
 Every fixture in this directory is **SYNTHETIC**: an explicit, model-free regression fixture. No external core commit, RTL repo, Ollama, or network access is required. Synthetic fixtures cannot count as a real core regression; they are pinned regression cases only.
 
 ## Purpose
-These fixtures are used by `tests/test_regression_fixtures.py`. They exercise the **real** validation logic in `core/hdl_process.py` (`validate_wrapper_simulation`): Verilator compilation, simulation execution, `_parse_signature` (full address + data match), and observed BUS trace evidence. A separate test-side oracle compares expected transactions; the production validator remains signature-only for success.
+These fixtures are used by `tests/test_regression_fixtures.py`. They exercise the **real** validation logic in `core/hdl_process.py` (`validate_wrapper_simulation`): Verilator compilation, simulation execution, `_parse_signature` (full address + data match), and observed BUS trace evidence. The legacy fixtures remain signature-only by default. The new `directed_workload` fixture uses the explicitly named opt-in classic profile and a production response/plan gate; it does not qualify a real core.
 
 ## Convention
 Each fixture is a subdirectory containing:
@@ -20,13 +20,14 @@ The `wrapper_path` passed to `validate_wrapper_simulation` is the `processorci_t
 | `known_failing_compile` | synthetic | `compile_error` | `compile` | Invalid SystemVerilog fails Verilator compilation before simulation. |
 | `known_failing_signature` | synthetic | `signature_missing` | `signature` | Valid wrapper that simulates but never produces the signature `(0x3C, 0x5)`. |
 | `signature_pass_behavior_fail` | synthetic | `pass` (smoke-only) | `runtime` | Produces the expected signature `(0x3C, 0x5)` PLUS an additional wrong transaction `0x3C,0x9`; behavior-unqualified, no behavioral oracle, no behavioral pass/failure asserted. |
+| `directed_workload` | synthetic | `pass` (named directed) or `directed_failed` with `-DINJECT_EXTRA` | `directed` | Store/read response, signature and final tohost completion under the fixed classic plan; an extra accepted write fails the same gate. |
 
 ## Expected result fields (provenance)
 Each assertion checks the structured result dict returned by `validate_wrapper_simulation`:
 - `status` — e.g. `pass`, `compile_error`, `signature_missing`
 - `stage` — e.g. `runtime`, `compile`, `signature`
 - `reason` — human-readable diagnostic/provenance string
-- `smoke_only` — `True` for every current signature success; no production behavioral gate exists yet
+- `smoke_only` — `True` for the legacy signature-only results and failed/unsupported directed attempts; only the passing named synthetic directed profile clears it
 - `signature_found` — whether `_parse_signature` found `(0x3C, 0x5)`
 - `transaction_validation.trace_consistent` — whether ordered transactions + end-of-sim marker were observed (trace-level evidence only, NOT protocol validation)
 

@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.hdl_process import validate_wrapper_simulation
+from core.directed_workload import WORKLOAD_ID
 
 
 class VhdlValidationLabelTests(unittest.TestCase):
@@ -81,6 +82,20 @@ class VhdlValidationLabelTests(unittest.TestCase):
         self.assertFalse(result['smoke_only'])
         self.assertFalse(result['signature_found'])
         self.assertIn('not found', result['reason'])
+
+    def test_directed_request_is_unsupported_for_vhdl(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = self._make_wrapper(root)
+            with self._mock_capture(stdout_text='Expected output reached\n'):
+                result = validate_wrapper_simulation(
+                    'fixture', [str(wrapper)], [], wrapper_path=wrapper,
+                    is_vhdl=True, build_dir=root / 'build',
+                    directed_workload=WORKLOAD_ID,
+                )
+        self.assertEqual(result['status'], 'pass')
+        self.assertTrue(result['smoke_only'])
+        self.assertEqual(result['directed_validation']['status'], 'unsupported')
 
 
 if __name__ == '__main__':

@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
+from core.directed_workload import WORKLOAD_ID, assess as assess_directed, result as directed_result
 try:
     from jinja2 import Environment, FileSystemLoader
 except ModuleNotFoundError:
@@ -38,6 +39,7 @@ def _result(
     smoke_only: bool = False,
     signature_found: bool = False,
     transaction_validation: dict | None = None,
+    directed_validation: dict | None = None,
 ):
     return {
         'processor': processor,
@@ -50,8 +52,9 @@ def _result(
         'stderr_tail': _tail(stderr),
         'command': command or [],
         'vcd_path': str(vcd_path) if vcd_path else '',
-        # smoke_only: True when the result rests on the legacy signature alone
-        # and must NOT be treated as full behavioral validation.
+        # smoke_only: True means no directed promotion was earned; consult
+        # signature_found separately because a failed/unsupported directed
+        # attempt can also retain this cap.
         'smoke_only': smoke_only,
         'signature_found': signature_found,
         'transaction_validation': transaction_validation
@@ -64,6 +67,9 @@ def _result(
             'complete_cycle': None,
             'trace_consistent': False,
         },
+        'directed_validation': directed_validation
+        if directed_validation is not None
+        else directed_result('unknown', 'no directed workload selected'),
     }
 
 
@@ -220,6 +226,7 @@ def validate_wrapper_simulation(
     vhdl_generics: dict[str, object] | None = None,
     memory_file: str | Path | None = None,
     data_memory_width: int = 32,
+    directed_workload: str | None = None,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -250,6 +257,8 @@ def validate_wrapper_simulation(
         env['TRACE_ALL_WRITES'] = '1'
     if trace_all_transactions:
         env['TRACE_ALL_TRANSACTIONS'] = '1'
+    if directed_workload == WORKLOAD_ID and not is_vhdl:
+        env['TRACE_WB_EDGES'] = '1'
     vcd_path.parent.mkdir(parents=True, exist_ok=True)
 
     if not wrapper.exists():
@@ -417,6 +426,11 @@ def validate_wrapper_simulation(
                 vcd_path,
                 smoke_only=True,
                 signature_found=True,
+                directed_validation=(
+                    directed_result('unsupported', 'VHDL lacks equivalent response-edge evidence',
+                                    workload_id=directed_workload)
+                    if directed_workload is not None else None
+                ),
             )
         return _result(
             cpu_name,
@@ -429,8 +443,13 @@ def validate_wrapper_simulation(
             '\n'.join(stderr_all),
             commands[-1][1],
             vcd_path,
-            smoke_only=False,
+            smoke_only=directed_workload is not None,
             signature_found=False,
+            directed_validation=(
+                directed_result('unsupported', 'VHDL lacks equivalent response-edge evidence',
+                                workload_id=directed_workload)
+                if directed_workload is not None else None
+            ),
             )
 
     rendered_verification_top = build_path / 'verification_top.sv'
@@ -626,9 +645,36 @@ Memory #(
 
     signature_found = _parse_signature(sim_proc.stdout)
     transaction_validation = _validate_transactions(sim_proc.stdout)
+    if directed_workload is None:
+        directed_validation = directed_result('unknown', 'no directed workload selected')
+    elif directed_workload != WORKLOAD_ID:
+        directed_validation = directed_result(
+            'unsupported', 'unknown directed workload', workload_id=directed_workload
+        )
+    else:
+        directed_validation = assess_directed(sim_proc.stdout, signature_found=signature_found)
+
+    if directed_validation['status'] == 'passed':
+        return _result(
+            cpu_name, wrapper, config_path, 'pass', 'directed',
+            'Named synthetic classic directed workload passed; not real-core qualification.',
+            sim_proc.stdout, sim_proc.stderr, [str(sim_executable)], vcd_path,
+            smoke_only=False, signature_found=True,
+            transaction_validation=transaction_validation,
+            directed_validation=directed_validation,
+        )
+    if directed_validation['status'] == 'failed':
+        return _result(
+            cpu_name, wrapper, config_path, 'directed_failed', 'directed',
+            directed_validation['reason'], sim_proc.stdout, sim_proc.stderr,
+            [str(sim_executable)], vcd_path,
+            smoke_only=True, signature_found=signature_found,
+            transaction_validation=transaction_validation,
+            directed_validation=directed_validation,
+        )
 
     if signature_found:
-        # Any signature success is smoke-only / signature-only. trace_consistent
+        # A signature-only success is smoke-only. trace_consistent
         # (when true) is trace-level evidence only: ordered cycles plus an
         # END_OF_SIM marker. It is NOT protocol validation (no expected
         # address/data/mask or one-response handshake invariant) and never a
@@ -652,6 +698,7 @@ Memory #(
             smoke_only=True,
             signature_found=True,
             transaction_validation=transaction_validation,
+            directed_validation=directed_validation,
         )
 
     return _result(
@@ -668,6 +715,7 @@ Memory #(
         smoke_only=False,
         signature_found=False,
         transaction_validation=transaction_validation,
+        directed_validation=directed_validation,
     )
 
 
