@@ -38,9 +38,36 @@ class KlessydraMainJobTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     main._ghdl_compatible_flags(values, processor, top, True)
 
+    def test_pipelined_flag_becomes_typed_generic_only_for_reviewed_pairs(self):
+        flags = ['-DPIPELINED_WISHBONE', '-Wno-hide']
+        self.assertEqual(main._ghdl_pipelined_generic(
+            flags, 'F03x', 'klessydra_f0_3th_core', True,
+        ), (['-Wno-hide'], {'PIPELINED_WISHBONE': True}))
+        self.assertEqual(flags, ['-DPIPELINED_WISHBONE', '-Wno-hide'])
+        self.assertEqual(main._ghdl_pipelined_generic(
+            flags, 'F03x', 'klessydra_f0_3th_core', False,
+        ), (flags, None))
+        self.assertEqual(main._ghdl_pipelined_generic(
+            ['-DPIPELINED_WISHBONE'], 'T02x', 'klessydra_t0_2th_core', True,
+        ), ([], {'PIPELINED_WISHBONE': True}))
+        for processor, top, values in (
+            ('ibex', 'ibex_top', ['-DPIPELINED_WISHBONE']),
+            ('T02x', 'wrong', ['-DPIPELINED_WISHBONE']),
+            ('F03x', 'klessydra_f0_3th_core', []),
+            ('T02x', 'klessydra_t0_2th_core', ['-DPIPELINED_WISHBONE'] * 2),
+        ):
+            with self.subTest(processor=processor, top=top, values=values):
+                with self.assertRaises(ValueError):
+                    main._ghdl_pipelined_generic(values, processor, top, True)
+        with TemporaryDirectory() as directory:
+            missing = Path(directory) / 'missing.vhd'
+            missing.write_text('entity processorci_top is end entity;')
+            with self.assertRaisesRegex(ValueError, 'lacks boolean'):
+                main._require_pipelined_vhdl_generic(missing)
+
     @unittest.skipUnless(shutil.which('ghdl') and PROCESSOR_CI.is_dir(),
                          'Pinned sources or GHDL unavailable')
-    def test_real_main_jobs_preserve_remaining_flags_and_report_failure(self):
+    def test_real_main_jobs_forward_generic_and_report_outcomes(self):
         with TemporaryDirectory() as directory:
             report_path = Path(directory) / 'jobs.json'
             subprocess.run([
@@ -64,25 +91,50 @@ class KlessydraMainJobTests(unittest.TestCase):
                 self.assertEqual(case['effective_extra_flags'],
                                  [flag for flag in case['authored_extra_flags']
                                   if flag != '--latches'])
-                self.assertEqual((case['status'], case['stage']),
-                                 ('compile_error', 'compile'))
-                self.assertFalse(case['signature_found'])
-                self.assertEqual(len(case['calls']), 1)
-                command = case['calls'][0]
-                self.assertEqual(command['cwd'], '{BUILD_DIR}')
-                self.assertEqual(command['returncode'], 1)
-                self.assertNotIn('--latches', command['argv'])
-                self.assertIn('-DPIPELINED_WISHBONE', command['argv'])
-                self.assertIn("unknown command option '-DPIPELINED_WISHBONE'",
-                              command['stderr_tail'])
+                self.assertEqual(case['simulation_extra_flags'], ['-DPIPELINED_WISHBONE'])
+                self.assertEqual(case['effective_simulation_extra_flags'], [])
+                self.assertEqual(case['selected_vhdl_generic_map'],
+                                 {'PIPELINED_WISHBONE': True})
+                self.assertTrue(case['wrapper_declares_pipelined_generic'])
+                self.assertTrue(case['harness_forwards_pipelined_true'])
+                self.assertTrue(case['harness_has_dual_memory_ports'])
+                self.assertEqual(len(case['calls']), 3)
+                self.assertTrue(all(call['cwd'] == '{BUILD_DIR}'
+                                    for call in case['calls']))
+                self.assertTrue(all('--latches' not in call['argv'] and
+                                    '-DPIPELINED_WISHBONE' not in call['argv']
+                                    for call in case['calls']))
                 for flag in case['effective_extra_flags']:
-                    self.assertIn(flag, command['argv'])
+                    self.assertIn(flag, case['calls'][0]['argv'])
         self.assertEqual(report['cases']['F03x']['wrapper_selection'], 'pinned_overlay')
         self.assertEqual(report['cases']['F03x']['rendered_wrapper_sha256'],
                          report['cases']['F03x']['overlay_sha256'])
+        self.assertEqual((report['cases']['F03x']['status'],
+                          report['cases']['F03x']['stage']), ('pass', 'signature'))
+        self.assertEqual([call['returncode'] for call in report['cases']['F03x']['calls']],
+                         [0, 0, 0])
+        self.assertTrue(report['cases']['F03x']['signature_found'])
+        self.assertTrue(report['cases']['F03x']['smoke_only'])
         self.assertEqual(report['cases']['T02x']['wrapper_selection'], 'generated')
-        self.assertEqual(report['cases']['T02x']['rendered_wrapper_sha256'],
-                         old_t02x['current']['wrapper_sha256'])
+        self.assertEqual(report['cases']['T02x']['prior_current_wrapper_diff'],
+                         "fetch_enable_i: 1'b1 -> '1' only")
+        self.assertTrue(report['cases']['T02x']['prior_current_argv_equal_except_selected_flags'])
+        self.assertNotEqual(report['cases']['T02x']['rendered_wrapper_sha256'],
+                            old_t02x['current']['wrapper_sha256'])
+        self.assertEqual((report['cases']['T02x']['status'],
+                          report['cases']['T02x']['stage']), ('runtime_error', 'runtime'))
+        self.assertEqual([call['returncode'] for call in report['cases']['T02x']['calls']],
+                         [0, 0, 1])
+        self.assertIn('Timeout waiting for expected output',
+                      report['cases']['T02x']['calls'][-1]['stdout_tail'])
+        self.assertFalse(report['cases']['T02x']['signature_found'])
+        self.assertEqual(report['cases']['T02x']['authored_connections']['fetch_enable_i'],
+                         "1'b1")
+        self.assertEqual(report['cases']['T02x']['effective_connections']['fetch_enable_i'],
+                         "'1'")
+        self.assertEqual(report['cases']['T02x']['clock_en_binding_observation'], {
+            'authored': "1'b1", 'generated': 'clk_core', 'pinned_overlay': "'1'",
+        })
 
 
 if __name__ == '__main__':

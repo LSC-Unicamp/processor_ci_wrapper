@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import logging
+import re
 import subprocess
 import sys
 import tarfile
@@ -30,6 +31,7 @@ def _run_case(root: Path, name: str, shared: Path) -> dict:
     rv = root / 'RV-Bench'
     original = rv / 'config' / 'cores' / f'{name}.json'
     config = json.loads(original.read_text())
+    execution_config = json.loads((shared / name / 'config' / f'{name}.json').read_text())
     source = shared / name / 'source'
     output = shared / name / 'output'
     output.mkdir()
@@ -67,12 +69,16 @@ def _run_case(root: Path, name: str, shared: Path) -> dict:
                 output=str(output), convert=False, format=False,
                 vhdl_overlay=str(overlay) if name == 'F03x' else None,
                 ghdl_omit_verilator_latches=True,
+                ghdl_pipelined_wishbone_generic=True,
             )
         except subprocess.CalledProcessError:
             if not captured_result:
                 raise
 
     rendered = output / f'{name}.vhd'
+    harness = build / 'verification_top.vhd'
+    rendered_text = rendered.read_text() if rendered.exists() else ''
+    harness_text = harness.read_text() if harness.exists() else ''
     replacements = ((str(source), '{SOURCE_ROOT}'),
                     (str(build), '{BUILD_DIR}'),
                     (str(output), '{OUTPUT_DIR}'),
@@ -99,12 +105,38 @@ def _run_case(root: Path, name: str, shared: Path) -> dict:
         ).stdout.strip(),
         'patch_sha256': _sha(rv / config['patch']),
         'top_module': config['top_module'],
+        'authored_connections': config.get('connections'),
+        'effective_connections': execution_config.get('connections'),
+        'clock_en_binding_observation': (
+            {
+                'authored': config['connections']['clock_en_i'],
+                'generated': 'clk_core' if re.search(
+                    r'\bclock_en_i\s*=>\s*clk_core\b', rendered_text
+                ) else 'other',
+                'pinned_overlay': "'1'",
+            } if name == 'T02x' else None
+        ),
         'authored_files': config['files'],
         'selected_files': selected,
         'authored_extra_flags': config['extra_flags'],
         'effective_extra_flags': [flag for flag in config['extra_flags']
                                   if flag != '--latches'],
         'simulation_extra_flags': config.get('simulation_extra_flags', []),
+        'effective_simulation_extra_flags': [
+            flag for flag in config.get('simulation_extra_flags', [])
+            if flag != '-DPIPELINED_WISHBONE'
+        ],
+        'selected_vhdl_generic_map': {'PIPELINED_WISHBONE': True},
+        'wrapper_declares_pipelined_generic': bool(re.search(
+            r'\bPIPELINED_WISHBONE\s*:\s*boolean\b', rendered_text, re.IGNORECASE,
+        )),
+        'harness_forwards_pipelined_true': bool(re.search(
+            r'\bPIPELINED_WISHBONE\s*=>\s*true\b', harness_text, re.IGNORECASE,
+        )),
+        'harness_has_dual_memory_ports': all(
+            name in harness_text for name in ('data_mem_cyc', 'data_mem_data_in', 'data_mem_ack')
+        ),
+        'harness_sha256': _sha(harness) if harness.exists() else None,
         'wrapper_selection': 'pinned_overlay' if name == 'F03x' else 'generated',
         'overlay_sha256': _sha(overlay) if name == 'F03x' else None,
         'rendered_wrapper_sha256': _sha(rendered) if rendered.exists() else None,
@@ -154,6 +186,20 @@ def main_cli() -> None:
                 assert (source / relative).is_file(), relative
             execution_config = dict(config)
             execution_config['patch'] = str(rv / config['patch'])
+            if name == 'T02x':
+                authored_connections = config['connections']
+                assert authored_connections['fetch_enable_i'] == "1'b1"
+                reviewed_overlay = (rv / 'overlay' / name / 'wrappers' / f'{name}.vhd').read_text()
+                assert "clock_en_i          => '1'" in reviewed_overlay
+                assert "fetch_enable_i      => '1'" in reviewed_overlay
+                execution_config['connections'] = dict(authored_connections)
+                execution_config['connections']['fetch_enable_i'] = "'1'"
+            checked_config = dict(execution_config)
+            checked_config['patch'] = config['patch']
+            if name == 'T02x':
+                checked_config['connections'] = dict(checked_config['connections'])
+                checked_config['connections']['fetch_enable_i'] = config['connections']['fetch_enable_i']
+            assert checked_config == config
             config_dir = shared / name / 'config'
             config_dir.mkdir()
             (config_dir / f'{name}.json').write_text(json.dumps(execution_config))
@@ -161,20 +207,31 @@ def main_cli() -> None:
             assert _sha(original) == baseline[name]['config_sha256']
             assert cases[name]['selected_files'] == config['files']
             assert cases[name]['authored_extra_flags'].count('--latches') == 1
+            assert cases[name]['simulation_extra_flags'].count('-DPIPELINED_WISHBONE') == 1
             assert all('--latches' not in call['argv'] for call in cases[name]['calls'])
+            assert all('-DPIPELINED_WISHBONE' not in call['argv'] for call in cases[name]['calls'])
+            assert cases[name]['wrapper_declares_pipelined_generic']
+            assert cases[name]['harness_forwards_pipelined_true']
+            assert cases[name]['harness_has_dual_memory_ports']
 
         prior_t02x = json.loads((wrapper_root / 'docs' /
                                  'cfg02-wrapper-t02x-actual-job.json').read_text())
         old_current = prior_t02x['current']
         new_t02x = cases['T02x']
-        assert new_t02x['rendered_wrapper_sha256'] == old_current['wrapper_sha256']
+        old_wrapper = old_current['wrapper_text']
+        old_literal = "fetch_enable_i      => 1'b1,"
+        assert old_wrapper.count(old_literal) == 1
+        expected_wrapper = old_wrapper.replace(old_literal, "fetch_enable_i      => '1',")
+        assert new_t02x['rendered_wrapper_sha256'] == hashlib.sha256(
+            expected_wrapper.encode()
+        ).hexdigest()
         assert new_t02x['calls'][0]['argv'] == [
             token for token in old_current['commands'][0]['argv']
-            if token != '--latches'
+            if token not in ('--latches', '-DPIPELINED_WISHBONE')
         ]
         assert new_t02x['calls'][0]['cwd'] == old_current['commands'][0]['cwd']
-        new_t02x['prior_current_argv_equal_except_latches'] = True
-        new_t02x['prior_current_wrapper_sha_equal'] = True
+        new_t02x['prior_current_argv_equal_except_selected_flags'] = True
+        new_t02x['prior_current_wrapper_diff'] = "fetch_enable_i: 1'b1 -> '1' only"
 
     args.output.write_text(json.dumps({
         'kind': 'cfg02-klessydra-main-final-ghdl-jobs',

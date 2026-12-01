@@ -1,8 +1,8 @@
 {
   "kind": "cfg02-klessydra-main-final-ghdl-jobs",
   "boundary": "main.build_wrapper through real GHDL validation",
-  "current_wrapper_base_commit": "44590c9c849f0cd2823a39b3e3634281d973a0c6",
-  "main_py_sha256": "5ab25f710503e62d09c2ef43cdaf7cb6cc3bc81ebc055e09b9e05060079f01ce",
+  "current_wrapper_base_commit": "dc0867eb92db9f688aa0348729865538e8e470c1",
+  "main_py_sha256": "e9b268766b14b13904e8bf7bc4279d217aa8abf8717847d98546199ec5d81bfd",
   "tool": "GHDL 6.0.0 (tarball) [Dunoon edition]",
   "path_normalization": {
     "{SOURCE_ROOT}": "disposable git archive of pinned source revision",
@@ -20,6 +20,9 @@
       "source_revision": "c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81",
       "patch_sha256": "4298791209a68b4aa4b2287d4b37c827a44eb690cfcdd4b2d833736c643f52cf",
       "top_module": "klessydra_f0_3th_core",
+      "authored_connections": null,
+      "effective_connections": null,
+      "clock_en_binding_observation": null,
       "authored_files": [
         "klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
         "klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
@@ -56,14 +59,22 @@
       "simulation_extra_flags": [
         "-DPIPELINED_WISHBONE"
       ],
+      "effective_simulation_extra_flags": [],
+      "selected_vhdl_generic_map": {
+        "PIPELINED_WISHBONE": true
+      },
+      "wrapper_declares_pipelined_generic": true,
+      "harness_forwards_pipelined_true": true,
+      "harness_has_dual_memory_ports": true,
+      "harness_sha256": "d7ccc374a411bed6589b1773e8dcde463096c162c44cf37aa1dfd1005c8c91ff",
       "wrapper_selection": "pinned_overlay",
       "overlay_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
       "rendered_wrapper_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
-      "status": "compile_error",
-      "stage": "compile",
-      "signature_found": false,
-      "smoke_only": false,
-      "reason_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'",
+      "status": "pass",
+      "stage": "signature",
+      "signature_found": true,
+      "smoke_only": true,
+      "reason_tail": "VHDL signature found (smoke-only/signature-only); not behavioral validation.",
       "calls": [
         {
           "argv": [
@@ -76,7 +87,6 @@
             "-frelaxed",
             "-Wno-hide",
             "-fsynopsys",
-            "-DPIPELINED_WISHBONE",
             "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
             "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
             "{SOURCE_ROOT}/klessydra-f0-3th/TMR_REG_PKG.vhd",
@@ -92,9 +102,46 @@
             "{BUILD_DIR}/verification_tb.vhd"
           ],
           "cwd": "{BUILD_DIR}",
-          "returncode": 1,
+          "returncode": 0,
           "stdout_tail": "",
-          "stderr_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'\n"
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-m",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "verification_tb"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-r",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "verification_tb",
+            "--vcd={BUILD_DIR}/build/top.vcd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n{BUILD_DIR}/verification_tb.vhd:67:9:@175ns:(report note): Expected output reached at cycle 18\nsimulation stopped @175ns\n",
+          "stderr_tail": ""
         }
       ]
     },
@@ -103,6 +150,55 @@
       "source_revision": "9eee6d732b2fd023d5fc3b99d77a9c500b0d2750",
       "patch_sha256": "f10e179c5fcb6610027e3abe352b3a58a85b8ef8e9061c2d1bdee5286242c4ad",
       "top_module": "klessydra_t0_2th_core",
+      "authored_connections": {
+        "core_cyc": "instr_req_o",
+        "core_stb": "instr_req_o",
+        "core_we": null,
+        "core_sel": null,
+        "core_addr": "instr_addr_o",
+        "core_data_out": null,
+        "core_data_in": "instr_rdata_i",
+        "core_ack": "instr_rvalid_i",
+        "data_mem_cyc": "data_req_o",
+        "data_mem_stb": "data_req_o",
+        "data_mem_we": "data_we_o",
+        "data_mem_sel": "data_be_o",
+        "data_mem_addr": "data_addr_o",
+        "data_mem_data_out": "data_wdata_o",
+        "data_mem_data_in": "data_rdata_i",
+        "data_mem_ack": "data_rvalid_i",
+        "instr_gnt_i": "(core_cyc)",
+        "data_gnt_i": "(data_mem_cyc)",
+        "clock_en_i": "1'b1",
+        "fetch_enable_i": "1'b1"
+      },
+      "effective_connections": {
+        "core_cyc": "instr_req_o",
+        "core_stb": "instr_req_o",
+        "core_we": null,
+        "core_sel": null,
+        "core_addr": "instr_addr_o",
+        "core_data_out": null,
+        "core_data_in": "instr_rdata_i",
+        "core_ack": "instr_rvalid_i",
+        "data_mem_cyc": "data_req_o",
+        "data_mem_stb": "data_req_o",
+        "data_mem_we": "data_we_o",
+        "data_mem_sel": "data_be_o",
+        "data_mem_addr": "data_addr_o",
+        "data_mem_data_out": "data_wdata_o",
+        "data_mem_data_in": "data_rdata_i",
+        "data_mem_ack": "data_rvalid_i",
+        "instr_gnt_i": "(core_cyc)",
+        "data_gnt_i": "(data_mem_cyc)",
+        "clock_en_i": "1'b1",
+        "fetch_enable_i": "'1'"
+      },
+      "clock_en_binding_observation": {
+        "authored": "1'b1",
+        "generated": "clk_core",
+        "pinned_overlay": "'1'"
+      },
       "authored_files": [
         "klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
         "klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
@@ -128,14 +224,22 @@
       "simulation_extra_flags": [
         "-DPIPELINED_WISHBONE"
       ],
+      "effective_simulation_extra_flags": [],
+      "selected_vhdl_generic_map": {
+        "PIPELINED_WISHBONE": true
+      },
+      "wrapper_declares_pipelined_generic": true,
+      "harness_forwards_pipelined_true": true,
+      "harness_has_dual_memory_ports": true,
+      "harness_sha256": "d7ccc374a411bed6589b1773e8dcde463096c162c44cf37aa1dfd1005c8c91ff",
       "wrapper_selection": "generated",
       "overlay_sha256": null,
-      "rendered_wrapper_sha256": "355cc0bdb41023379d291d621917acf6f750ab4912447f7493caf9774fae65c6",
-      "status": "compile_error",
-      "stage": "compile",
+      "rendered_wrapper_sha256": "02fe1ad924922fcbe4de34249ab7febc99472bead10b0859159a42b707bf519b",
+      "status": "runtime_error",
+      "stage": "runtime",
       "signature_found": false,
       "smoke_only": false,
-      "reason_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'",
+      "reason_tail": "IC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n{BUILD_DIR}/verification_tb.vhd:74:7:@40005ns:(assertion failure): Timeout waiting for expected output\nghdl:error: assertion failed\n  instance: /verification_tb/monitor_process\n  from: process work.verification_tb(rtl).monitor_process at verification_tb.vhd:74\nghdl:error: simulation failed",
       "calls": [
         {
           "argv": [
@@ -145,7 +249,6 @@
             "--work=work",
             "--workdir={BUILD_DIR}",
             "-P{BUILD_DIR}",
-            "-DPIPELINED_WISHBONE",
             "{SOURCE_ROOT}/klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
             "{SOURCE_ROOT}/klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
             "{SOURCE_ROOT}/klessydra-t0-2th/STR-Klessydra_top.vhd",
@@ -159,13 +262,44 @@
             "{BUILD_DIR}/verification_tb.vhd"
           ],
           "cwd": "{BUILD_DIR}",
-          "returncode": 1,
+          "returncode": 0,
           "stdout_tail": "",
-          "stderr_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'\n"
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-m",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "verification_tb"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "",
+          "stderr_tail": " \"served_except_condition\" [-Whide]\n    signal served_except_condition   : out   std_logic;\n           ^\n{SOURCE_ROOT}/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:95:12:warning: declaration of \"served_mret_condition\" hides port \"served_mret_condition\" [-Whide]\n    signal served_mret_condition     : out   std_logic) is\n           ^\n{WRAPPER_ROOT}/internal/memory.vhd:88:10:warning: declaration of \"memory\" hides entity \"Memory\" [-Whide]\n  signal memory : memory_array_t := init_memory;\n         ^\n"
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-r",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "verification_tb",
+            "--vcd={BUILD_DIR}/build/top.vcd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 1,
+          "stdout_tail": "s:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n{BUILD_DIR}/verification_tb.vhd:74:7:@40005ns:(assertion failure): Timeout waiting for expected output\nghdl:error: assertion failed\n  instance: /verification_tb/monitor_process\n  from: process work.verification_tb(rtl).monitor_process at verification_tb.vhd:74\nghdl:error: simulation failed\n",
+          "stderr_tail": ""
         }
       ],
-      "prior_current_argv_equal_except_latches": true,
-      "prior_current_wrapper_sha_equal": true
+      "prior_current_argv_equal_except_selected_flags": true,
+      "prior_current_wrapper_diff": "fetch_enable_i: 1'b1 -> '1' only"
     }
   }
 }

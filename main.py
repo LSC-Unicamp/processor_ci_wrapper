@@ -50,6 +50,25 @@ def _ghdl_compatible_flags(
     return [flag for flag in flags if flag != '--latches']
 
 
+def _ghdl_pipelined_generic(
+    flags: list[str], processor: str, top: str, enabled: bool,
+) -> tuple[list[str], dict[str, bool] | None]:
+    if not enabled:
+        return list(flags), None
+    if GHDL_LATCHES_COMPAT_TOPS.get(processor) != top:
+        raise ValueError(f'No reviewed GHDL pipelined generic for {processor!r} top {top!r}')
+    if flags.count('-DPIPELINED_WISHBONE') != 1:
+        raise ValueError('Reviewed GHDL generic translation requires exactly one -DPIPELINED_WISHBONE')
+    return [flag for flag in flags if flag != '-DPIPELINED_WISHBONE'], {'PIPELINED_WISHBONE': True}
+
+
+def _require_pipelined_vhdl_generic(wrapper: Path) -> None:
+    text = wrapper.read_text(encoding='utf-8')
+    if not re.search(r'\bentity\s+processorci_top\s+is\b', text, re.IGNORECASE) or \
+            not re.search(r'\bPIPELINED_WISHBONE\s*:\s*boolean\b', text, re.IGNORECASE):
+        raise ValueError(f'Selected VHDL wrapper lacks boolean PIPELINED_WISHBONE generic: {wrapper}')
+
+
 def _checked_vhdl_overlay(path: str | None, processor: str, top: str) -> Path | None:
     if path is None:
         return None
@@ -230,6 +249,7 @@ def build_wrapper(
     vhdl_overlay: str | None = None,
     sv_overlay: str | None = None,
     ghdl_omit_verilator_latches: bool = False,
+    ghdl_pipelined_wishbone_generic: bool = False,
 ) -> None:
     config_dir = Path(config).resolve()
     config_path = config_dir / f'{processor}.json'
@@ -251,6 +271,7 @@ def build_wrapper(
             vhdl_overlay=vhdl_overlay,
             sv_overlay=sv_overlay,
             ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
+            ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
         )
 
 
@@ -267,6 +288,7 @@ def _build_wrapper(
     vhdl_overlay: str | None = None,
     sv_overlay: str | None = None,
     ghdl_omit_verilator_latches: bool = False,
+    ghdl_pipelined_wishbone_generic: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -308,9 +330,19 @@ def _build_wrapper(
         raise ValueError('Pinned SV overlay requires SystemVerilog source and output')
     if ghdl_omit_verilator_latches and not is_vhdl:
         raise ValueError('GHDL --latches compatibility requires VHDL input and output')
+    if ghdl_pipelined_wishbone_generic and not is_vhdl:
+        raise ValueError('GHDL pipelined generic translation requires VHDL input and output')
     extra_flags = _ghdl_compatible_flags(
         extra_flags, processor, top_module, ghdl_omit_verilator_latches,
     )
+    if ghdl_pipelined_wishbone_generic and '-DPIPELINED_WISHBONE' in extra_flags:
+        raise ValueError('Pipelined flag must be authored only in simulation_extra_flags')
+    simulation_extra_flags, selected_vhdl_generics = _ghdl_pipelined_generic(
+        config_data.get('simulation_extra_flags', []), processor, top_module,
+        ghdl_pipelined_wishbone_generic,
+    )
+    if selected_vhdl_generics and 'wrapper_generic_map' in config_data:
+        raise ValueError('Reviewed GHDL pipelined translation cannot replace authored wrapper_generic_map')
 
     logging.info('Processing HDL code...')
 
@@ -419,20 +451,29 @@ def _build_wrapper(
         return
 
     if selected_overlay is not None:
+        overlay_second_memory = processor == 'F03x'
+        if overlay_second_memory and (
+            config_data.get('interface') or {}
+        ).get('memory_interface') != 'Dual':
+            raise ValueError('Pinned F03x overlay requires authored Dual interface')
         rendered = Path(output) / f'{processor}.vhd'
         rendered.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(selected_overlay, rendered)
         if hashlib.sha256(rendered.read_bytes()).hexdigest() != PINNED_VHDL_OVERLAYS[processor][1]:
             raise ValueError(f'Pinned VHDL overlay changed while rendering {processor}')
+        if selected_vhdl_generics:
+            _require_pipelined_vhdl_generic(rendered)
         vhdl_kwargs = {
             'vhdl_work_library': config_data.get('work_library'),
             'vhdl_source_libraries': vhdl_source_libraries,
             'vhdl_standard': config_data.get('language_version'),
         }
+        if selected_vhdl_generics:
+            vhdl_kwargs['vhdl_generics'] = selected_vhdl_generics
         simulate_to_check(
             processor, simulation_files, include_flags, output,
-            second_memory=False, is_vhdl=True,
-            extra_flags=extra_flags + config_data.get('simulation_extra_flags', []),
+            second_memory=overlay_second_memory, is_vhdl=True,
+            extra_flags=extra_flags + simulation_extra_flags,
             **vhdl_kwargs,
         )
         return
@@ -525,6 +566,8 @@ def _build_wrapper(
         create_signals,
         is_vhdl=is_vhdl,
     )
+    if selected_vhdl_generics:
+        _require_pipelined_vhdl_generic(Path(output) / f'{processor}.vhd')
 
     logging.info('Starting simulation for verification...')
 
@@ -534,7 +577,9 @@ def _build_wrapper(
         {'vhdl_work_library': config_data['work_library']}
         if is_vhdl and config_data.get('work_library') else {}
     )
-    if is_vhdl and 'wrapper_generic_map' in config_data:
+    if selected_vhdl_generics:
+        vhdl_library_kwargs['vhdl_generics'] = selected_vhdl_generics
+    elif is_vhdl and 'wrapper_generic_map' in config_data:
         vhdl_library_kwargs['vhdl_generics'] = config_data['wrapper_generic_map']
     if vhdl_source_libraries is not None:
         vhdl_library_kwargs['vhdl_source_libraries'] = vhdl_source_libraries
@@ -548,7 +593,7 @@ def _build_wrapper(
         second_memory=second_memory,
         is_vhdl=is_vhdl,
         extra_flags=(extra_flags if is_vhdl or not source_is_vhdl else [])
-        + config_data.get('simulation_extra_flags', []),
+        + simulation_extra_flags,
         **vhdl_library_kwargs,
     )
 
@@ -639,6 +684,11 @@ def main() -> None:
         action='store_true',
         help='For reviewed F03x/T02x runs, omit the Verilator-only --latches token from GHDL',
     )
+    parser.add_argument(
+        '--ghdl-pipelined-wishbone-generic',
+        action='store_true',
+        help='For reviewed F03x/T02x VHDL runs, forward the authored pipelined intent as a typed wrapper generic',
+    )
 
     args = parser.parse_args()
 
@@ -676,6 +726,7 @@ def main() -> None:
         vhdl_overlay=args.vhdl_overlay,
         sv_overlay=args.sv_overlay,
         ghdl_omit_verilator_latches=args.ghdl_omit_verilator_latches,
+        ghdl_pipelined_wishbone_generic=args.ghdl_pipelined_wishbone_generic,
     )
 
 
