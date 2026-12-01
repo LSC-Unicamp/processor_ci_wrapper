@@ -27,10 +27,27 @@ PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
 PINNED_VHDL_OVERLAYS = {
     'NOEL-V': ('noelvcpu', '5161452a768ab89d7dd0f40dd8cc58c1d4de25a6f9a2b8550df8c5d32696223f'),
     'ReonV': ('leon3x', '683165194278937536243472230e7be329207cac294f1fb19c0b19c9f2dab4e0'),
+    'F03x': ('klessydra_f0_3th_core', 'a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575'),
 }
 PINNED_SV_OVERLAYS = {
     'ibex': ('ibex_top', '795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021'),
 }
+GHDL_LATCHES_COMPAT_TOPS = {
+    'F03x': 'klessydra_f0_3th_core',
+    'T02x': 'klessydra_t0_2th_core',
+}
+
+
+def _ghdl_compatible_flags(
+    flags: list[str], processor: str, top: str, enabled: bool,
+) -> list[str]:
+    if not enabled:
+        return list(flags)
+    if GHDL_LATCHES_COMPAT_TOPS.get(processor) != top:
+        raise ValueError(f'No reviewed GHDL --latches compatibility for {processor!r} top {top!r}')
+    if flags.count('--latches') != 1:
+        raise ValueError('Reviewed GHDL compatibility requires exactly one --latches flag')
+    return [flag for flag in flags if flag != '--latches']
 
 
 def _checked_vhdl_overlay(path: str | None, processor: str, top: str) -> Path | None:
@@ -212,6 +229,7 @@ def build_wrapper(
     override_hdl_type: bool = False,
     vhdl_overlay: str | None = None,
     sv_overlay: str | None = None,
+    ghdl_omit_verilator_latches: bool = False,
 ) -> None:
     config_dir = Path(config).resolve()
     config_path = config_dir / f'{processor}.json'
@@ -232,6 +250,7 @@ def build_wrapper(
             override_hdl_type=override_hdl_type,
             vhdl_overlay=vhdl_overlay,
             sv_overlay=sv_overlay,
+            ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
         )
 
 
@@ -247,6 +266,7 @@ def _build_wrapper(
     override_hdl_type: bool = False,
     vhdl_overlay: str | None = None,
     sv_overlay: str | None = None,
+    ghdl_omit_verilator_latches: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -286,6 +306,11 @@ def _build_wrapper(
         raise ValueError('Pinned VHDL overlay requires VHDL source and output')
     if selected_sv_overlay is not None and (is_vhdl or source_is_vhdl):
         raise ValueError('Pinned SV overlay requires SystemVerilog source and output')
+    if ghdl_omit_verilator_latches and not is_vhdl:
+        raise ValueError('GHDL --latches compatibility requires VHDL input and output')
+    extra_flags = _ghdl_compatible_flags(
+        extra_flags, processor, top_module, ghdl_omit_verilator_latches,
+    )
 
     logging.info('Processing HDL code...')
 
@@ -609,6 +634,11 @@ def main() -> None:
         type=str,
         help='Explicit pinned ibex dual-bus wrapper artifact for this run',
     )
+    parser.add_argument(
+        '--ghdl-omit-verilator-latches',
+        action='store_true',
+        help='For reviewed F03x/T02x runs, omit the Verilator-only --latches token from GHDL',
+    )
 
     args = parser.parse_args()
 
@@ -645,6 +675,7 @@ def main() -> None:
         override_hdl_type=args.system_verilog,
         vhdl_overlay=args.vhdl_overlay,
         sv_overlay=args.sv_overlay,
+        ghdl_omit_verilator_latches=args.ghdl_omit_verilator_latches,
     )
 
 
