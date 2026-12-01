@@ -121,6 +121,20 @@ def detect_hdl_type(files: list[str]) -> str:
         return 'verilog'  # default
 
 
+def _legacy_source_entry(entry: str | dict) -> tuple[str, str | None]:
+    """Read a flat-config source entry without changing its authored form."""
+    if isinstance(entry, str):
+        return entry, None
+    if not isinstance(entry, dict) or not isinstance(entry.get('file'), str):
+        raise ValueError(f'Invalid Wrapper source entry: {entry!r}')
+    library = entry.get('library')
+    if library is not None and (not isinstance(library, str) or not library):
+        raise ValueError(f'Invalid VHDL source library: {library!r}')
+    if not entry['file'].lower().endswith(('.vhd', '.vhdl')):
+        raise ValueError('Library-tagged source entries require VHDL files')
+    return entry['file'], library
+
+
 def run_config_pre_script(config_data: dict, processor_path: Path) -> None:
     """Run an optional repository preparation command before reading HDL files."""
     pre_script = str(config_data.get('pre_script', '')).strip()
@@ -198,7 +212,10 @@ def _build_wrapper(
     processor_path = os.path.abspath(processor_path)
     run_config_pre_script(config_data, Path(processor_path))
 
-    files = config_data.get('files') or config_data.get('sim_files') or []
+    selected_entries = config_data.get('files') or config_data.get('sim_files') or []
+    selected_sources = [_legacy_source_entry(entry) for entry in selected_entries]
+    files = [path for path, _ in selected_sources]
+    has_library_entries = any(isinstance(entry, dict) for entry in selected_entries)
     include_dirs = config_data.get('include_dirs', [])
     top_module = config_data.get('top_module', processor)
     extra_flags = config_data.get('extra_flags', [])
@@ -241,7 +258,7 @@ def _build_wrapper(
         )
 
     files = [os.path.relpath(f, start=processor_path) for f in files]
-    config_files = config_data.get('files') or config_data.get('sim_files') or []
+    config_files = [path for path, _ in selected_sources]
     # Stable dedupe preserving first occurrence: the authored selected RTL list
     # (or legacy selection) wins and keeps its authored order first; newly
     # discovered dependencies are appended in their first-seen order. A plain
@@ -265,7 +282,10 @@ def _build_wrapper(
     # order. They are intentionally left untouched in this scoped change.
     if is_vhdl:
         files = [f for f in files if f.endswith('.vhd') or f.endswith('.vhdl')]
-        files = _order_vhdl_files(files, repo_root=processor_path)
+        # The authored order of library-tagged entries is itself a selected
+        # GHDL job input; dependency heuristics cannot move those entries.
+        if not has_library_entries:
+            files = _order_vhdl_files(files, repo_root=processor_path)
     else:
         files = [f for f in files if f.endswith('.sv') or f.endswith('.v')]
         files = _order_sv_files(files, repo_root=processor_path)
@@ -278,6 +298,14 @@ def _build_wrapper(
         path if os.path.isabs(path) else os.path.join(processor_path, path)
         for path in files
     ]
+    vhdl_source_libraries = None
+    if is_vhdl and has_library_entries:
+        declared = {}
+        for path, library in selected_sources:
+            if path in declared and declared[path] != library:
+                raise ValueError(f'Conflicting VHDL libraries for {path!r}')
+            declared[path] = library
+        vhdl_source_libraries = [declared.get(path) for path in files]
     if not is_vhdl and config_data.get('simulation_use_preprocessed', False):
         # Large Bender projects can contain several incompatible vendored
         # revisions with identical module names. The successful preprocessing
@@ -388,6 +416,10 @@ def _build_wrapper(
     )
     if is_vhdl and 'wrapper_generic_map' in config_data:
         vhdl_library_kwargs['vhdl_generics'] = config_data['wrapper_generic_map']
+    if vhdl_source_libraries is not None:
+        vhdl_library_kwargs['vhdl_source_libraries'] = vhdl_source_libraries
+        if config_data.get('language_version'):
+            vhdl_library_kwargs['vhdl_standard'] = config_data['language_version']
     simulate_to_check(
         processor,
         simulation_files,

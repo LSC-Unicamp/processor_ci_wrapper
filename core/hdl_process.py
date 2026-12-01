@@ -227,6 +227,8 @@ def validate_wrapper_simulation(
     memory_file: str | Path | None = None,
     data_memory_width: int = 32,
     directed_workload: str | None = None,
+    vhdl_source_libraries: list[str | None] | None = None,
+    vhdl_standard: str | None = None,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -279,6 +281,11 @@ def validate_wrapper_simulation(
         )
 
     if is_vhdl:
+        standard = vhdl_standard or '08'
+        if standard not in ('08', '93c'):
+            raise ValueError(f'Unsupported VHDL standard: {standard!r}')
+        std_flag = f'--std={standard}'
+        compatibility_flags = ['-fsynopsys'] if standard == '93c' else []
         # GHDL stores analyzed design units in *-objXX.cf files. Reusing one
         # across validations can silently pull a wrapper from an earlier run
         # into the current work library.
@@ -315,6 +322,9 @@ def validate_wrapper_simulation(
             'if cycle_count > 2000 then',
             f'if cycle_count > {int(simulation_cycles)} then',
         )
+        if standard == '93c':
+            tb_text = tb_text.replace('use std.env.all;', '')
+            tb_text = tb_text.replace('        stop;', '        wait;')
         with open(rendered_verification_tb, 'w', encoding='utf-8') as file:
             file.write(tb_text)
 
@@ -325,13 +335,35 @@ def validate_wrapper_simulation(
             str(rendered_verification_tb),
         ]
         commands = []
-        if vhdl_work_library and vhdl_work_library.lower() != 'work':
+        if vhdl_source_libraries is not None:
+            if len(vhdl_source_libraries) != len(files_list):
+                raise ValueError('VHDL source/library count differs')
+            default_library = vhdl_work_library or 'work'
+            source_groups: list[tuple[str, list[str]]] = []
+            for source, declared_library in zip(files_list, vhdl_source_libraries):
+                library = declared_library or default_library
+                if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', library):
+                    raise ValueError(f'Invalid VHDL source library: {library!r}')
+                if source_groups and source_groups[-1][0] == library:
+                    source_groups[-1][1].append(source)
+                else:
+                    source_groups.append((library, [source]))
+            for library, group_files in source_groups:
+                commands.append((
+                    'compile',
+                    ['ghdl', '-i', std_flag, *compatibility_flags, f'--work={library}',
+                     f'--workdir={build_path}', f'-P{build_path}',
+                     *(extra_flags or []), *group_files],
+                ))
+            simulation_files = harness_files
+        elif vhdl_work_library and vhdl_work_library.lower() != 'work':
             commands.append((
                 'compile',
                 [
                     'ghdl',
                     '-i',
-                    '--std=08',
+                    std_flag,
+                    *compatibility_flags,
                     f'--work={vhdl_work_library}',
                     f'--workdir={build_path}',
                     f'-P{build_path}',
@@ -349,7 +381,8 @@ def validate_wrapper_simulation(
                 [
                 'ghdl',
                 '-i',
-                '--std=08',
+                std_flag,
+                *compatibility_flags,
                 '--work=work',
                 f'--workdir={build_path}',
                 f'-P{build_path}',
@@ -362,7 +395,8 @@ def validate_wrapper_simulation(
                 [
                 'ghdl',
                 '-m',
-                '--std=08',
+                std_flag,
+                *compatibility_flags,
                 '--work=work',
                 f'--workdir={build_path}',
                 f'-P{build_path}',
@@ -375,13 +409,16 @@ def validate_wrapper_simulation(
                 [
                 'ghdl',
                 '-r',
-                '--std=08',
+                std_flag,
+                *compatibility_flags,
                 '--work=work',
                 f'--workdir={build_path}',
                 f'-P{build_path}',
                 *(extra_flags or []),
                 'verification_tb',
                 f'--vcd={vcd_path}',
+                *([f'--stop-time={int(simulation_cycles) * 10 + 20}ns']
+                  if standard == '93c' else []),
                 ],
             ),
         ])
@@ -1281,6 +1318,8 @@ def simulate_to_check(
     extra_flags: list[str] | None = None,
     vhdl_work_library: str | None = None,
     vhdl_generics: dict[str, object] | None = None,
+    vhdl_source_libraries: list[str | None] | None = None,
+    vhdl_standard: str | None = None,
 ):
     result = validate_wrapper_simulation(
         cpu_name=cpu_name,
@@ -1293,6 +1332,8 @@ def simulate_to_check(
         extra_flags=extra_flags,
         vhdl_work_library=vhdl_work_library,
         vhdl_generics=vhdl_generics,
+        vhdl_source_libraries=vhdl_source_libraries,
+        vhdl_standard=vhdl_standard,
     )
     if result['status'] == 'pass':
         return True

@@ -9,9 +9,77 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 
 import main
+from core.hdl_process import validate_wrapper_simulation
 
 
 class VhdlExecutableMappingTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('ghdl'), 'GHDL is unavailable')
+    def test_ordered_library_entries_reach_real_ghdl_harness(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, config, output = (root / name for name in ('src', 'config', 'output'))
+            for path in (source, config, output):
+                path.mkdir()
+            (source / 'pkg.vhd').write_text(
+                'package config_pkg is constant EXPECTED : integer := 16; end package;\n',
+                encoding='utf-8',
+            )
+            (source / 'legacy.vhd').write_text(
+                'package legacy_pkg is end package;\n', encoding='utf-8',
+            )
+            (source / 'null.vhd').write_text(
+                'package null_pkg is end package;\n', encoding='utf-8',
+            )
+            (source / 'core.vhd').write_text(
+                'library ieee; use ieee.std_logic_1164.all;\n'
+                'library grlib; use grlib.config_pkg.all;\n'
+                'entity generic_cpu is port (clk_i : in std_logic; rst_i : in std_logic); end;\n'
+                'architecture rtl of generic_cpu is begin\n'
+                '  assert EXPECTED = 16 report "wrong library binding" severity failure;\n'
+                'end architecture;\n', encoding='utf-8',
+            )
+            authored = config / 'generic_cpu.json'
+            authored.write_text(json.dumps({
+                'top_module': 'generic_cpu',
+                'files': [{'file': 'pkg.vhd', 'library': 'grlib'},
+                          'legacy.vhd', {'file': 'null.vhd', 'library': None},
+                          {'file': 'core.vhd', 'library': 'gaisler'}],
+                'work_library': 'gaisler',
+                'language_version': '93c',
+                'interface': {'bus_type': 'Custom', 'memory_interface': 'Single'},
+                'connections': {},
+            }), encoding='utf-8')
+            before = authored.read_bytes()
+            with mock.patch.object(main, 'simulate_to_check') as simulation:
+                main._build_wrapper(
+                    str(config), 'generic_cpu', 10, 'unused', str(source),
+                    str(output), False, False,
+                )
+            self.assertEqual(authored.read_bytes(), before)
+            selected = [str(source / name) for name in
+                        ('pkg.vhd', 'legacy.vhd', 'null.vhd', 'core.vhd')]
+            self.assertEqual(simulation.call_args.args[1], selected)
+            self.assertEqual(simulation.call_args.kwargs['vhdl_source_libraries'],
+                             ['grlib', None, None, 'gaisler'])
+            self.assertEqual(simulation.call_args.kwargs['vhdl_standard'], '93c')
+            wrapper = output / 'generic_cpu.vhd'
+            self.assertIn('entity gaisler.generic_cpu', wrapper.read_text())
+            result = validate_wrapper_simulation(
+                'generic_cpu', selected, [], wrapper_path=wrapper,
+                build_dir=root / 'build', is_vhdl=True, simulation_cycles=10,
+                vhdl_work_library='gaisler',
+                vhdl_source_libraries=['grlib', None, None, 'gaisler'],
+                vhdl_standard='93c',
+            )
+            # The synthetic CPU emits no signature; reaching the testbench's
+            # runtime timeout proves both ordered library imports elaborated.
+            self.assertEqual(result['status'], 'runtime_error', result['reason'])
+            self.assertEqual(result['stage'], 'runtime')
+            self.assertIn('Timeout waiting for expected output', result['reason'])
+            self.assertNotIn('wrong library binding', result['reason'])
+            self.assertTrue((root / 'build' / 'grlib-obj93.cf').is_file())
+            self.assertTrue((root / 'build' / 'gaisler-obj93.cf').is_file())
+
     @unittest.skipUnless(shutil.which('ghdl'), 'GHDL is unavailable')
     def test_generated_wrapper_binds_later_generic_across_libraries(self):
         with TemporaryDirectory() as directory:
