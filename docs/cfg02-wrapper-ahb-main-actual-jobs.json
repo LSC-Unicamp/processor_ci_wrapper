@@ -1,0 +1,730 @@
+{
+  "kind": "cfg02-ahb-main-final-ghdl-comparison",
+  "boundary": "main.build_wrapper to validate_wrapper_simulation real GHDL",
+  "direct_reference": "docs/cfg02-wrapper-ahb-overlay-actual-jobs.json",
+  "execution_config_change": "disposable copy changes only patch path to the same pinned absolute artifact",
+  "path_normalization": {
+    "{SOURCE_ROOT}": "disposable copy of pinned core sources with configured patch",
+    "{BUILD_DIR}": "disposable per-case GHDL build directory",
+    "{OUTPUT_DIR}": "disposable copy of pinned RV-Bench overlay wrapper",
+    "{WRAPPER_ROOT}": "archived frozen or current Wrapper checkout"
+  },
+  "tool": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+  "current_wrapper_base_commit": "a2f143c5958edecce312bac58291a554ddf28faa",
+  "main_py_sha256": "8aeaf5491a02dfbb30ced91dad71543f805c2189504ba298df7b5be4a4a2ec16",
+  "cases": {
+    "NOEL-V": {
+      "same_final_commands_and_returncodes_as_direct": true,
+      "same_result_as_direct": true,
+      "source_revision": "46010c63148aa63d45051a8ed76abc0ff2af3e90",
+      "config_sha256": "69221156a25d9e99ed9a0dde77d561cee344f16330918a991348203854f503b8",
+      "overlay_wrapper_sha256": "5161452a768ab89d7dd0f40dd8cc58c1d4de25a6f9a2b8550df8c5d32696223f",
+      "main": {
+        "status": "runtime_error",
+        "stage": "runtime",
+        "signature_found": false,
+        "smoke_only": false,
+        "wrapper_sha256": "5161452a768ab89d7dd0f40dd8cc58c1d4de25a6f9a2b8550df8c5d32696223f",
+        "calls": [
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/arith/arith.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/pkg/noelv_cfg.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/modgen/leaves.vhd",
+              "{SOURCE_ROOT}/lib/grlib/modgen/multlib.vhd",
+              "{SOURCE_ROOT}/lib/grlib/riscv/riscv.vhd",
+              "{SOURCE_ROOT}/lib/grlib/sparc/sparc.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/config_types.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/config.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/stdio.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/version.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/alltech/allmem.vhd",
+              "{SOURCE_ROOT}/lib/techmap/alltech/allmul.vhd",
+              "{SOURCE_ROOT}/lib/techmap/alltech/alltap.vhd",
+              "{SOURCE_ROOT}/lib/techmap/gencomp/gencomp.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/ddr_inferred.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/ddrphy_datapath.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/lpddr2_phy_inferred.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/misc/rstgen.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/stdlib.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/testlib.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/alltech/allclkgen.vhd",
+              "{SOURCE_ROOT}/lib/techmap/alltech/allddr.vhd",
+              "{SOURCE_ROOT}/lib/techmap/alltech/allpads.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/ddr_phy_inferred.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/memory_inferred.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/sim_pll.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/arith/div32.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/arith/mul32.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/charrom_package.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/charrom.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/amba/amba.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrldp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrlsp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrl.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/defmst.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/devices.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/dma2ahb_pkg.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/dma2ahb_tp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/dma2ahb.vhd",
+              "{SOURCE_ROOT}/lib/grlib/riscv/riscv_disas.vhd",
+              "{SOURCE_ROOT}/lib/grlib/sparc/sparc_disas.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/gencomp/netcomp.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/techmult.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram_2p.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram_dp.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncrambw.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram64.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbdpram.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbmmux.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbram.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbsmux.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbtrace_mmb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/apb3cdc.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grgprbank.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/misc.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/svgactrl.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/subsys/dummy_pnp.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/uart/uart.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/amba/ahbctrl.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/ahblitm2ahbm.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/ahbmst.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/amba_tp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrlx.vhd",
+              "{SOURCE_ROOT}/lib/grlib/riscv/cpu_disas.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbdma.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahb_mst_iface.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbstat.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbtrace_mb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbtrace.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/apbps2.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/apbvga.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/gptimer.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/gracectrl.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grgpio.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grgpreg.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grsysmon.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grversion.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/logan.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/pkg/noelv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/uart/apbuart.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/uart/libdcom.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/clint/clint_ahb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/clint/clint.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/noelvint.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/progbuf.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/rasnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/regfile64dffnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/regfile64sramnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/rvdm.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/rvdmx.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/tbufmemnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/utilnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/subsys/noelvcpu.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/uart/ahbuart.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/uart/dcom_uart.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/uart/dcom.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/bhtnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/btbnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/cachememnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/div64.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/fakefpunv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/mmuconfig.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/mul64.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/nanofpunv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/cctrlnv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/cpucorenv.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/noelv/core/iunv.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=work",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{OUTPUT_DIR}/NOEL-V.vhd",
+              "{WRAPPER_ROOT}/internal/memory.vhd",
+              "{BUILD_DIR}/verification_top.vhd",
+              "{BUILD_DIR}/verification_tb.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-m",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=work",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "verification_tb"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-r",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=work",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "verification_tb",
+              "--vcd={BUILD_DIR}/build/top.vcd",
+              "--stop-time=40020ns"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 1
+          }
+        ]
+      }
+    },
+    "ReonV": {
+      "same_final_commands_and_returncodes_as_direct": true,
+      "same_result_as_direct": true,
+      "source_revision": "c529828eae1b134a5f8d462a8c73644e5e63eaef",
+      "config_sha256": "360cedb5391f93b418086d41ade62db78dbb0016c1d00044a32178a10ab13652",
+      "overlay_wrapper_sha256": "683165194278937536243472230e7be329207cac294f1fb19c0b19c9f2dab4e0",
+      "main": {
+        "status": "runtime_error",
+        "stage": "runtime",
+        "signature_found": false,
+        "smoke_only": false,
+        "wrapper_sha256": "683165194278937536243472230e7be329207cac294f1fb19c0b19c9f2dab4e0",
+        "calls": [
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/arith/arith.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/cmvalidbits.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/modgen/leaves.vhd",
+              "{SOURCE_ROOT}/lib/grlib/modgen/multlib.vhd",
+              "{SOURCE_ROOT}/lib/grlib/sparc/sparc.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/config_types.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/config.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/stdio.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/version.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/maps/allmem.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/allmul.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/alltap.vhd",
+              "{SOURCE_ROOT}/lib/techmap/gencomp/gencomp.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/ddr_inferred.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/ddrphy_datapath.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/lpddr2_phy_inferred.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/misc/rstgen.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/stdlib.vhd",
+              "{SOURCE_ROOT}/lib/grlib/stdlib/testlib.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/inferred/ddr_phy_inferred.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/memory_inferred.vhd",
+              "{SOURCE_ROOT}/lib/techmap/inferred/sim_pll.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/arith/div32.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/arith/mul32.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/regfile_3p_l3.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/charrom_package.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/charrom.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmuconfig.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/amba/amba.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrldp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrlsp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrl.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/defmst.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/devices.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/dma2ahb_pkg.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/dma2ahb_tp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/dma2ahb.vhd",
+              "{SOURCE_ROOT}/lib/grlib/sparc/sparc_disas.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/gencomp/netcomp.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/util/util.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=techmap",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/techmap/maps/techmult.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram_2p.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram_dp.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/syncram64.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/regfile_3p.vhd",
+              "{SOURCE_ROOT}/lib/techmap/maps/leon3_net.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/leon3/leon3.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/dsu3_mb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/dsu3.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/dsu3x.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/l3stat.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/leon3cg.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/leon3sh.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/leon3s.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/libfpu.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/libiu.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/tbufmem_2p.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/tbufmem.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbdpram.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbmmux.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbram.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbsmux.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbtrace_mmb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/apb3cdc.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grgprbank.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/logan.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/misc.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/svgactrl.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmuiface.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmulrue.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmulru.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=grlib",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/grlib/amba/ahbctrl.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/ahbmst.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/amba_tp.vhd",
+              "{SOURCE_ROOT}/lib/grlib/amba/apbctrlx.vhd",
+              "{SOURCE_ROOT}/lib/grlib/sparc/cpu_disas.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=gaisler",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{SOURCE_ROOT}/lib/gaisler/leon3/cpu_disasx.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3/grfpushwx.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/iu3.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/libcache.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/libleon3.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/mmu_acache.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/mmu_icache.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/proc3.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbdma.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahb_mst_iface.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbstat.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbtrace_mb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/ahbtrace.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/apbps2.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/apbvga.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/gptimer.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/gracectrl.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grgpio.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grgpreg.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/misc/grsysmon.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/libmmu.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmutlbcam.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmutlb.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmutw.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/srmmu/mmu.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/cachemem.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/grfpwxsh.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/grfpwx.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/grlfpwx.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/leon3x.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/mmu_cache.vhd",
+              "{SOURCE_ROOT}/lib/gaisler/leon3v3/mmu_dcache.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-i",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=work",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "{OUTPUT_DIR}/ReonV.vhd",
+              "{WRAPPER_ROOT}/internal/memory.vhd",
+              "{BUILD_DIR}/verification_top.vhd",
+              "{BUILD_DIR}/verification_tb.vhd"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-m",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=work",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "verification_tb"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 0
+          },
+          {
+            "argv": [
+              "ghdl",
+              "-r",
+              "--std=93c",
+              "-fsynopsys",
+              "--work=work",
+              "--workdir={BUILD_DIR}",
+              "-P{BUILD_DIR}",
+              "-Wno-hide",
+              "verification_tb",
+              "--vcd={BUILD_DIR}/build/top.vcd",
+              "--stop-time=40020ns"
+            ],
+            "cwd": "{BUILD_DIR}",
+            "returncode": 1
+          }
+        ]
+      }
+    }
+  }
+}
