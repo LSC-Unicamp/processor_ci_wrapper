@@ -1,0 +1,171 @@
+{
+  "kind": "cfg02-klessydra-main-final-ghdl-jobs",
+  "boundary": "main.build_wrapper through real GHDL validation",
+  "current_wrapper_base_commit": "44590c9c849f0cd2823a39b3e3634281d973a0c6",
+  "main_py_sha256": "5ab25f710503e62d09c2ef43cdaf7cb6cc3bc81ebc055e09b9e05060079f01ce",
+  "tool": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+  "path_normalization": {
+    "{SOURCE_ROOT}": "disposable git archive of pinned source revision",
+    "{BUILD_DIR}": "disposable GHDL build directory",
+    "{OUTPUT_DIR}": "disposable selected/generated wrapper output",
+    "{WRAPPER_ROOT}": "current Wrapper checkout"
+  },
+  "historical_references": {
+    "F03x": "docs/legacy-wrapper-effective-input-baseline.json (intercepted API only)",
+    "T02x": "docs/cfg02-wrapper-t02x-actual-job.json (equal failed frozen/current main jobs)"
+  },
+  "cases": {
+    "F03x": {
+      "config_sha256": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+      "source_revision": "c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81",
+      "patch_sha256": "4298791209a68b4aa4b2287d4b37c827a44eb690cfcdd4b2d833736c643f52cf",
+      "top_module": "klessydra_f0_3th_core",
+      "authored_files": [
+        "klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+        "klessydra-f0-3th/TMR_REG_PKG.vhd",
+        "klessydra-f0-3th/STR-Klessydra_top.vhd",
+        "klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+        "klessydra-f0-3th/CMP-TMR_REG.vhd",
+        "klessydra-f0-3th/RTL-Debug_Unit.vhd",
+        "klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+        "klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd"
+      ],
+      "selected_files": [
+        "klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+        "klessydra-f0-3th/TMR_REG_PKG.vhd",
+        "klessydra-f0-3th/STR-Klessydra_top.vhd",
+        "klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+        "klessydra-f0-3th/CMP-TMR_REG.vhd",
+        "klessydra-f0-3th/RTL-Debug_Unit.vhd",
+        "klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+        "klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd"
+      ],
+      "authored_extra_flags": [
+        "-frelaxed",
+        "-Wno-hide",
+        "-fsynopsys",
+        "--latches"
+      ],
+      "effective_extra_flags": [
+        "-frelaxed",
+        "-Wno-hide",
+        "-fsynopsys"
+      ],
+      "simulation_extra_flags": [
+        "-DPIPELINED_WISHBONE"
+      ],
+      "wrapper_selection": "pinned_overlay",
+      "overlay_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
+      "rendered_wrapper_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
+      "status": "compile_error",
+      "stage": "compile",
+      "signature_found": false,
+      "smoke_only": false,
+      "reason_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'",
+      "calls": [
+        {
+          "argv": [
+            "ghdl",
+            "-i",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "-DPIPELINED_WISHBONE",
+            "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/TMR_REG_PKG.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/STR-Klessydra_top.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/CMP-TMR_REG.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Debug_Unit.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd",
+            "{OUTPUT_DIR}/F03x.vhd",
+            "{WRAPPER_ROOT}/internal/memory.vhd",
+            "{BUILD_DIR}/verification_top.vhd",
+            "{BUILD_DIR}/verification_tb.vhd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 1,
+          "stdout_tail": "",
+          "stderr_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'\n"
+        }
+      ]
+    },
+    "T02x": {
+      "config_sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d",
+      "source_revision": "9eee6d732b2fd023d5fc3b99d77a9c500b0d2750",
+      "patch_sha256": "f10e179c5fcb6610027e3abe352b3a58a85b8ef8e9061c2d1bdee5286242c4ad",
+      "top_module": "klessydra_t0_2th_core",
+      "authored_files": [
+        "klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
+        "klessydra-t0-2th/STR-Klessydra_top.vhd",
+        "klessydra-t0-2th/RTL-Processing_Pipeline.vhd",
+        "klessydra-t0-2th/RTL-Program_Counter_unit.vhd",
+        "klessydra-t0-2th/RTL-CSR_Unit.vhd",
+        "klessydra-t0-2th/RTL-Debug_Unit.vhd"
+      ],
+      "selected_files": [
+        "klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
+        "klessydra-t0-2th/STR-Klessydra_top.vhd",
+        "klessydra-t0-2th/RTL-Processing_Pipeline.vhd",
+        "klessydra-t0-2th/RTL-Program_Counter_unit.vhd",
+        "klessydra-t0-2th/RTL-CSR_Unit.vhd",
+        "klessydra-t0-2th/RTL-Debug_Unit.vhd"
+      ],
+      "authored_extra_flags": [
+        "--latches"
+      ],
+      "effective_extra_flags": [],
+      "simulation_extra_flags": [
+        "-DPIPELINED_WISHBONE"
+      ],
+      "wrapper_selection": "generated",
+      "overlay_sha256": null,
+      "rendered_wrapper_sha256": "355cc0bdb41023379d291d621917acf6f750ab4912447f7493caf9774fae65c6",
+      "status": "compile_error",
+      "stage": "compile",
+      "signature_found": false,
+      "smoke_only": false,
+      "reason_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'",
+      "calls": [
+        {
+          "argv": [
+            "ghdl",
+            "-i",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-DPIPELINED_WISHBONE",
+            "{SOURCE_ROOT}/klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+            "{SOURCE_ROOT}/klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
+            "{SOURCE_ROOT}/klessydra-t0-2th/STR-Klessydra_top.vhd",
+            "{SOURCE_ROOT}/klessydra-t0-2th/RTL-Processing_Pipeline.vhd",
+            "{SOURCE_ROOT}/klessydra-t0-2th/RTL-Program_Counter_unit.vhd",
+            "{SOURCE_ROOT}/klessydra-t0-2th/RTL-CSR_Unit.vhd",
+            "{SOURCE_ROOT}/klessydra-t0-2th/RTL-Debug_Unit.vhd",
+            "{OUTPUT_DIR}/T02x.vhd",
+            "{WRAPPER_ROOT}/internal/memory.vhd",
+            "{BUILD_DIR}/verification_top.vhd",
+            "{BUILD_DIR}/verification_tb.vhd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 1,
+          "stdout_tail": "",
+          "stderr_tail": "ghdl:error: unknown command option '-DPIPELINED_WISHBONE'\n"
+        }
+      ],
+      "prior_current_argv_equal_except_latches": true,
+      "prior_current_wrapper_sha_equal": true
+    }
+  }
+}

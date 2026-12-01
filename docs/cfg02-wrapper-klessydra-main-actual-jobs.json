@@ -1,7 +1,7 @@
 {
   "kind": "cfg02-klessydra-main-final-ghdl-jobs",
   "boundary": "main.build_wrapper through real GHDL validation",
-  "current_wrapper_base_commit": "dc0867eb92db9f688aa0348729865538e8e470c1",
+  "current_wrapper_base_commit": "13b23b684306ab52618aea519f11155635ab3c6e",
   "main_py_sha256": "e9b268766b14b13904e8bf7bc4279d217aa8abf8717847d98546199ec5d81bfd",
   "tool": "GHDL 6.0.0 (tarball) [Dunoon edition]",
   "path_normalization": {
