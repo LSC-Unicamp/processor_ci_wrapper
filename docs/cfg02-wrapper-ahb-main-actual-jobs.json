@@ -10,7 +10,7 @@
     "{WRAPPER_ROOT}": "archived frozen or current Wrapper checkout"
   },
   "tool": "GHDL 6.0.0 (tarball) [Dunoon edition]",
-  "current_wrapper_base_commit": "a2f143c5958edecce312bac58291a554ddf28faa",
+  "current_wrapper_base_commit": "95c25f332607b18557a1b23357ef8c8f833f9111",
   "main_py_sha256": "8aeaf5491a02dfbb30ced91dad71543f805c2189504ba298df7b5be4a4a2ec16",
   "cases": {
     "NOEL-V": {
