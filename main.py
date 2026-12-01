@@ -28,6 +28,9 @@ PINNED_VHDL_OVERLAYS = {
     'NOEL-V': ('noelvcpu', '5161452a768ab89d7dd0f40dd8cc58c1d4de25a6f9a2b8550df8c5d32696223f'),
     'ReonV': ('leon3x', '683165194278937536243472230e7be329207cac294f1fb19c0b19c9f2dab4e0'),
 }
+PINNED_SV_OVERLAYS = {
+    'ibex': ('ibex_top', '795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021'),
+}
 
 
 def _checked_vhdl_overlay(path: str | None, processor: str, top: str) -> Path | None:
@@ -42,6 +45,21 @@ def _checked_vhdl_overlay(path: str | None, processor: str, top: str) -> Path | 
     digest = hashlib.sha256(selected.read_bytes()).hexdigest()
     if digest != expected[1]:
         raise ValueError(f'Pinned VHDL overlay SHA-256 mismatch for {processor}: {digest}')
+    return selected
+
+
+def _checked_sv_overlay(path: str | None, processor: str, top: str) -> Path | None:
+    if path is None:
+        return None
+    expected = PINNED_SV_OVERLAYS.get(processor)
+    if expected is None or top != expected[0]:
+        raise ValueError(f'No pinned SV overlay for {processor!r} top {top!r}')
+    selected = Path(path).resolve(strict=True)
+    if not selected.is_file():
+        raise ValueError(f'SV overlay is not a file: {selected}')
+    digest = hashlib.sha256(selected.read_bytes()).hexdigest()
+    if digest != expected[1]:
+        raise ValueError(f'Pinned SV overlay SHA-256 mismatch for {processor}: {digest}')
     return selected
 
 
@@ -193,6 +211,7 @@ def build_wrapper(
     format: bool,
     override_hdl_type: bool = False,
     vhdl_overlay: str | None = None,
+    sv_overlay: str | None = None,
 ) -> None:
     config_dir = Path(config).resolve()
     config_path = config_dir / f'{processor}.json'
@@ -212,6 +231,7 @@ def build_wrapper(
             format=format,
             override_hdl_type=override_hdl_type,
             vhdl_overlay=vhdl_overlay,
+            sv_overlay=sv_overlay,
         )
 
 
@@ -226,6 +246,7 @@ def _build_wrapper(
     format: bool,
     override_hdl_type: bool = False,
     vhdl_overlay: str | None = None,
+    sv_overlay: str | None = None,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -246,7 +267,10 @@ def _build_wrapper(
     has_library_entries = any(isinstance(entry, dict) for entry in selected_entries)
     include_dirs = config_data.get('include_dirs', [])
     top_module = config_data.get('top_module', processor)
+    if vhdl_overlay is not None and sv_overlay is not None:
+        raise ValueError('Select only one pinned Wrapper overlay')
     selected_overlay = _checked_vhdl_overlay(vhdl_overlay, processor, top_module)
+    selected_sv_overlay = _checked_sv_overlay(sv_overlay, processor, top_module)
     extra_flags = config_data.get('extra_flags', [])
 
     source_is_vhdl = detect_hdl_type(files) == 'vhdl'
@@ -260,6 +284,8 @@ def _build_wrapper(
         logging.info(f'Detected HDL type: {"VHDL" if is_vhdl else "Verilog"}')
     if selected_overlay is not None and not is_vhdl:
         raise ValueError('Pinned VHDL overlay requires VHDL source and output')
+    if selected_sv_overlay is not None and (is_vhdl or source_is_vhdl):
+        raise ValueError('Pinned SV overlay requires SystemVerilog source and output')
 
     logging.info('Processing HDL code...')
 
@@ -351,6 +377,21 @@ def _build_wrapper(
     # successful or a failed build; ``files`` is used only for this run.
 
     logging.debug(f'Extracted header:\n{header}')
+
+    if selected_sv_overlay is not None:
+        if not re.search(rf'\bmodule\s+{re.escape(top_module)}\b', header):
+            raise ValueError(f'Pinned SV overlay top {top_module!r} not found in selected sources')
+        rendered = Path(output) / f'{processor}.sv'
+        rendered.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(selected_sv_overlay, rendered)
+        if hashlib.sha256(rendered.read_bytes()).hexdigest() != PINNED_SV_OVERLAYS[processor][1]:
+            raise ValueError(f'Pinned SV overlay changed while rendering {processor}')
+        simulate_to_check(
+            processor, simulation_files, include_flags, output,
+            second_memory=True, is_vhdl=False,
+            extra_flags=extra_flags + config_data.get('simulation_extra_flags', []),
+        )
+        return
 
     if selected_overlay is not None:
         rendered = Path(output) / f'{processor}.vhd'
@@ -563,6 +604,11 @@ def main() -> None:
         type=str,
         help='Explicit pinned NOEL-V/ReonV AHB wrapper artifact for this run',
     )
+    parser.add_argument(
+        '--sv-overlay',
+        type=str,
+        help='Explicit pinned ibex dual-bus wrapper artifact for this run',
+    )
 
     args = parser.parse_args()
 
@@ -598,6 +644,7 @@ def main() -> None:
         format=args.format_code,
         override_hdl_type=args.system_verilog,
         vhdl_overlay=args.vhdl_overlay,
+        sv_overlay=args.sv_overlay,
     )
 
 
