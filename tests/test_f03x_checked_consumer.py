@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import main
-from core.f03x_checked_binding import check_binding, check_identity, PREFIX, SOURCE_HASHES
+from core.f03x_checked_binding import check_binding, check_identity, PREFIX, ROWS, SOURCE_HASHES
 
 RV = Path('/home/gabcro/Code/Processor_CI/RV-Bench')
 SOURCE = RV / 'cores/F03x'
@@ -17,6 +17,20 @@ PATCH = RV / 'overlay/_repos/F03x/patches/F03x.patch'
 
 
 class F03xCheckedConsumerTest(unittest.TestCase):
+    def test_complete_map_contains_reviewed_critical_manifest(self):
+        report = json.loads((Path(__file__).resolve().parents[1] /
+                             'docs/f03x-ack-response-2026-12-10.json').read_text())
+        critical = report['checked_binding']
+        complete = {row[0]: row for row in ROWS}
+        self.assertEqual(len(critical['ports']), 17)
+        self.assertEqual(len(ROWS), 40)
+        for port, binding in zip(critical['ports'], critical['bindings'], strict=True):
+            name = port['name']
+            self.assertEqual(complete[name], (
+                name, port['direction'], port['width'], port['role'],
+                binding['kind'], binding['expression'],
+            ))
+
     def test_complete_map_and_pins(self):
         check_identity(CONFIG, PATCH, SOURCE, OVERLAY, [PREFIX + n for n in SOURCE_HASHES])
         self.assertEqual(len(check_binding(TOP, OVERLAY, {'PIPELINED_WISHBONE': True})), 40)
