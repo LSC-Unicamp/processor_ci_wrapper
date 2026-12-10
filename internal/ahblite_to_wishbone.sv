@@ -1,6 +1,7 @@
 module ahb_to_wishbone #(
     parameter ADDR_WIDTH = 32,
-    parameter DATA_WIDTH = 32
+    parameter DATA_WIDTH = 32,
+    parameter bit HOLD_SINGLE_REQUEST = 1'b0
 )(
     input logic                   HCLK,
     input logic                   HRESETn,
@@ -68,8 +69,8 @@ module ahb_to_wishbone #(
         end else begin
             // Default deassertions
             ready  <= 0;
-            wb_cyc <= 0;
-            wb_stb <= 0;
+            wb_cyc <= HOLD_SINGLE_REQUEST && ahb_active && !burst_en && !wb_ack;
+            wb_stb <= HOLD_SINGLE_REQUEST && ahb_active && !burst_en && !wb_ack;
 
             if (ahb_access && !ahb_active) begin
                 // Start transaction
