@@ -581,6 +581,12 @@ regardless of legacy `two_memory`, unified roles are separate, and partial or
 mixed evidence stays unknown/unsupported. Physical backing storage is always
 unknown in this result. Pinned-core topology verification and M2 remain open.
 
+Commit `739b8dc` checks the assembled Verilator JSON-to-typed-plan path on one
+synthetic parameterized SV top: explicit address/ACK bindings pass, while a
+width or role mismatch fails at the named binding and a missing role never
+produces a plan-ready spec. This is test-only evidence; production generation
+and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
