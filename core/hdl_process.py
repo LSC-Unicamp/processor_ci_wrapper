@@ -272,6 +272,7 @@ def validate_wrapper_simulation(
     vhdl_source_libraries: list[str | None] | None = None,
     vhdl_standard: str | None = None,
     simulation_mode: str = 'compatibility',
+    data_memory_file: str | Path | None = None,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -298,6 +299,8 @@ def validate_wrapper_simulation(
         raise ValueError('strict simulation_mode is not supported for VHDL')
     if data_memory_width < 32 or data_memory_width % 32:
         raise ValueError('data_memory_width must be a positive multiple of 32')
+    if data_memory_file is not None and (not second_memory or is_vhdl):
+        raise ValueError('data_memory_file requires second_memory=True and is_vhdl=False')
     build_path = Path(build_dir or BUILD_DIR).resolve()
     build_path.mkdir(parents=True, exist_ok=True)
     generated_obj_dir = build_path / 'build'
@@ -336,6 +339,12 @@ def validate_wrapper_simulation(
         return _result(
             cpu_name, wrapper, config_path, 'missing_memory_file', 'setup',
             f'Signature test memory file does not exist: {test_memory}', vcd_path=vcd_path,
+        )
+    test_data_memory = Path(data_memory_file).resolve() if data_memory_file is not None else None
+    if test_data_memory is not None and not test_data_memory.is_file():
+        return _result(
+            cpu_name, wrapper, config_path, 'missing_memory_file', 'setup',
+            f'Data memory file does not exist: {test_data_memory}', vcd_path=vcd_path,
         )
 
     if is_vhdl:
@@ -555,6 +564,22 @@ def validate_wrapper_simulation(
         '"processor_ci_connector/internal/memory.hex"',
         f'"{test_memory}"',
     )
+    if test_data_memory is not None:
+        second_memory_token = '.MEMORY_FILE (""),'
+        second_instance_marker = ') SecondMemory ('
+        marker_at = verification_text.find(second_instance_marker)
+        block_at = verification_text.rfind('Memory #(', 0, marker_at)
+        if (verification_text.count(second_instance_marker) != 1
+                or verification_text.count(second_memory_token) != 1
+                or marker_at < 0 or block_at < 0
+                or verification_text[block_at:marker_at].count(second_memory_token) != 1):
+            raise ValueError('Expected exactly one SecondMemory empty MEMORY_FILE token')
+        token_at = verification_text.index(second_memory_token, block_at, marker_at)
+        verification_text = (
+            verification_text[:token_at]
+            + f'.MEMORY_FILE ("{test_data_memory}"),'
+            + verification_text[token_at + len(second_memory_token):]
+        )
 
     wrapper_text = wrapper.read_text(encoding='utf-8', errors='ignore')
     if re.search(r'\binput\s+(?:logic\s+)?\[31:0\]\s+core_data_in_hi\b', wrapper_text):
