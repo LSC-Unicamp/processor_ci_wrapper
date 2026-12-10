@@ -1,0 +1,327 @@
+{
+  "kind": "p4c-f03x-current-typed-route-final-job-compare",
+  "scope": "two accepted current opt-in routes; signature smoke only; no historical CFG-02 or ISA equivalence",
+  "limits": {
+    "ghdl_builds": 2,
+    "serial": true,
+    "seconds_per_job": 120
+  },
+  "pins": {
+    "config": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+    "patch": "4298791209a68b4aa4b2287d4b37c827a44eb690cfcdd4b2d833736c643f52cf",
+    "overlay": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
+    "manifest": "16dbc960a184aacb48f19a59bbb3ea9af80997c18fb5a78425ae782aa36c63a4",
+    "revision": "c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81",
+    "wrapper_base": "4c3cb7fc9fa88a7cdbe8c33d166f0449c2430640",
+    "main_py": "1e2eb68f80bd5532c18e5d4a83e646965fe58b6c68a05b3edf3b29038d0fecac",
+    "ghdl": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+    "neutral_shadow_sha256": "96a1e369e8a25755c8b515c0014d1294bdbd5df19d72efc59bdc391ee49aa45a",
+    "neutral_shadow": {
+      "kind": "core-config",
+      "schema_version": "1.2.0",
+      "config_key": "f03x_shadow",
+      "name": "F03x shadow",
+      "folder": "F03x",
+      "repository": "https://example.invalid/F03x",
+      "source_revision": "c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81",
+      "source_sets": {
+        "files": [
+          "klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+          "klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+          "klessydra-f0-3th/TMR_REG_PKG.vhd",
+          "klessydra-f0-3th/STR-Klessydra_top.vhd",
+          "klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+          "klessydra-f0-3th/CMP-TMR_REG.vhd",
+          "klessydra-f0-3th/RTL-Debug_Unit.vhd",
+          "klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+          "klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd"
+        ]
+      },
+      "elaboration": {
+        "top": "processorci_top"
+      },
+      "integration": {
+        "wrapper": {
+          "vhdl_generics": {
+            "PIPELINED_WISHBONE": true
+          }
+        }
+      }
+    },
+    "config_path": "/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/F03x.json",
+    "patch_path": "/home/gabcro/Code/Processor_CI/RV-Bench/overlay/_repos/F03x/patches/F03x.patch",
+    "overlay_path": "/home/gabcro/Code/Processor_CI/RV-Bench/overlay/F03x/wrappers/F03x.vhd",
+    "source_path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/F03x",
+    "selected_source_sha256": [
+      {
+        "path": "klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "sha256": "8a1eabc0023616b10222eeee1165be2cb4f352044fac32ea620035c7b6178be9"
+      },
+      {
+        "path": "klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+        "sha256": "e922ee9fa19ca74fc00e9506027f4550733b23a399b3875c0585be33e430c323"
+      },
+      {
+        "path": "klessydra-f0-3th/TMR_REG_PKG.vhd",
+        "sha256": "0d2587a9b7cab13283f3dbb59385d39938591633a12bf113735c1503fd63e604"
+      },
+      {
+        "path": "klessydra-f0-3th/STR-Klessydra_top.vhd",
+        "sha256": "446834e8f051b617c59e2a857b21bfde5f02976d6bf735100f394c9265d7305e"
+      },
+      {
+        "path": "klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+        "sha256": "d9151962de00a2c6ec287ba7e0b2131094246e8458210d6aa683af161b51dcc3"
+      },
+      {
+        "path": "klessydra-f0-3th/CMP-TMR_REG.vhd",
+        "sha256": "447ad9958968bc47126343b11b64f10ec71e9a32d9cd75a867c46a1b1c3d93f5"
+      },
+      {
+        "path": "klessydra-f0-3th/RTL-Debug_Unit.vhd",
+        "sha256": "223c93f81744c73aa4f25d30fea3ede39e9edb6b9bf9610bfd05b48859ab9270"
+      },
+      {
+        "path": "klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+        "sha256": "60c6012ed2b9ad50f9eb0d282eb0ef8c3a0e25af75b4612b80e2bbe69089eaa7"
+      },
+      {
+        "path": "klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd",
+        "sha256": "eb0cd21957c8e3e43bc95ac560937ef058475545b3d37aadcb8930c514a7fa3a"
+      }
+    ]
+  },
+  "cases": {
+    "interim": {
+      "selected_sources": [
+        "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/TMR_REG_PKG.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/STR-Klessydra_top.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/CMP-TMR_REG.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Debug_Unit.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd"
+      ],
+      "source_libraries": null,
+      "work_library": null,
+      "vhdl_standard": "08",
+      "flags": [
+        "-frelaxed",
+        "-Wno-hide",
+        "-fsynopsys"
+      ],
+      "generic": {
+        "PIPELINED_WISHBONE": true
+      },
+      "generic_types": {
+        "PIPELINED_WISHBONE": "bool"
+      },
+      "calls": [
+        {
+          "argv": [
+            "ghdl",
+            "-i",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/TMR_REG_PKG.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/STR-Klessydra_top.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/CMP-TMR_REG.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Debug_Unit.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd",
+            "{OUTPUT_DIR}/F03x.vhd",
+            "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-p4c-f03x-final-job/internal/memory.vhd",
+            "{BUILD_DIR}/verification_top.vhd",
+            "{BUILD_DIR}/verification_tb.vhd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-m",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "verification_tb"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-r",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "verification_tb",
+            "--vcd={BUILD_DIR}/build/top.vcd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n{BUILD_DIR}/verification_tb.vhd:67:9:@175ns:(report note): Expected output reached at cycle 18\nsimulation stopped @175ns\n",
+          "stderr_tail": ""
+        }
+      ],
+      "validator": {
+        "status": "pass",
+        "stage": "signature",
+        "signature_found": true,
+        "smoke_only": true,
+        "reason_tail": "VHDL signature found (smoke-only/signature-only); not behavioral validation."
+      },
+      "exception": null,
+      "artifact": true,
+      "wrapper_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
+      "harness_generic": true,
+      "duration_seconds": 0.194,
+      "route_controls": {
+        "f03x_checked_binding": true,
+        "ghdl_omit_verilator_latches": true,
+        "ghdl_pipelined_wishbone_generic": true
+      }
+    },
+    "typed": {
+      "selected_sources": [
+        "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/TMR_REG_PKG.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/STR-Klessydra_top.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/CMP-TMR_REG.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Debug_Unit.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+        "{SOURCE_ROOT}/klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd"
+      ],
+      "source_libraries": null,
+      "work_library": null,
+      "vhdl_standard": "08",
+      "flags": [
+        "-frelaxed",
+        "-Wno-hide",
+        "-fsynopsys"
+      ],
+      "generic": {
+        "PIPELINED_WISHBONE": true
+      },
+      "generic_types": {
+        "PIPELINED_WISHBONE": "bool"
+      },
+      "calls": [
+        {
+          "argv": [
+            "ghdl",
+            "-i",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/PKG_RiscV_Klessydra.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/TMR_REG_PKG.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/STR-Klessydra_top.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Processing_Pipeline_TMR.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/CMP-TMR_REG.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Debug_Unit.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-Program_Counter_unit_TMR.vhd",
+            "{SOURCE_ROOT}/klessydra-f0-3th/RTL-CSR_Unit_TMR.vhd",
+            "{OUTPUT_DIR}/F03x.vhd",
+            "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-p4c-f03x-final-job/internal/memory.vhd",
+            "{BUILD_DIR}/verification_top.vhd",
+            "{BUILD_DIR}/verification_tb.vhd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-m",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "verification_tb"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "",
+          "stderr_tail": ""
+        },
+        {
+          "argv": [
+            "ghdl",
+            "-r",
+            "--std=08",
+            "--work=work",
+            "--workdir={BUILD_DIR}",
+            "-P{BUILD_DIR}",
+            "-frelaxed",
+            "-Wno-hide",
+            "-fsynopsys",
+            "verification_tb",
+            "--vcd={BUILD_DIR}/build/top.vcd"
+          ],
+          "cwd": "{BUILD_DIR}",
+          "returncode": 0,
+          "stdout_tail": "../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n{BUILD_DIR}/verification_tb.vhd:67:9:@175ns:(report note): Expected output reached at cycle 18\nsimulation stopped @175ns\n",
+          "stderr_tail": ""
+        }
+      ],
+      "validator": {
+        "status": "pass",
+        "stage": "signature",
+        "signature_found": true,
+        "smoke_only": true,
+        "reason_tail": "VHDL signature found (smoke-only/signature-only); not behavioral validation."
+      },
+      "exception": null,
+      "artifact": true,
+      "wrapper_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575",
+      "harness_generic": true,
+      "duration_seconds": 0.17,
+      "route_controls": {
+        "typed_vhdl_binding": "pinned manifest",
+        "neutral_core_config": "authored 1.2 shadow",
+        "ghdl_omit_verilator_latches": true
+      }
+    }
+  },
+  "comparison": {
+    "availability": "available",
+    "equal": true,
+    "differences": []
+  }
+}
