@@ -1,7 +1,13 @@
 module Memory #(
     parameter MEMORY_FILE = "",
     parameter MEMORY_SIZE = 4096,
-    parameter DATA_WIDTH = 32
+    parameter DATA_WIDTH = 32,
+    // Opt-in responder latency, in clock cycles (WRAP-01 / M1 increment).
+    // 0 (default) keeps the historical combinational-ACK behavior byte for
+    // byte; > 0 enables a bounded pending-request/countdown responder for
+    // classic non-pipelined Wishbone (one outstanding request, request fields
+    // held until ACK). Negative values are rejected at elaboration.
+    parameter integer ACK_DELAY_CYCLES = 0
 )(
     input  logic        clk,
 
@@ -27,26 +33,95 @@ module Memory #(
         end
     end
 
-    // Leitura assíncrona
-    for (genvar lane = 0; lane < DATA_WIDTH/32; lane++) begin : READ_LANES
-        assign data_o[lane*32 +: 32] = (cyc_i && stb_i && !we_i)
-            ? memory[(addr_i[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)] : 32'd0;
-    end
+    if (ACK_DELAY_CYCLES == 0) begin : gen_zero_delay
+        // Leitura assíncrona
+        for (genvar lane = 0; lane < DATA_WIDTH/32; lane++) begin : READ_LANES
+            assign data_o[lane*32 +: 32] = (cyc_i && stb_i && !we_i)
+                ? memory[(addr_i[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)] : 32'd0;
+        end
 
-    // Resposta assíncrona de ACK (igual ao antigo `response`)
-    assign ack_o = cyc_i && stb_i;  
+        // Resposta assíncrona de ACK (igual ao antigo `response`)
+        assign ack_o = cyc_i && stb_i;
 
-    // Escrita síncrona
-    always_ff @(posedge clk) begin
-        if (cyc_i && stb_i && we_i) begin
-            for (int lane = 0; lane < DATA_WIDTH/32; lane++) begin
-                for (int byte_index = 0; byte_index < 4; byte_index++) begin
-                    if (sel_i[lane*4 + byte_index])
-                        memory[(addr_i[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)][byte_index*8 +: 8]
-                            <= data_i[lane*32 + byte_index*8 +: 8];
+        // Escrita síncrona
+        always_ff @(posedge clk) begin
+            if (cyc_i && stb_i && we_i) begin
+                for (int lane = 0; lane < DATA_WIDTH/32; lane++) begin
+                    for (int byte_index = 0; byte_index < 4; byte_index++) begin
+                        if (sel_i[lane*4 + byte_index])
+                            memory[(addr_i[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)][byte_index*8 +: 8]
+                                <= data_i[lane*32 + byte_index*8 +: 8];
+                    end
                 end
             end
         end
+    end else if (ACK_DELAY_CYCLES > 0) begin : gen_delayed
+        // Bounded pending-request/countdown responder (opt-in).
+        //
+        // Timing contract (classic non-pipelined Wishbone, one outstanding
+        // request, fields held until ACK):
+        //   * A request first sampled at rising edge N is captured at N.
+        //   * ack_o is high immediately before rising edge N + ACK_DELAY_CYCLES
+        //     and low at every other cycle.
+        //   * Rising edge N + ACK_DELAY_CYCLES is the single completion edge:
+        //     a byte-masked write commits exactly there (never on a stalled
+        //     edge) and the request retires.
+        //   * If cyc_i/stb_i deassert before the response, the pending request
+        //     is canceled without write or ACK.
+        //   * A new request may be accepted again after the completed cycle;
+        //     a one-cycle idle bubble is expected under this profile.
+        localparam int CNT_W = $clog2(ACK_DELAY_CYCLES + 1);
+
+        logic pending;
+        logic [CNT_W-1:0] countdown;
+        logic                we_q;
+        logic [31:0]         addr_q;
+        logic [DATA_WIDTH/8-1:0] sel_q;
+        logic [DATA_WIDTH-1:0]   data_q;
+
+        always_ff @(posedge clk) begin
+            if (pending) begin
+                if (!cyc_i || !stb_i) begin
+                    // Request withdrawn before the response: cancel it.
+                    pending <= 1'b0;
+                end else if (countdown == CNT_W'(1)) begin
+                    // Single completion edge: commit the byte-masked write
+                    // exactly once, using the fields captured at edge N.
+                    if (we_q) begin
+                        for (int lane = 0; lane < DATA_WIDTH/32; lane++) begin
+                            for (int byte_index = 0; byte_index < 4; byte_index++) begin
+                                if (sel_q[lane*4 + byte_index])
+                                    memory[(addr_q[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)][byte_index*8 +: 8]
+                                        <= data_q[lane*32 + byte_index*8 +: 8];
+                            end
+                        end
+                    end
+                    pending <= 1'b0;
+                end else begin
+                    countdown <= countdown - 1'b1;
+                end
+            end else if (cyc_i && stb_i) begin
+                // First sample of a request: capture fields, start countdown.
+                pending   <= 1'b1;
+                countdown <= CNT_W'(ACK_DELAY_CYCLES);
+                we_q    <= we_i;
+                addr_q  <= addr_i;
+                sel_q   <= sel_i;
+                data_q  <= data_i;
+            end
+        end
+
+        // Stable read data from the captured address while a read is pending.
+        for (genvar lane = 0; lane < DATA_WIDTH/32; lane++) begin : READ_LANES
+            assign data_o[lane*32 +: 32] = (pending && !we_q)
+                ? memory[(addr_q[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)] : 32'd0;
+        end
+
+        // ACK high only in the cycle immediately before the completion edge.
+        assign ack_o = pending && (countdown == CNT_W'(1));
+    end else begin : gen_negative_delay
+        initial $fatal(1, "Memory: ACK_DELAY_CYCLES must be non-negative, got %0d",
+                       ACK_DELAY_CYCLES);
     end
 
 endmodule
