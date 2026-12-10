@@ -13,6 +13,7 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 - [x] Freeze five representative legacy input/status projections (`ibex`, `neorv32`, `vexriscv_minimal`, `F03x`, `T02x`) and four available validation-API command lists without executing HDL. `8b679a8`, `4e9f1c6`.
 - [x] Reproduce the five-case read-only validation-API capture from pinned sources with source-root/build-dir normalization; mark missing generated VexRiscv RTL unavailable and reject command drift. `6e4a25a`, `2dfb007`, `4e9f1c6`.
 - [x] Capture the pinned `neorv32` `main.py` validation-call boundary and three exact mocked GHDL argv lists with 20 ordered authored RTL files. The effective library is `work` although the config declares `neorv32`; no compiler ran. `52b199e`, `3671ce0`.
+- [x] Audit the saved real Ibex Wrapper signature-smoke job against three saved ProcessorCI RV32I report sets. The Wrapper overlay digest differs from the Tests wrapper digest and the inspected RV32I cases pass, so no same-tuple signature-pass/RV32I-fail example or first failing operation is established. `12ada71`; P0-A and M1 remain open.
 
 ### Remaining Phase 0 acceptance
 

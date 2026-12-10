@@ -672,6 +672,13 @@ unsupported; selected generics and typed connections, native response timing,
 physical backing storage and executable CFG-02 equality remain open. No
 simulator was run for this read-only topology checkpoint, and M2 stays open.
 
+Commit `12ada71` audits the saved real Ibex signature-smoke Wrapper job
+against the bounded ProcessorCI RV32I reports. The core revision matches,
+but Wrapper and Tests wrapper digests differ and the inspected RV32I runs
+pass. No same-tuple signature-pass/RV32I-fail case, first failing operation,
+or bus trace is saved. This is P0-A evidence of an original open criterion,
+not a new mandatory test or a P0/M1 closure claim.
+
 Commit `a5cdff9` adds an explicitly named synthetic response-driven arithmetic
 profile with a six-event accepted/response plan. The positive real Verilator
 run clears smoke-only only under its explicit workload ID; the same-ID +1
