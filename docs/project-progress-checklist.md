@@ -56,6 +56,7 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 - [ ] Distinguish supported Wishbone, AXI/AXI-Lite, AHB and custom variants explicitly; keep unknown/ambiguous states instead of defaulting to Wishbone.
 - [ ] Define and validate typed `InterfaceSpec` and `ConnectionPlan` mappings for names, direction, width, role, duplicate drivers, transformations and required/unconnected signals. `WRAP-01-T5` / M2.
 - [x] Add a pure versioned direct-binding preflight that reports illegal/duplicate names, unknown ports, direction/width/role mismatch, duplicate bindings and unbound required inputs/outputs without guessing defaults. `451ced6`; no HDL extraction, adapters, production call site or M2 closure.
+- [x] Extract a named synthetic SV top's elaborated primary ports and resolved widths from real Verilator JSON into the internal typed `InterfaceSpec`, requiring caller-selected classic protocol and per-port roles. Missing roles/protocol report `unknown`, unsupported types report `unsupported`. `0704a6a`; no production mapping or VHDL parity.
 - [ ] Verify actual split/unified instruction/data interface topology independently of legacy `two_memory=false` and resolve `F03x`, `T02x`, `neorv32` null/dual conflicts without silent correction.
 - [ ] Generate wrappers in isolated candidate output, validate source/config digests before promotion and reproduce known-good generated wrappers under pinned inputs.
 

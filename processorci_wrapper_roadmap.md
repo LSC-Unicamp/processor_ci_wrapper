@@ -568,6 +568,13 @@ width or role, and unbound required endpoints without rendering HDL. Real
 port extraction, adapters, tie-off rationale, production integration and M2
 remain open.
 
+Commit `0704a6a` adds a read-only Verilator JSON elaboration adapter for a
+named SV top. It resolves primary input/output logic/bit widths, including a
+selected parameter override, into the internal `InterfaceSpec` only when the
+caller explicitly supplies classic protocol and every port role. Missing
+metadata remains unknown and unsupported datatypes/directions are reported;
+production mapping, broader hierarchy/type extraction and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
