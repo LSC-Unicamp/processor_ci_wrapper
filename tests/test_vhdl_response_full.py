@@ -1,8 +1,14 @@
-"""Full synthetic SV/VHDL response sequence using a test-only GHDL bench."""
+"""Full synthetic SV/VHDL response sequence using a test-only GHDL bench.
+
+The GHDL side is validated through the reusable test-only ACK report oracle
+(``core.vhdl_response_oracle``); this module keeps the same real-tool fixture
+runs and the same positive/negative assertions as before. No production
+``hdl_process`` call site consumes this oracle, and nothing here promotes
+VHDL directed validation or closes P1-D/M1.
+"""
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 import tempfile
@@ -16,19 +22,23 @@ from core.directed_workload import WORKLOAD_ID  # noqa: E402
 from core.hdl_process import (  # noqa: E402
     _render_vhdl_verification_top, validate_wrapper_simulation,
 )
+from core.vhdl_response_oracle import (  # noqa: E402
+    RESULT_FAIL, RESULT_PASS, VhdlAckEvent, VhdlAckParse, compare_vhdl_ack,
+    parse_vhdl_ack_events,
+)
 
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 VHDL_FIXTURE = FIXTURES / "vhdl_response_parity"
 # Independent of the production directed workload plan and of either trace.
+# Cycles in the plan are placeholders only: SV and VHDL ACK timing differs,
+# so the comparator never compares cycles against the plan.
 EXPECTED = [
-    (True, 0x20, 0xA1B2C3D4, 0),
-    (False, 0x20, 0, 0xA1B2C3D4),
-    (True, 0x3C, 5, 0),
-    (True, 0xFC, 0xC0DEF00D, 0),
+    VhdlAckEvent(True, 0x20, 0xA1B2C3D4, 0, 0),
+    VhdlAckEvent(False, 0x20, 0, 0xA1B2C3D4, 0),
+    VhdlAckEvent(True, 0x3C, 5, 0, 0),
+    VhdlAckEvent(True, 0xFC, 0xC0DEF00D, 0, 0),
 ]
-ACCEPT = re.compile(r"VHDL_ACCEPT:([WR]),0x([0-9A-Fa-f]{8}),0x([0-9A-Fa-f]{8}),(\d+)")
-RESPONSE = re.compile(r"VHDL_RESPONSE:([WR]),0x([0-9A-Fa-f]{8}),(\d+)")
 
 
 def run_full_vhdl(build: Path, *, bad_load: bool) -> str:
@@ -62,29 +72,9 @@ def run_full_vhdl(build: Path, *, bad_load: bool) -> str:
     return result.stdout
 
 
-def vhdl_events(stdout: str) -> list[tuple[bool, int, int, int, int]]:
-    requests = [match.groups() for line in stdout.splitlines()
-                if (match := ACCEPT.search(line))]
-    responses = [match.groups() for line in stdout.splitlines()
-                 if (match := RESPONSE.search(line))]
-    if len(requests) != len(responses):
-        raise AssertionError(f"VHDL request/response cardinality differs: {requests}, {responses}")
-    events = []
-    for request, response in zip(requests, responses):
-        kind, addr, wdata, cycle = request
-        response_kind, rdata, response_cycle = response
-        if (kind, cycle) != (response_kind, response_cycle):
-            raise AssertionError(f"VHDL ACK report pair differs: {request}, {response}")
-        events.append((kind == "W", int(addr, 16), int(wdata, 16),
-                       int(rdata, 16), int(cycle)))
-    return events
-
-
-def first_difference(events: list[tuple[bool, int, int, int, int]]) -> int | None:
-    for index, expected in enumerate(EXPECTED):
-        if index >= len(events) or events[index][:4] != expected:
-            return index
-    return len(EXPECTED) if len(events) != len(EXPECTED) else None
+def plan_fields(event: VhdlAckEvent) -> tuple:
+    """The fields the expected plan compares; cycle is timing, not plan."""
+    return (event.we, event.addr, event.wdata, event.rdata)
 
 
 class VhdlResponseFullTest(unittest.TestCase):
@@ -106,29 +96,39 @@ class VhdlResponseFullTest(unittest.TestCase):
         sv_requests = directed["observed_events"]
         sv_responses = directed["response_events"]
         self.assertEqual((len(sv_requests), len(sv_responses)), (4, 4))
-        sv_events = [(request["we"], request["addr"], request["wdata"],
-                      response["rdata"], request["cycle"])
+        sv_events = [VhdlAckEvent(request["we"], request["addr"], request["wdata"],
+                                  response["rdata"], request["cycle"])
                      for request, response in zip(sv_requests, sv_responses)]
-        self.assertIsNone(first_difference(sv_events), sv_events)
-        self.assertEqual([event[4] for event in sv_events], [12, 14, 16, 18])
+        sv_result = compare_vhdl_ack(
+            EXPECTED, VhdlAckParse(events=tuple(sv_events)),
+        )
+        self.assertEqual(sv_result.status, RESULT_PASS, sv_result)
+        self.assertIsNone(sv_result.first_mismatch, sv_result)
+        self.assertEqual([event.cycle for event in sv_events], [12, 14, 16, 18])
 
-        good = vhdl_events(good_stdout)
-        bad = vhdl_events(bad_stdout)
-        for stdout, events in ((good_stdout, good), (bad_stdout, bad)):
+        good = parse_vhdl_ack_events(good_stdout)
+        bad = parse_vhdl_ack_events(bad_stdout)
+        self.assertIsNone(good.issue, good.issue)
+        self.assertIsNone(bad.issue, bad.issue)
+        for stdout, events in ((good_stdout, good.events), (bad_stdout, bad.events)):
             self.assertIn("TOHOST_TB_DONE:4,1,1", stdout)
             self.assertEqual(len(events), 4, events)
-            self.assertEqual([event[4] for event in events], [2, 3, 4, 5])
-            self.assertEqual(sum(event[0] and event[1] == 0x3C and event[2] == 5
+            self.assertEqual([event.cycle for event in events], [2, 3, 4, 5])
+            self.assertEqual(sum(event.we and event.addr == 0x3C and event.wdata == 5
                                  for event in events), 1)
-            self.assertEqual(sum(event[0] and event[1] == 0xFC
-                                 and event[2] == 0xC0DEF00D for event in events), 1)
-            self.assertEqual(events[-1][:4], EXPECTED[-1])
-        self.assertIsNone(first_difference(good), good)
-        self.assertEqual(first_difference(bad), 1, bad)
-        self.assertEqual(bad[0][:4], EXPECTED[0])
-        self.assertEqual(bad[1][:4], (False, 0x24, 0, 0))
-        self.assertEqual(bad[2][:4], EXPECTED[2])
-        self.assertEqual(bad[3][:4], EXPECTED[3])
+            self.assertEqual(sum(event.we and event.addr == 0xFC
+                                 and event.wdata == 0xC0DEF00D for event in events), 1)
+            self.assertEqual(plan_fields(events[-1]), plan_fields(EXPECTED[-1]))
+        good_result = compare_vhdl_ack(EXPECTED, good)
+        bad_result = compare_vhdl_ack(EXPECTED, bad)
+        self.assertEqual(good_result.status, RESULT_PASS, good_result)
+        self.assertIsNone(good_result.first_mismatch, good_result)
+        self.assertEqual(bad_result.status, RESULT_FAIL, bad_result)
+        self.assertEqual(bad_result.first_mismatch, 1, bad_result)
+        self.assertEqual(plan_fields(bad.events[0]), plan_fields(EXPECTED[0]))
+        self.assertEqual(plan_fields(bad.events[1]), (False, 0x24, 0, 0))
+        self.assertEqual(plan_fields(bad.events[2]), plan_fields(EXPECTED[2]))
+        self.assertEqual(plan_fields(bad.events[3]), plan_fields(EXPECTED[3]))
 
 
 if __name__ == "__main__":
