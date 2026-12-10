@@ -69,6 +69,7 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 - [x] Add opt-in ordered SHA-256 pins for the checked bridge's supporting SV files. An exact helper pin preserves real two-file observation/lint, while wrong count, malformed and stale pins fail before observation. `36761d4`; caller-defined source lists, config digests, candidate promotion and M2 stay open.
 - [ ] Verify actual split/unified instruction/data interface topology independently of legacy `two_memory=false` and resolve `F03x`, `T02x`, `neorv32` null/dual conflicts without silent correction.
 - [x] Classify explicit instruction/data versus unified port-role evidence independently of legacy `two_memory`; a partial or mixed role set stays unknown/unsupported and physical backing storage stays unknown. `7df828b`; this is a pure role-evidence prerequisite, not actual pinned-core topology verification.
+- [x] Observe pinned `ibex_top` with 65 ordered SV sources through real Verilator JSON: separate instruction/data request, grant and response-valid groups have resolved directions/widths and a native/custom interface; physical backing storage remains unknown. `f1951bc`; no adapter, wrapper runtime, other pinned core or M2 closure.
 - [ ] Generate wrappers in isolated candidate output, validate source/config digests before promotion and reproduce known-good generated wrappers under pinned inputs.
 
 ## Phase 3 — optional agent-driven creation and repair (open; M3 open)

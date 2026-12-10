@@ -629,6 +629,15 @@ stale pins fail before observation. These pins cover only the caller-selected
 files, not discovery of the full RTL closure or canonical config digests.
 Candidate promotion, production use and M2 remain open.
 
+Commit `f1951bc` records a read-only pinned `ibex_top` Verilator JSON
+observation against the saved 65-source compile selection. The named top has
+separate instruction and data request/grant/response-valid groups with
+resolved widths; its native protocol is not a direct classic Wishbone port
+group. The legacy `two_memory=true` value does not establish physical backing
+storage, which remains unknown. This is one pinned-core topology fact, not a
+complete typed plan, adapter, runtime qualification, CFG-02 equivalence or M2
+closure.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
