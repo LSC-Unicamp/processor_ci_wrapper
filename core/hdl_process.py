@@ -32,7 +32,9 @@ EXPECTED_SIGNATURE = (0x3C, 0x5)
 # everything listed here is an unreviewed built-in control. This policy applies
 # only to the built-in control segment assembled by the validator; caller
 # extra_flags and the second-memory harness defines are appended separately
-# and are never filtered by it.
+# and are never filtered by it. The single exception is the caller-token
+# guard below: strict mode rejects (it does not filter) caller flags that
+# would silently disable assertions.
 _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
     {
         '--no-assert',
@@ -60,6 +62,19 @@ _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
         '-Wno-SYMRSVDWORD',
         '-Wno-STMTDLY',
         '-Wno-SELRANGE',
+    }
+)
+
+# Strict-mode caller-token guard: these exact Verilator switches disable
+# assertion evaluation, so strict mode rejects them in the caller's
+# extra_flags/include_flags instead of letting a run labelled strict silently
+# drop assertion coverage. Only these two exact tokens are rejected; every
+# other caller flag (including -Wno-fatal, -DSYNTHESIS and -DUSER_OPTION=1)
+# still appends unchanged. Response files and arbitrary macros are not parsed.
+_STRICT_FORBIDDEN_CALLER_TOKENS = frozenset(
+    {
+        '--no-assert',
+        '--no-assert-case',
     }
 )
 
@@ -369,7 +384,13 @@ def validate_wrapper_simulation(
     the unreviewed built-in controls listed in
     ``_STRICT_OMITTED_BUILTIN_CONTROLS``, retaining only ``-DSIMULATION`` and
     ``-Wall`` of the built-in defines/warning controls. Caller ``extra_flags``
-    and the second-memory harness defines append unchanged in both modes.
+    and the second-memory harness defines append unchanged in both modes, with
+    one strict-mode exception: a caller ``extra_flags``/``include_flags``
+    token exactly equal to ``--no-assert`` or ``--no-assert-case`` (the
+    switches that disable Verilator assertions) raises ``ValueError`` before
+    any build directory work or subprocess, because strict runs keep
+    assertions enabled. The guard covers only those two explicit switches; it
+    does not parse response files or arbitrary macros.
     """
     current_dir = Path.cwd()
     if simulation_mode not in ('compatibility', 'strict'):
@@ -379,6 +400,25 @@ def validate_wrapper_simulation(
         )
     if is_vhdl and simulation_mode == 'strict':
         raise ValueError('strict simulation_mode is not supported for VHDL')
+    if simulation_mode == 'strict':
+        # Strict mode keeps Verilator assertions enabled, so a caller must not
+        # be able to label a run strict while silently disabling assertions
+        # through extra_flags or include_flags. Reject the exact
+        # assertion-disabling switches in the caller's original flag lists
+        # before any build directory work or subprocess. This is the only
+        # exception to unchanged caller passthrough; all other caller flags
+        # (e.g. -Wno-fatal, -DSYNTHESIS, -DUSER_OPTION=1) append as before.
+        for source_name, caller_flags in (
+            ('extra_flags', extra_flags),
+            ('include_flags', include_flags),
+        ):
+            for flag in caller_flags or ():
+                if flag in _STRICT_FORBIDDEN_CALLER_TOKENS:
+                    raise ValueError(
+                        f'strict simulation_mode forbids {source_name} token '
+                        f'{flag!r}: it disables Verilator assertions, which '
+                        'strict mode keeps enabled'
+                    )
     if data_memory_width < 32 or data_memory_width % 32:
         raise ValueError('data_memory_width must be a positive multiple of 32')
     if data_memory_file is not None and (not second_memory or is_vhdl):
@@ -888,7 +928,10 @@ Memory #(
         # Strict opt-in omits the unreviewed built-in controls and keeps only
         # -DSIMULATION and -Wall of the built-in defines/warnings. The filter
         # applies only to this built-in segment; caller extra_flags append
-        # after it and are never filtered or reinterpreted.
+        # after it and are never filtered or reinterpreted, except that the
+        # assertion-disabling caller tokens in
+        # _STRICT_FORBIDDEN_CALLER_TOKENS were already rejected with a
+        # ValueError before any build or subprocess work.
         builtin_cmd = [
             flag for flag in builtin_cmd
             if flag not in _STRICT_OMITTED_BUILTIN_CONTROLS

@@ -252,6 +252,82 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             self.assertEqual(result["status"], "compile_error")
             self.assertEqual(result["command"], cmd)
 
+    def test_strict_rejects_caller_assertion_disabling_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            failure = subprocess.CompletedProcess(
+                ["verilator"], 1, "", "simulated compile failure"
+            )
+
+            def run_strict(build_dir, token, source):
+                include = ["-Iprobe-inc"]
+                extra = None
+                if source == "extra_flags":
+                    extra = [token]
+                else:
+                    include = ["-Iprobe-inc", token]
+                with mock.patch(
+                    "core.hdl_process._run_capture", return_value=failure
+                ) as run:
+                    with self.assertRaises(ValueError) as ctx:
+                        validate_wrapper_simulation(
+                            "probe",
+                            files_list=[str(paths["source"])],
+                            include_flags=include,
+                            extra_flags=extra,
+                            wrapper_path=paths["wrapper"],
+                            build_dir=build_dir,
+                            memory_file=paths["memory"],
+                            simulation_mode="strict",
+                        )
+                return run, str(ctx.exception)
+
+            # Each forbidden token in either caller list raises before
+            # _run_capture, creates no fresh build path, and leaves an
+            # existing build/build marker untouched.
+            for token in ("--no-assert", "--no-assert-case"):
+                for source in ("extra_flags", "include_flags"):
+                    label = f"{source}-{token.strip('-')}"
+
+                    fresh_build = root / f"fresh-{label}"
+                    run, message = run_strict(fresh_build, token, source)
+                    run.assert_not_called()
+                    self.assertFalse(fresh_build.exists())
+                    self.assertIn("strict", message)
+                    self.assertIn(token, message)
+                    self.assertIn(source, message)
+
+                    kept_build = root / f"kept-{label}"
+                    (kept_build / "build").mkdir(parents=True)
+                    marker = kept_build / "build" / "marker"
+                    marker.write_text("keep")
+                    run, _ = run_strict(kept_build, token, source)
+                    run.assert_not_called()
+                    self.assertTrue(marker.exists())
+
+            # Compatibility passthrough is unchanged: the caller's
+            # --no-assert still appends after the built-in segment (which
+            # carries its own copy, hence the count of two).
+            compat_result, compat_run = self._capture(
+                paths, extra_flags=["--no-assert"]
+            )
+            compat_cmd = compat_run.call_args.args[0]
+            self.assertEqual(compat_result["status"], "compile_error")
+            self.assertEqual(compat_cmd.count("--no-assert"), 2)
+            self.assertEqual(
+                compat_cmd[compat_cmd.index("--Mdir") + 2], "--no-assert"
+            )
+
+            # Strict still appends one benign user define unchanged.
+            strict_result, strict_run = self._capture(
+                paths, simulation_mode="strict", extra_flags=["-DUSER_OPTION=1"]
+            )
+            strict_cmd = strict_run.call_args.args[0]
+            self.assertEqual(strict_result["status"], "compile_error")
+            self.assertIn("-DUSER_OPTION=1", strict_cmd)
+            self.assertNotIn("--no-assert", strict_cmd)
+
     def test_invalid_simulation_mode_fails_before_build_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
