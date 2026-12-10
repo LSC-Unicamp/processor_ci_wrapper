@@ -8,10 +8,9 @@ from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
 from core.directed_workload import (
     KNOWN_WORKLOAD_IDS,
-    SPLIT_FINAL_STATE_WORKLOAD_ID,
-    WORKLOAD_ID,
     assess as assess_directed,
     result as directed_result,
+    workload_label,
 )
 try:
     from jinja2 import Environment, FileSystemLoader
@@ -796,9 +795,10 @@ Memory #(
         )
 
     if directed_validation['status'] == 'passed':
-        profile = ('classic' if directed_workload == WORKLOAD_ID else
-                   'split-final-state' if directed_workload == SPLIT_FINAL_STATE_WORKLOAD_ID
-                   else 'masked-delay')
+        # The profile label is read from the explicit WorkloadPlan selected
+        # by the caller's workload ID; it is never re-derived from the ID or
+        # from simulation content, and no per-ID branch is needed here.
+        profile = workload_label(directed_workload) or 'unknown'
         return _result(
             cpu_name, wrapper, config_path, 'pass', 'directed',
             f'Named synthetic {profile} directed workload passed; '

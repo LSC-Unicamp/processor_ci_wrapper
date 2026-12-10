@@ -4,9 +4,12 @@ WRAP-01 / M1 test-side, response-aware evidence for the ALU/data-path part of
 the workload set. The synthetic non-ISA bus-master fixture, its memory images
 and the independent monitor/oracle checks live entirely under
 ``tests/fixtures/alu_response`` and this file. Nothing here changes production
-validation behaviour, promotes a directed result, or claims RISC-V ALU ISA
-correctness, a real core, reusable production promotion, or M1 closure: every
-run stays ``smoke_only=True`` with ``directed_validation.status == 'unknown'``.
+validation behaviour, or claims RISC-V ALU ISA correctness, a real core,
+reusable production promotion, or M1 closure. The unnamed runs stay
+``smoke_only=True`` with ``directed_validation.status == 'unknown'``; only the
+explicitly named ``synthetic_response_alu_tohost_v1`` profile can earn a
+directed pass, and its negative mutation keeps the real signature while the
+same plan fails at the computed result.
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from core.hdl_process import validate_wrapper_simulation
+from core.directed_workload import ALU_RESPONSE_WORKLOAD_ID
 from core.transaction_oracle import ExpectedEvent, compare, parse_accepted_events
 from core.wishbone_response_monitor import monitor
 
@@ -123,12 +127,13 @@ def _alu_checks(testcase: unittest.TestCase, events) -> None:
     testcase.assertNotEqual(read_back.rdata, SENTINEL_WORD)
 
 
-def _write_checks(testcase: unittest.TestCase, events) -> None:
+def _write_checks(testcase: unittest.TestCase, events,
+                  computed_wdata: int = COMPUTED_SUM) -> None:
     """Signature and final tohost happen exactly once, tohost is last."""
     writes = [event for event in events if event.we]
     testcase.assertEqual(
         [(event.cycle, event.addr, event.sel, event.wdata) for event in writes],
-        [(16, RESULT_ADDR, 0xF, COMPUTED_SUM),
+        [(16, RESULT_ADDR, 0xF, computed_wdata),
          (20, SIGNATURE_ADDR, 0xF, SIGNATURE_DATA),
          (22, TOHOST_ADDR, 0xF, TOHOST_DATA)],
     )
@@ -255,6 +260,80 @@ class AluResponseWorkloadTest(unittest.TestCase):
                 ('data_mem', 18, False, RESULT_ADDR, 0xF, 0, WRONG_SUM),
             })
             self.assertEqual(_completion_tuples(neg_observed), expected_negative)
+
+    def test_named_response_alu_positive_and_wrong_sum(self):
+        """The named synthetic profile passes positively and fails negatively.
+
+        The caller explicitly selects ``ALU_RESPONSE_WORKLOAD_ID``; the plan
+        is never inferred from fixture defines, flags or trace content. The
+        positive run earns a directed pass and clears ``smoke_only``; the
+        INJECT_WRONG_ALU run keeps the real signature and final tohost write
+        but fails the same named plan at the computed result.
+        """
+        with tempfile.TemporaryDirectory(prefix='named-alu-response-') as tmp:
+            root = Path(tmp)
+            core_image = root / 'core.hex'
+            data_image = root / 'data.hex'
+            core_image.write_text(CORE_IMAGE_TEXT, encoding='utf-8')
+            data_image.write_text(DATA_IMAGE_TEXT, encoding='utf-8')
+
+            def run(build_name: str, extra_flags: list[str]):
+                # A known named workload makes the validator enable
+                # TRACE_WB_EDGES itself; no env patch or flag inference here.
+                return validate_wrapper_simulation(
+                    cpu_name='alu_response', files_list=[], include_flags=[],
+                    wrapper_path=FIXTURE, build_dir=root / build_name,
+                    second_memory=True, memory_file=core_image,
+                    data_memory_file=data_image, simulation_cycles=32,
+                    extra_flags=extra_flags,
+                    directed_workload=ALU_RESPONSE_WORKLOAD_ID,
+                )
+
+            # Distinct temporary build paths per variant; two small builds.
+            positive = run('named-positive-build', [])
+            negative = run('named-negative-build', ['-DINJECT_WRONG_ALU'])
+
+        self.assertEqual((positive['status'], positive['stage']),
+                         ('pass', 'directed'), positive)
+        self.assertTrue(positive['signature_found'])
+        self.assertFalse(positive['smoke_only'])
+        evidence = positive['directed_validation']
+        self.assertEqual(evidence['status'], 'passed')
+        self.assertEqual(evidence['workload_id'], ALU_RESPONSE_WORKLOAD_ID)
+        self.assertEqual((evidence['monitor_status'], evidence['oracle_status']),
+                         ('pass', 'pass'))
+        # Exact accepted/response cardinality 6 and one final tohost write.
+        self.assertEqual((evidence['accepted_count'], evidence['response_count'],
+                          evidence['completion_count']), (6, 6, 1))
+        self.assertEqual(
+            {(event['port'], event['cycle'], event['we'], event['addr'],
+              event['sel'], event['wdata'], event['rdata'])
+             for event in evidence['response_events']}, EXPECTED_COMPLETIONS)
+        pos_events, pos_malformed = parse_accepted_events(positive['stdout_tail'])
+        self.assertIsNone(pos_malformed)
+        _write_checks(self, pos_events)
+
+        # Same named ID, wrong arithmetic: the real signature and the single
+        # final tohost write are retained, but the result stays smoke-only and
+        # the same plan fails at the first oracle mismatch: index 2, field
+        # wdata (expected 18, observed 19).
+        self.assertEqual((negative['status'], negative['stage']),
+                         ('directed_failed', 'directed'), negative)
+        self.assertTrue(negative['signature_found'])
+        self.assertTrue(negative['smoke_only'])
+        bad = negative['directed_validation']
+        self.assertEqual(bad['status'], 'failed')
+        self.assertEqual(bad['workload_id'], ALU_RESPONSE_WORKLOAD_ID)
+        self.assertEqual((bad['monitor_status'], bad['oracle_status']),
+                         ('pass', 'fail'))
+        self.assertEqual((bad['accepted_count'], bad['response_count'],
+                          bad['completion_count']), (6, 6, 1))
+        self.assertIn('index 2 mismatches on field wdata', bad['reason'])
+        self.assertEqual(bad['expected_events'][2]['wdata'], COMPUTED_SUM)
+        self.assertEqual(bad['observed_events'][2]['wdata'], WRONG_SUM)
+        neg_events, neg_malformed = parse_accepted_events(negative['stdout_tail'])
+        self.assertIsNone(neg_malformed)
+        _write_checks(self, neg_events, computed_wdata=WRONG_SUM)
 
 
 if __name__ == '__main__':

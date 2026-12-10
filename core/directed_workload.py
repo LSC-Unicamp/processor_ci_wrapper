@@ -2,7 +2,7 @@
 
 This is distinct from the future shared immutable integration report. It does
 not qualify a real core, VHDL, or a different bus timing profile. Exactly
-three explicitly named synthetic profiles exist; the caller must select one by
+four explicitly named synthetic profiles exist; the caller must select one by
 workload ID. The validator never infers or auto-selects a workload from HDL
 flags, trace content, or simulation results.
 """
@@ -18,12 +18,13 @@ from core.wishbone_response_monitor import monitor
 WORKLOAD_ID = 'synthetic_classic_store_load_tohost_v1'
 MASKED_DELAY_WORKLOAD_ID = 'synthetic_masked_store_load_tohost_ack2_v1'
 SPLIT_FINAL_STATE_WORKLOAD_ID = 'synthetic_split_final_state_tohost_v1'
+ALU_RESPONSE_WORKLOAD_ID = 'synthetic_response_alu_tohost_v1'
 TOHOST_ADDR = 0xFC
 TOHOST_DATA = 0xC0DEF00D
 
 # Explicitly named profiles only. Any other ID stays unsupported.
 KNOWN_WORKLOAD_IDS = (WORKLOAD_ID, MASKED_DELAY_WORKLOAD_ID,
-                      SPLIT_FINAL_STATE_WORKLOAD_ID)
+                      SPLIT_FINAL_STATE_WORKLOAD_ID, ALU_RESPONSE_WORKLOAD_ID)
 
 EXPECTED_EVENTS = (
     ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 12),
@@ -57,6 +58,21 @@ SPLIT_FINAL_STATE_RESPONSES = (
     *SPLIT_FINAL_STATE_EXPECTED_EVENTS,
 )
 
+# Response-driven 32-bit addition profile: all six accepted events use the
+# selected data_mem port (the core port stays idle). Two reads supply operands
+# A=7 (0x20) and B=11 (0x24); the computed write at 0x28 carries their sum 18,
+# the cycle-18 readback returns that same computed word, then the real
+# signature and the single final tohost write complete the run. The response
+# plan requires the same six exact data_mem completions.
+ALU_RESPONSE_EXPECTED_EVENTS = (
+    ExpectedEvent('data_mem', False, 0x20, 0xF, 0, 0x00000007, 12),
+    ExpectedEvent('data_mem', False, 0x24, 0xF, 0, 0x0000000B, 14),
+    ExpectedEvent('data_mem', True, 0x28, 0xF, 0x00000012, 0, 16),
+    ExpectedEvent('data_mem', False, 0x28, 0xF, 0, 0x00000012, 18),
+    ExpectedEvent('data_mem', True, 0x3C, 0xF, 0x5, 0, 20),
+    ExpectedEvent('data_mem', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 22),
+)
+
 @dataclass(frozen=True)
 class WorkloadPlan:
     accepted_events: tuple[ExpectedEvent, ...]
@@ -78,7 +94,22 @@ _WORKLOAD_PLANS = {
         SPLIT_FINAL_STATE_EXPECTED_EVENTS, SPLIT_FINAL_STATE_RESPONSES,
         'split-final-state', per_port_response_order=True,
         compare_all_response_data=True),
+    ALU_RESPONSE_WORKLOAD_ID: WorkloadPlan(
+        ALU_RESPONSE_EXPECTED_EVENTS, ALU_RESPONSE_EXPECTED_EVENTS,
+        'response-alu', per_port_response_order=False,
+        compare_all_response_data=False),
 }
+
+
+def workload_label(workload_id: str) -> str | None:
+    """Return the explicit profile label carried by the selected WorkloadPlan.
+
+    Only IDs present in ``_WORKLOAD_PLANS`` have a label; unknown IDs return
+    ``None`` so callers never guess or re-derive a profile name from the
+    workload ID, HDL flags, or trace content.
+    """
+    plan = _WORKLOAD_PLANS.get(workload_id)
+    return plan.label if plan is not None else None
 
 
 def result(status: str, reason: str, *, workload_id: str | None = None,
