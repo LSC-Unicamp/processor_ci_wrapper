@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
@@ -12,6 +13,7 @@ from core.directed_workload import (
     result as directed_result,
     workload_label,
 )
+from core.vhdl_response_oracle import VhdlAckEvent, compare_vhdl_ack, parse_vhdl_ack_events
 try:
     from jinja2 import Environment, FileSystemLoader
 except ModuleNotFoundError:
@@ -249,6 +251,84 @@ def _render_vhdl_verification_top(second_memory: bool) -> str:
     return text
 
 
+def _vhdl_directed_bench(top_text: str, tb_text: str, *, report_path: Path,
+                         final_write: tuple[int, int], cycles: int) -> tuple[str, str]:
+    """Add a private edge observer; the wrapper's stdout is never evidence."""
+    top_port = '    data_out : out std_logic_vector(31 downto 0)'
+    if top_text.count(top_port) != 1:
+        raise ValueError('VHDL top output anchor changed')
+    top_text = top_text.replace(top_port, top_port +
+        ';\n    ack      : out std_logic;\n    data_in  : out std_logic_vector(31 downto 0)', 1)
+    selected = 'data_mem' if 'cyc      <= data_mem_cyc;' in top_text else 'core'
+    mapping = f'  ack      <= {selected}_ack;\n  data_in  <= {selected}_data_in;\n'
+    anchor = '  ----------------------------------------------------------------------------\n  -- Processor Top Instance'
+    if top_text.count(anchor) != 1:
+        raise ValueError('VHDL top mapping anchor changed')
+    top_text = top_text.replace(anchor, mapping + '\n' + anchor, 1)
+
+    tb_text = tb_text.replace('use std.env.all;',
+        'use std.env.all;\nuse std.textio.all;')
+    tb_text = tb_text.replace('  signal data_out : std_logic_vector(31 downto 0);',
+        '  signal data_out : std_logic_vector(31 downto 0);\n'
+        '  signal ack      : std_logic;\n'
+        '  signal data_in  : std_logic_vector(31 downto 0);')
+    tb_text = tb_text.replace('      data_out => data_out\n',
+        '      data_out => data_out,\n      ack => ack,\n      data_in => data_in\n')
+    # The original monitor stops on the signature. This observer runs until
+    # the explicit final write and records both requirements in its own file.
+    start = tb_text.index('  monitor_process : process')
+    end = tb_text.index('end architecture rtl;', start)
+    addr, data = final_write
+    # VHDL string literals require doubled quotes; paths with newlines cannot
+    # be represented safely and are rejected by the caller.
+    path_literal = str(report_path).replace('"', '""')
+    monitor = f'''  monitor_process : process
+    file report_file : text open write_mode is "{path_literal}";
+    variable record_line : line;
+    variable cycle_count : natural := 0;
+    variable signature_seen : boolean := false;
+    variable kind : character;
+  begin
+    loop
+      wait until rising_edge(clk);
+      cycle_count := cycle_count + 1;
+      if rst_n = '1' and cyc = '1' and stb = '1' and ack = '1' then
+        if we = '1' then kind := 'W'; else kind := 'R'; end if;
+        write(record_line, "VHDL_ACCEPT:" & kind & ",0x" &
+          to_hstring(addr) & ",0x" & to_hstring(data_out) &
+          "," & integer'image(cycle_count));
+        writeline(report_file, record_line);
+        write(record_line, "VHDL_RESPONSE:" & kind & ",0x" &
+          to_hstring(data_in) & "," & integer'image(cycle_count));
+        writeline(report_file, record_line);
+        if we = '1' and addr = EXPECTED_ADDR and data_out = EXPECTED_DATA then
+          signature_seen := true;
+          write(record_line, string'("HARNESS_SIGNATURE"));
+          writeline(report_file, record_line);
+          report "Expected output reached at cycle " & integer'image(cycle_count)
+            severity note;
+        end if;
+        if we = '1' and addr = x"{addr:08X}" and data_out = x"{data:08X}" then
+          if signature_seen then
+            write(record_line, string'("HARNESS_COMPLETE"));
+            writeline(report_file, record_line);
+            file_close(report_file);
+            stop;
+          else
+            assert false report "Final write preceded signature" severity failure;
+          end if;
+        end if;
+      end if;
+      if cycle_count > {cycles} then
+        assert false report "Timeout waiting for final write" severity failure;
+      end if;
+    end loop;
+  end process;
+
+'''
+    return top_text, tb_text[:start] + monitor + tb_text[end:]
+
+
 def validate_wrapper_simulation(
     cpu_name: str,
     files_list: list[str],
@@ -273,6 +353,8 @@ def validate_wrapper_simulation(
     vhdl_standard: str | None = None,
     simulation_mode: str = 'compatibility',
     data_memory_file: str | Path | None = None,
+    vhdl_expected_ack_events: Sequence[VhdlAckEvent] | None = None,
+    vhdl_final_write: tuple[int, int] | None = None,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -301,6 +383,34 @@ def validate_wrapper_simulation(
         raise ValueError('data_memory_width must be a positive multiple of 32')
     if data_memory_file is not None and (not second_memory or is_vhdl):
         raise ValueError('data_memory_file requires second_memory=True and is_vhdl=False')
+    directed_vhdl = vhdl_expected_ack_events is not None or vhdl_final_write is not None
+    if directed_vhdl:
+        if not is_vhdl:
+            raise ValueError('VHDL directed ACK options require is_vhdl=True')
+        if vhdl_standard not in (None, '08'):
+            raise ValueError('VHDL directed ACK report requires VHDL 2008')
+        if (not isinstance(vhdl_expected_ack_events, (list, tuple))
+                or not vhdl_expected_ack_events
+                or any(not isinstance(event, VhdlAckEvent)
+                       or type(event.we) is not bool
+                       or any(type(getattr(event, field)) is not int
+                              or not 0 <= getattr(event, field) <= 0xFFFFFFFF
+                              for field in ('addr', 'wdata', 'rdata'))
+                       for event in vhdl_expected_ack_events)):
+            raise ValueError('VHDL directed ACK events must be a nonempty sequence of 32-bit VhdlAckEvent records')
+        if (not isinstance(vhdl_final_write, tuple) or len(vhdl_final_write) != 2
+                or any(type(value) is not int or not 0 <= value <= 0xFFFFFFFF
+                       for value in vhdl_final_write)):
+            raise ValueError('VHDL directed ACK report requires a 32-bit final write (address, data)')
+        if (vhdl_final_write == EXPECTED_SIGNATURE
+                or not any(event.we and (event.addr, event.wdata) == EXPECTED_SIGNATURE
+                           for event in vhdl_expected_ack_events)
+                or not vhdl_expected_ack_events[-1].we
+                or (vhdl_expected_ack_events[-1].addr,
+                    vhdl_expected_ack_events[-1].wdata) != vhdl_final_write):
+            raise ValueError('Expected ACK plan must include signature and end with distinct final write')
+        if int(simulation_cycles) < 1:
+            raise ValueError('VHDL directed ACK report requires positive simulation_cycles')
     build_path = Path(build_dir or BUILD_DIR).resolve()
     build_path.mkdir(parents=True, exist_ok=True)
     generated_obj_dir = build_path / 'build'
@@ -389,6 +499,16 @@ def validate_wrapper_simulation(
             'if cycle_count > 2000 then',
             f'if cycle_count > {int(simulation_cycles)} then',
         )
+        report_path = build_path / 'vhdl_directed_ack_report.txt'
+        if directed_vhdl:
+            if any(char in str(report_path) for char in '\r\n'):
+                raise ValueError('VHDL directed report path contains newline')
+            rendered_text, tb_text = _vhdl_directed_bench(
+                rendered_text, tb_text, report_path=report_path,
+                final_write=vhdl_final_write, cycles=int(simulation_cycles),
+            )
+            rendered_verification_top.write_text(rendered_text, encoding='utf-8')
+            report_path.unlink(missing_ok=True)
         if standard == '93c':
             tb_text = tb_text.replace('use std.env.all;', '')
             tb_text = tb_text.replace('        stop;', '        wait;')
@@ -511,8 +631,66 @@ def validate_wrapper_simulation(
                     '\n'.join(stderr_all),
                     cmd,
                     vcd_path,
+                    smoke_only=directed_vhdl,
+                    directed_validation=(directed_result('failed',
+                        f'VHDL directed {stage} failed before report validation',
+                        workload_id=directed_workload) if directed_vhdl else None),
                 )
         stdout = '\n'.join(stdout_all)
+        if directed_vhdl:
+            report = report_path.read_text(encoding='utf-8') if report_path.is_file() else ''
+            records = report.splitlines()
+            signature_count = records.count('HARNESS_SIGNATURE')
+            completion_count = records.count('HARNESS_COMPLETE')
+            unknown = [line for line in records if not line.startswith(('VHDL_ACCEPT:', 'VHDL_RESPONSE:'))
+                       and line not in ('HARNESS_SIGNATURE', 'HARNESS_COMPLETE')]
+            parsed = parse_vhdl_ack_events(report)
+            comparison = compare_vhdl_ack(vhdl_expected_ack_events, parsed)
+            signature_found = signature_count == 1
+            complete = completion_count == 1
+            passed = (comparison.status == 'pass' and signature_found and complete
+                      and not unknown)
+            reason = (comparison.reason if comparison.status != 'pass' else
+                      'missing or duplicate trusted signature/completion marker' if not
+                      (signature_found and complete) else
+                      'unknown trusted report record' if unknown else
+                      'VHDL harness ACK sequence, signature, and final write passed')
+            directed_validation = directed_result(
+                'passed' if passed else 'failed', reason,
+                workload_id=directed_workload,
+                monitor_status='passed' if signature_found and complete else 'failed',
+                oracle_status=comparison.status,
+                accepted_count=comparison.observed_count,
+                response_count=comparison.observed_count,
+                completion_count=completion_count,
+                expected_events=[{
+                    'we': event.we, 'addr': event.addr, 'wdata': event.wdata,
+                    'rdata': event.rdata,
+                } for event in vhdl_expected_ack_events],
+                observed_events=[{
+                    'we': event.we, 'addr': event.addr, 'wdata': event.wdata,
+                    'rdata': event.rdata, 'cycle': event.cycle,
+                } for event in parsed.events],
+                response_events=[{
+                    'rdata': event.rdata, 'cycle': event.cycle,
+                } for event in parsed.events],
+            )
+            directed_validation.update({
+                'observed_count': comparison.observed_count,
+                'expected_count': comparison.expected_count,
+                'first_mismatch': comparison.first_mismatch,
+                'comparison_status': comparison.status,
+                'signature_count': signature_count,
+                'completion_count': completion_count,
+                'report_path': str(report_path),
+            })
+            return _result(
+                cpu_name, wrapper, config_path,
+                'pass' if passed else 'directed_failed', 'directed', reason,
+                stdout, '\n'.join(stderr_all), commands[-1][1], vcd_path,
+                smoke_only=not passed, signature_found=signature_found,
+                directed_validation=directed_validation,
+            )
         if 'Expected output reached' in stdout:
             # VHDL signature success is smoke-only / signature-only: behavioral
             # validation remains unsupported until an equivalent
