@@ -42,13 +42,18 @@ def render_checked_sv_instance(
     parameter_overrides: Mapping[str, int] | None = None,
     expected_source_sha256: str | None = None,
     support_sources: Sequence[Path] = (),
+    expected_support_sha256: Sequence[str] | None = None,
 ) -> CheckedSVInstance:
     """Render a fully explicit, fixed-width direct instance candidate.
 
     When ``expected_source_sha256`` is supplied, it must be 64 hexadecimal
     digits and must match the SHA-256 of the top source bytes read at entry;
     malformed or stale pins are rejected before any Verilator observation.
-    Ordered support sources are used only for Verilator observation.
+    Ordered support sources are used only for Verilator observation. When
+    ``expected_support_sha256`` is supplied, it must align one-for-one with
+    ``support_sources``; each entry must be 64 hexadecimal digits matching the
+    support source bytes snapshotted at entry, and wrong cardinality,
+    malformed entries or stale pins are rejected before observation.
     """
     source = Path(source)
     initial_bytes = source.read_bytes()
@@ -70,6 +75,27 @@ def render_checked_sv_instance(
     if len(set(resolved)) != len(resolved):
         raise ValueError("Duplicate SystemVerilog source path.")
     snapshots = (initial_bytes, *(path.read_bytes() for path in sources[1:]))
+    if expected_support_sha256 is not None:
+        pins = tuple(expected_support_sha256)
+        if len(pins) != len(snapshots) - 1:
+            raise ValueError(
+                f"expected_support_sha256 has {len(pins)} entries for "
+                f"{len(snapshots) - 1} support sources; the pins must align "
+                "one-for-one with support_sources."
+            )
+        for index, (pin, contents) in enumerate(zip(pins, snapshots[1:])):
+            if not isinstance(pin, str) or not _SHA256_HEX.fullmatch(pin):
+                raise ValueError(
+                    f"Malformed expected_support_sha256 entry {index} {pin!r}: "
+                    "expected 64 hexadecimal digits."
+                )
+            expected = pin.lower()
+            actual = hashlib.sha256(contents).hexdigest()
+            if expected != actual:
+                raise ValueError(
+                    f"Support SHA-256 pin mismatch for {sources[index + 1]} at "
+                    f"support index {index}: expected {expected}, actual {actual}."
+                )
     digests = tuple(hashlib.sha256(contents).digest() for contents in snapshots)
     evidence = observe_sv_top(
         sources, top, protocol="wishbone-classic", roles=roles,
