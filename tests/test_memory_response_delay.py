@@ -44,7 +44,7 @@ MEMORY_SV = REPO_ROOT / 'internal' / 'memory.sv'
 #   completes at edge 42.
 #   R1 read 0xC0, first sampled at edge 50, completes at edge 52.
 #   C1 write 0x100 sel=F data=0xDEADBEEF, first sampled at edge 60,
-#   deasserted before edge 61 -> canceled, no write, no ACK.
+#   deasserted before edge 62 -> canceled in the final wait cycle, no write/ACK.
 #   R2 read 0x80, first sampled at edge 70, completes at edge 72.
 TESTBENCH_SV = '''
 module tb;
@@ -119,9 +119,9 @@ module tb;
         repeat (7) @(negedge clk);  // negedge 59: C1 sampled at edge 60
         cyc_d2 = 1; stb_d2 = 1; we_d2 = 1; sel_d2 = 4'hF;
         addr_d2 = 32'h100; data_d2_i = 32'hDEADBEEF;
-        @(negedge clk);             // negedge 60: deassert before edge 61
-        cyc_d2 = 0; stb_d2 = 0; we_d2 = 0;  // cancels the pending request
-        repeat (9) @(negedge clk);  // negedge 69: R2 sampled at edge 70
+        repeat (2) @(negedge clk);  // negedge 61: deassert before edge 62
+        cyc_d2 = 0; stb_d2 = 0; we_d2 = 0;  // cancels in the final wait cycle
+        repeat (8) @(negedge clk);  // negedge 69: R2 sampled at edge 70
         cyc_d2 = 1; stb_d2 = 1; we_d2 = 0; sel_d2 = 4'hF;
         addr_d2 = 32'h80;
         repeat (3) @(negedge clk);  // negedge 72

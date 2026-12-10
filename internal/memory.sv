@@ -118,7 +118,9 @@ module Memory #(
         end
 
         // ACK high only in the cycle immediately before the completion edge.
-        assign ack_o = pending && (countdown == CNT_W'(1));
+        // Withdrawal suppresses ACK immediately, before the next rising edge
+        // clears pending. Otherwise the responder can acknowledge an idle bus.
+        assign ack_o = pending && cyc_i && stb_i && (countdown == CNT_W'(1));
     end else begin : gen_negative_delay
         initial $fatal(1, "Memory: ACK_DELAY_CYCLES must be non-negative, got %0d",
                        ACK_DELAY_CYCLES);
