@@ -547,8 +547,18 @@ The work below retains WRAP-01/02/03 and Phases 0–7 above. Every implementatio
 | WRAP-01-T4, accepted `6328967` | The named synthetic classic workload writes a word, reads back its checked response data, writes the legacy signature and finishes with one reserved tohost completion write. An independent exact ordered accepted-event plan and the T3 response monitor gate promotion; the same-profile extra-write variant keeps its signature but fails the gate. Wrapper-local `directed_validation` distinguishes `unknown`, `unsupported`, `failed` and `passed`. | The coordinator approved this local result boundary after T3. Only the passing named synthetic profile clears `smoke_only`; signature-only and VHDL results remain smoke-only. This does not publish the shared report, qualify a real core or claim general `protocol_pass`/VHDL parity. |
 | WRAP-02-T1a, accepted | The read-only command reproduces all five pinned raw input/status projections and the four available normalized validation-API argv lists; VexRiscv remains explicitly unavailable. Normalize both source root and build dir; compare raw field presence, selected RTL, include dirs, flags and intercepted API argv byte-for-byte after normalization. Mark missing prepared sources as unavailable. | Run legacy API only. Do not replace `files`/`sim_files` precedence, `simulation_use_preprocessed`, or authored JSON. |
 | WRAP-02-T1b, partial | Mocked `neorv32` captures now pin the final `main.py` call arguments and the three GHDL argv lists through the active validation path: ordered VHDL inputs, Dual-interface choice and effective `--work=work` despite declared `work_library=neorv32`. Capture executable argv after real preparation and mapping, then classify every difference from T1a before accepting CFG-02 Wrapper command equivalence. | Requires T1a and deterministic mapping/preparation; intercepted commands do not establish executable or behavioral parity. |
+
 | WRAP-02-T2 | Inspect final `main.py` and `core/hdl_process.py` VHDL paths against a generic-bearing fixture: compare `generic_map`, effective GHDL `--work`, library tags, frontend flags and exact command order. Add real GHDL runtime parity only after equivalent expected-event instrumentation exists. | Existing five-case API capture does not prove final argv or VHDL behavior. VHDL libraries apply only to VHDL. |
 | WRAP-01-T5 / WRAP-03-T1 | After CFG-02 shadow comparisons and coordinator report decision, validate typed port/binding maps against elaborated direction/width/role with explicit nulls, then publish an immutable Wrapper integration report tied to input/source/effective-job digests and artifact references. Test an invalid required input, dual-interface conflict and stale digest. | No new local `core-config/v1` or resolver; generated evidence stays outside the authored core JSON. Inspector remains an independent consumer. |
+
+Under the existing T1b comparison, `bf4b76f` pins a synthetic neutral
+simulation-stage exclude/include projection with library pairing and separate
+authored provenance. `6d0a917` classifies the saved pinned neorv32 final-job
+captures: the same 20 sources/config/revision but an intentional historical
+three-command `work` import versus current four-command `neorv32` source and
+`work` harness split. These are read-only evidence increments; the authored
+generic/connection omissions and stubbed current mapping keep executable
+equality and CFG-02 open.
 
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
