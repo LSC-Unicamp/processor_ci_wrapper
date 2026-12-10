@@ -1,6 +1,6 @@
 # Wrapper project progress checklist
 
-Snapshot: 2026-12-01, accepted implementation baseline `28e4e40`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
+Snapshot: 2026-12-10, accepted implementation baseline `ee66d0b`. Scope sources: [Wrapper roadmap](../processorci_wrapper_roadmap.md), [coordination evidence](wrapper-coordination.md), and [five-case legacy capture](legacy-wrapper-effective-input-baseline.md). This list records accepted results at their actual validation level; a mocked argv capture or trace oracle does **not** qualify a wrapper's bus behavior.
 
 **How to read and maintain this:** `[x]` means the precise sub-item was accepted at the cited commit. `[ ]` means that acceptance gate remains open, even if related code exists. The Wrapper supervisor updates the affected item, commit evidence, remaining gate and snapshot HEAD after each accepted implementation or feature checkpoint. A checked prerequisite does not check its parent phase or M1–M4 milestone. Apply [testing policy v3](/home/gabcro/Code/Processor_CI/coordination/testing-policy-v3.md): focused validation for the assembled feature, broader regression at a justified milestone, and real RTL only when behavior/mapping requires it. Do not use worker self-report alone. Inspector implementation remains outside current scope.
 
@@ -60,6 +60,8 @@ Snapshot: 2026-12-01, accepted implementation baseline `28e4e40`. Scope sources:
 ## Phase 4 / WRAP-02 — bus adapters, VHDL and nonintrusive integration (in progress)
 
 ### Accepted compatibility evidence
+
+- [x] Resolve a synthetic neutral `core-config/v1` 1.1.0 document through the shared `resolve_job` API into a detached Wrapper input projection, preserving ordered RTL/library pairs, source provenance, selected build values and separate defines/flags. `ee66d0b`; three focused synthetic checks passed. This is a read-only CFG-02 prerequisite: production `main.py` still uses flat input, and no pinned legacy/neutral final argv equality is claimed.
 
 - [x] Capture exact **validation-API** command shapes for four available pinned configs and classify VexRiscv generation as unavailable until its recipe runs. `4e9f1c6`.
 - [x] Capture one mocked final `main.py` → GHDL validation path for `neorv32`: ordered sources, Dual-interface harness selection and effective `--work=work`. `3671ce0`; this is a call/argv prerequisite, not executable equivalence.

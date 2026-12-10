@@ -50,7 +50,29 @@ cap:
 Both dispatch receipts confirmed `agent=opencode`,
 `model=ic-qwen4/qwen4-35b-a3b`, and `state=ready`. The supervisor will review
 the isolated diffs, run focused validation only where needed, and integrate
-accepted changes serially. No result from either child is accepted yet.
+accepted changes serially. At dispatch, no child result was accepted yet;
+the subsequent acceptance is recorded below.
+
+## WRAP-02 / CFG-02 neutral input projection accepted — 2026-12-10
+
+The inherited Qwen 4 child `task_bbd597200b87` / `ctx_af1d13b18830`
+completed at `73fb794`. The Wrapper supervisor reviewed both allowed files
+against the shared `load_core`/`resolve_job` API and accepted the change
+serially as `ee66d0b`. `core/neutral_input.py` reads one authored JSON
+document, passes it to the shared resolver with `consumer="wrapper"`, and
+returns the immutable effective job plus a detached projection with the
+specified eighteen keys. Resolved VHDL libraries stay paired with ordered
+RTL paths; selected values, source provenance and digests are retained;
+defines and frontend flags remain distinct. Flat and missing-source inputs
+raise typed errors. The source, catalog and defaults are not mutated.
+
+Medium-risk focused integration validation at `ee66d0b`:
+`PYTHONPATH=/home/gabcro/Code/Processor_CI/processor_ci_configuration_contracts/src:. python -m unittest discover -s tests -p 'test_neutral_input.py' -q`
+exited 0 with three synthetic cases; `python -m py_compile core/neutral_input.py`
+and `git diff --check` exited 0. No full suite or real HDL run was warranted.
+This is a pure shadow-input prerequisite. Production `main.py` still reads
+legacy flat configs. Pinned neutral/legacy source, flags, generics, library,
+final argv and behavioral equality remain open under the existing CFG-02 gate.
 
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
