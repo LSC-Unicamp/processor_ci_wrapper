@@ -153,6 +153,39 @@ ibex fixture and its saved comparison are identical to the prior checkpoint,
 so the reviewed ibex final-job evidence still applies. The remaining M1
 variable-latency and range/alignment gates and CFG-02 remain open.
 
+## WRAP-01 / M1 strict SV Memory address subcheck — 2026-12-10
+
+Accepted `f85d23c` adds opt-in `STRICT_ADDRESS_CHECKS` to the existing SV
+Memory module for the classic profile. It checks four-byte alignment and
+the exclusive end of the full `DATA_WIDTH / 8` byte span in 33 bits before
+the backing array can truncate the address. The request is ineligible for
+ACK and write on either timing path if those checks fail. A sampled
+invalid request emits a misalignment or range diagnostic and terminates
+simulation with a nonzero runtime exit.
+
+The real Verilator 5.054 fixture uses a 64-bit bus, 68-byte memory and
+two-cycle delay. A write and read at `0x3c` cover the last valid beat.
+`0x40` crosses the range even with only its low four lanes enabled.
+`0xfffffffc` crosses the 32-bit address boundary, and `0x12` fails
+alignment. Each negative reaches the expected fatal diagnostic before a
+write ACK and exits before the watchdog.
+
+- `python -m unittest discover -s tests -p test_memory_response_delay.py -q`
+  passed five tests in 13.524 s, including zero-delay and delayed regressions.
+- `python -m unittest discover -s tests -p test_regression_fixtures.py -k
+  delayed_harness -q` passed the real SV validator masked-write/readback
+  case in 5.388 s.
+- The real pinned default ibex rerun matched the saved config, source
+  revision, wrapper digest, ordered inputs, normalized preprocess/final
+  argv and cwd, return codes, and signature-smoke result. The probe used
+  the committed Discover evidence blob
+  `df4c5d844a233686e04ae3b6f248be16faa32412` in a disposable root.
+
+Strict addressing is exercised at the SV Memory boundary. The normal
+harness uses the parameter default. Seeded per-port wait scheduling,
+real-core behavioral qualification, VHDL evidence, M1 and CFG-02 remain
+open.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.

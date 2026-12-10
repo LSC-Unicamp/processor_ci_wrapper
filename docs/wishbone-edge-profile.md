@@ -9,3 +9,17 @@ For this initial classic, non-pipelined profile, `cyc && stb` presents a request
 `WB_EDGE` is an evidence record, emitted only when the `TRACE_WB_EDGES` environment flag is set, with fields `port,rst_n,cyc,stb,ack,we,addr,sel,wdata,rdata,cycle`. All values are captured from the stable pre-edge bus state at a rising edge; address and data are hexadecimal, control fields are decimal 0/1. The harness records both `core` and `data_mem` in split mode, including idle and reset edges. Existing `BUS`, `ACCEPTED_EVENT`, signature and `END_OF_SIM` formats stay byte-compatible.
 
 The accepted pure monitor consumes ordered `WB_EDGE` records by port and reset epoch and reports the first protocol violation with port and cycle. An independent expected-event plan remains a separate comparison. Malformed/absent evidence is distinct from a failing protocol check. `END_OF_SIM` remains a fixed-loop marker, not testcase completion. Production validation remains smoke-only until the response monitor, explicit workload completion, and report promotion contract are reviewed together. VHDL needs equivalent edge evidence before parity can be claimed.
+
+## Strict SV memory address checking
+
+The synthetic SV Memory profile selects the module parameter
+`STRICT_ADDRESS_CHECKS=1`. A request uses a four-byte-aligned byte address
+and a transfer spans `DATA_WIDTH / 8` bytes. The whole span must fit within
+`MEMORY_SIZE`, including byte lanes disabled by the select mask. The
+responder checks the full address and the exclusive end in 33 bits before
+address truncation. It suppresses ACK and writes for an invalid request.
+When sampled at a rising edge, a misaligned or out-of-range request ends
+the simulation with an explicit fatal diagnostic and a nonzero exit.
+
+The parameter defaults to zero for the existing SV harness. Seeded per-port
+wait scheduling and VHDL evidence are separate M1 work.
