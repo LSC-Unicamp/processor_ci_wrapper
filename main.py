@@ -680,6 +680,41 @@ def _run_validate_route(
         parser.error(
             f'--validate requires a .sv, .vhd or .vhdl wrapper: {wrapper}'
         )
+    vhdl_options = (
+        ('--vhdl-standard', args.vhdl_standard),
+        ('--vhdl-work-library', args.vhdl_work_library),
+        ('--vhdl-source-library', args.vhdl_source_library),
+        ('--vhdl-generic', args.vhdl_generic),
+    )
+    if not is_vhdl:
+        for label, value in vhdl_options:
+            if value is not None:
+                parser.error(f'{label} requires a VHDL wrapper')
+    library_identifier = re.compile(r'[A-Za-z][A-Za-z0-9_]*\Z')
+    for label, names in (
+        ('--vhdl-work-library', [args.vhdl_work_library] if args.vhdl_work_library is not None else []),
+        ('--vhdl-source-library', args.vhdl_source_library or []),
+    ):
+        for name in names:
+            if library_identifier.fullmatch(name) is None:
+                parser.error(f'{label} requires a VHDL library identifier: {name!r}')
+    if args.vhdl_source_library is not None and len(args.vhdl_source_library) != len(args.rtl_file or []):
+        parser.error('--vhdl-source-library count must match --rtl-file count')
+    vhdl_generics = {}
+    seen_generics = set()
+    for assignment in args.vhdl_generic or []:
+        name, separator, value = assignment.partition('=')
+        if not separator or library_identifier.fullmatch(name) is None:
+            parser.error(f'--vhdl-generic requires NAME=VALUE with a VHDL identifier: {assignment!r}')
+        if name.lower() in seen_generics:
+            parser.error(f'duplicate --vhdl-generic name: {name!r}')
+        seen_generics.add(name.lower())
+        if value in ('true', 'false'):
+            vhdl_generics[name] = value == 'true'
+        elif re.fullmatch(r'(?:0|[1-9][0-9]*|-[1-9][0-9]*)', value):
+            vhdl_generics[name] = int(value)
+        else:
+            parser.error(f'--vhdl-generic requires canonical boolean or decimal integer: {assignment!r}')
     if is_vhdl and args.simulation_mode == 'strict':
         parser.error('--simulation-mode strict is not supported for VHDL')
     if is_vhdl and args.data_memory_file is not None:
@@ -735,6 +770,14 @@ def _run_validate_route(
         kwargs['memory_file'] = args.memory_file
     if args.data_memory_file is not None:
         kwargs['data_memory_file'] = args.data_memory_file
+    if args.vhdl_standard is not None:
+        kwargs['vhdl_standard'] = args.vhdl_standard
+    if args.vhdl_work_library is not None:
+        kwargs['vhdl_work_library'] = args.vhdl_work_library
+    if args.vhdl_source_library is not None:
+        kwargs['vhdl_source_libraries'] = list(args.vhdl_source_library)
+    if args.vhdl_generic is not None:
+        kwargs['vhdl_generics'] = vhdl_generics
 
     logging.info(
         'Validating existing wrapper with the model-free validator; '
@@ -884,6 +927,14 @@ def main() -> None:
         help='(--validate) Source file matching the wrapper HDL; repeatable, used in '
              'caller order',
     )
+    parser.add_argument('--vhdl-standard', choices=('08', '93c'), default=None,
+                        help='(--validate) Explicit VHDL language standard')
+    parser.add_argument('--vhdl-work-library', default=None,
+                        help='(--validate) VHDL source work library')
+    parser.add_argument('--vhdl-source-library', action='append', default=None,
+                        help='(--validate) Library for each --rtl-file in the same order; repeatable')
+    parser.add_argument('--vhdl-generic', action='append', default=None,
+                        help='(--validate) Wrapper generic NAME=VALUE; canonical boolean or decimal integer; repeatable')
     parser.add_argument(
         '--include-dir',
         action='append',
