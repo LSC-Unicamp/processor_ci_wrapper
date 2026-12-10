@@ -614,6 +614,14 @@ and the existing post-observation source-change guard stays in place. This
 does not check a canonical config digest, a multi-file RTL closure or an
 isolated candidate output, and does not close M2.
 
+Commit `405d8a8` lets the checked bridge observe ordered supporting SV
+sources while retaining the selected top file as the sole rendered header.
+An instantiated helper resolves in real Verilator JSON, and the emitted
+instance lints with both files. Missing helpers, repeated paths and changed
+source bytes during observation fail; the top's expected SHA-256 pin remains
+top-only. Full RTL closure, helper pins, config digests, candidate promotion,
+production use and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
