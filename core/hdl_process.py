@@ -8,6 +8,7 @@ from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
 from core.directed_workload import (
     KNOWN_WORKLOAD_IDS,
+    SPLIT_FINAL_STATE_WORKLOAD_ID,
     WORKLOAD_ID,
     assess as assess_directed,
     result as directed_result,
@@ -795,7 +796,9 @@ Memory #(
         )
 
     if directed_validation['status'] == 'passed':
-        profile = 'classic' if directed_workload == WORKLOAD_ID else 'masked-delay'
+        profile = ('classic' if directed_workload == WORKLOAD_ID else
+                   'split-final-state' if directed_workload == SPLIT_FINAL_STATE_WORKLOAD_ID
+                   else 'masked-delay')
         return _result(
             cpu_name, wrapper, config_path, 'pass', 'directed',
             f'Named synthetic {profile} directed workload passed; '

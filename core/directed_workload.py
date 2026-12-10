@@ -2,14 +2,14 @@
 
 This is distinct from the future shared immutable integration report. It does
 not qualify a real core, VHDL, or a different bus timing profile. Exactly
-two explicitly named synthetic profiles exist; the caller must select one by
+three explicitly named synthetic profiles exist; the caller must select one by
 workload ID. The validator never infers or auto-selects a workload from HDL
 flags, trace content, or simulation results.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 from core.transaction_oracle import ExpectedEvent, compare, parse_accepted_events
 from core.wishbone_response_monitor import monitor
@@ -17,11 +17,13 @@ from core.wishbone_response_monitor import monitor
 
 WORKLOAD_ID = 'synthetic_classic_store_load_tohost_v1'
 MASKED_DELAY_WORKLOAD_ID = 'synthetic_masked_store_load_tohost_ack2_v1'
+SPLIT_FINAL_STATE_WORKLOAD_ID = 'synthetic_split_final_state_tohost_v1'
 TOHOST_ADDR = 0xFC
 TOHOST_DATA = 0xC0DEF00D
 
 # Explicitly named profiles only. Any other ID stays unsupported.
-KNOWN_WORKLOAD_IDS = (WORKLOAD_ID, MASKED_DELAY_WORKLOAD_ID)
+KNOWN_WORKLOAD_IDS = (WORKLOAD_ID, MASKED_DELAY_WORKLOAD_ID,
+                      SPLIT_FINAL_STATE_WORKLOAD_ID)
 
 EXPECTED_EVENTS = (
     ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 12),
@@ -41,10 +43,41 @@ MASKED_DELAY_EXPECTED_EVENTS = (
     ExpectedEvent('core', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 40),
 )
 
-# Profile label per workload ID, used for result reasons only.
+# The harness selects data_mem for ACCEPTED_EVENT records. Its independent
+# core read at cycle 12 still has to complete with the core image's word.
+SPLIT_FINAL_STATE_EXPECTED_EVENTS = (
+    ExpectedEvent('data_mem', False, 0x20, 0xF, 0, 0x11223344, 12),
+    ExpectedEvent('data_mem', True, 0x24, 0xF, 0xDEADBEEF, 0, 14),
+    ExpectedEvent('data_mem', False, 0x24, 0xF, 0, 0xDEADBEEF, 16),
+    ExpectedEvent('data_mem', True, 0x3C, 0xF, 0x5, 0, 18),
+    ExpectedEvent('data_mem', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 20),
+)
+SPLIT_FINAL_STATE_RESPONSES = (
+    ExpectedEvent('core', False, 0x20, 0xF, 0, 0xA1B2C3D4, 12),
+    *SPLIT_FINAL_STATE_EXPECTED_EVENTS,
+)
+
+@dataclass(frozen=True)
+class WorkloadPlan:
+    accepted_events: tuple[ExpectedEvent, ...]
+    responses: tuple[ExpectedEvent, ...]
+    label: str
+    per_port_response_order: bool
+    compare_all_response_data: bool
+
+
+# Each profile explicitly chooses the response ordering and data comparison.
 _WORKLOAD_PLANS = {
-    WORKLOAD_ID: (EXPECTED_EVENTS, 'classic'),
-    MASKED_DELAY_WORKLOAD_ID: (MASKED_DELAY_EXPECTED_EVENTS, 'masked-delay'),
+    WORKLOAD_ID: WorkloadPlan(EXPECTED_EVENTS, EXPECTED_EVENTS, 'classic',
+                              per_port_response_order=False,
+                              compare_all_response_data=False),
+    MASKED_DELAY_WORKLOAD_ID: WorkloadPlan(
+        MASKED_DELAY_EXPECTED_EVENTS, MASKED_DELAY_EXPECTED_EVENTS, 'masked-delay',
+        per_port_response_order=False, compare_all_response_data=False),
+    SPLIT_FINAL_STATE_WORKLOAD_ID: WorkloadPlan(
+        SPLIT_FINAL_STATE_EXPECTED_EVENTS, SPLIT_FINAL_STATE_RESPONSES,
+        'split-final-state', per_port_response_order=True,
+        compare_all_response_data=True),
 }
 
 
@@ -84,7 +117,8 @@ def assess(stdout: str, *, signature_found: bool,
     if plan is None:
         return result('unsupported', 'unknown directed workload',
                       workload_id=workload_id)
-    expected_events, profile = plan
+    expected_events = plan.accepted_events
+    expected_responses = plan.responses
     response = monitor(stdout)
     observed, malformed = parse_accepted_events(stdout)
     base = {
@@ -116,18 +150,41 @@ def assess(stdout: str, *, signature_found: bool,
         return result('failed', oracle.reason, oracle_status=oracle.status,
                       completion_count=1, **base)
 
-    if len(response.completions) != len(expected_events):
+    if len(response.completions) != len(expected_responses):
         return result('failed', 'response count differs from expected plan',
                       oracle_status=oracle.status, completion_count=1, **base)
-    for index, (actual, expected) in enumerate(zip(response.completions, expected_events)):
+    if plan.per_port_response_order:
+        # Compare ordered completions independently per port. Simultaneous
+        # responses may appear in either cross-port print order.
+        actual_by_port = {}
+        for event in response.completions:
+            actual_by_port.setdefault(event.port, []).append(event)
+        expected_by_port = {}
+        for event in expected_responses:
+            expected_by_port.setdefault(event.port, []).append(event)
+        if {port: len(events) for port, events in actual_by_port.items()} != {
+                port: len(events) for port, events in expected_by_port.items()}:
+            return result('failed', 'response port counts differ from expected plan',
+                          oracle_status=oracle.status, completion_count=1, **base)
+        response_pairs = (
+            (actual, expected)
+            for port, planned in expected_by_port.items()
+            for actual, expected in zip(actual_by_port[port], planned)
+        )
+    else:
+        # Preserve the existing single-port comparison and failure evidence.
+        response_pairs = zip(response.completions, expected_responses)
+    for index, (actual, expected) in enumerate(response_pairs):
         for field in ('port', 'we', 'addr', 'sel', 'cycle'):
             if getattr(actual, field) != getattr(expected, field):
                 return result('failed', f'response {index} mismatches {field}',
                               oracle_status=oracle.status, completion_count=1, **base)
-        data_field = 'wdata' if expected.we else 'rdata'
-        if getattr(actual, data_field) != getattr(expected, data_field):
-            return result('failed', f'response {index} mismatches {data_field}',
-                          oracle_status=oracle.status, completion_count=1, **base)
+        data_fields = (('wdata', 'rdata') if plan.compare_all_response_data
+                       else ('wdata',) if expected.we else ('rdata',))
+        for data_field in data_fields:
+            if getattr(actual, data_field) != getattr(expected, data_field):
+                return result('failed', f'response {index} mismatches {data_field}',
+                              oracle_status=oracle.status, completion_count=1, **base)
     return result('passed',
-                  f'named synthetic {profile} workload completed with exact responses',
+                  f'named synthetic {plan.label} workload completed with exact responses',
                   oracle_status=oracle.status, completion_count=1, **base)

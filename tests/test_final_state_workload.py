@@ -3,10 +3,9 @@
 WRAP-01 / M1 test-side, response-aware evidence for the frozen
 final-state/load-store criterion. The synthetic split bus-master fixture, its
 memory images and the independent monitor/oracle checks live entirely under
-``tests/fixtures/final_state`` and this file. Nothing here changes production
-validation behaviour, promotes a directed result, or claims ISA or production
-directed-pass coverage: every run stays ``smoke_only=True`` with
-``directed_validation.status == 'unknown'``.
+``tests/fixtures/final_state`` and this file. The unnamed runs retain
+signature-only smoke evidence; the explicitly named synthetic profile can
+earn a directed pass. Neither run claims ISA or real-core coverage.
 """
 from __future__ import annotations
 
@@ -17,6 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from core.hdl_process import validate_wrapper_simulation
+from core.directed_workload import SPLIT_FINAL_STATE_WORKLOAD_ID, assess
 from core.transaction_oracle import ExpectedEvent, compare, parse_accepted_events
 from core.wishbone_response_monitor import monitor
 
@@ -87,6 +87,86 @@ def _tohost_checks(testcase: unittest.TestCase, events) -> None:
 
 
 class FinalStateWorkloadTest(unittest.TestCase):
+    def test_named_split_final_state_positive_and_wrong_write(self):
+        with tempfile.TemporaryDirectory(prefix='named-final-state-') as tmp:
+            root = Path(tmp)
+            core_image = root / 'core.hex'
+            data_image = root / 'data.hex'
+            core_image.write_text(CORE_IMAGE_TEXT, encoding='utf-8')
+            data_image.write_text(DATA_IMAGE_TEXT, encoding='utf-8')
+
+            def run(build_name: str, extra_flags: list[str]):
+                with patch.dict(os.environ, {'TRACE_WB_EDGES': '1'}):
+                    return validate_wrapper_simulation(
+                        cpu_name='final_state', files_list=[], include_flags=[],
+                        wrapper_path=FIXTURE, build_dir=root / build_name,
+                        second_memory=True, memory_file=core_image,
+                        data_memory_file=data_image, simulation_cycles=32,
+                        extra_flags=extra_flags,
+                        directed_workload=SPLIT_FINAL_STATE_WORKLOAD_ID,
+                    )
+
+            positive = run('named-positive-build', [])
+            negative = run('named-negative-build', ['-DINJECT_WRONG_FINAL'])
+
+        self.assertEqual((positive['status'], positive['stage']), ('pass', 'directed'),
+                         positive)
+        self.assertTrue(positive['signature_found'])
+        self.assertFalse(positive['smoke_only'])
+        evidence = positive['directed_validation']
+        self.assertEqual(evidence['status'], 'passed')
+        self.assertEqual(evidence['workload_id'], SPLIT_FINAL_STATE_WORKLOAD_ID)
+        self.assertEqual((evidence['monitor_status'], evidence['oracle_status']),
+                         ('pass', 'pass'))
+        self.assertEqual((evidence['accepted_count'], evidence['response_count'],
+                          evidence['completion_count']), (5, 6, 1))
+        self.assertEqual(
+            {(event['port'], event['cycle'], event['we'], event['addr'],
+              event['sel'], event['wdata'], event['rdata'])
+             for event in evidence['response_events']}, EXPECTED_COMPLETIONS)
+        _tohost_checks(self, parse_accepted_events(positive['stdout_tail'])[0])
+
+        # Mutate only the core completion in the captured trace. The selected
+        # data_mem ACCEPTED_EVENT plan still passes its independent oracle.
+        changed = 0
+        mutated_lines = []
+        for line in positive['stdout_tail'].splitlines():
+            fields = line.split(',')
+            if (len(fields) == 11 and fields[0] == 'WB_EDGE:core' and
+                    fields[4] == '1' and fields[10] == '12'):
+                self.assertEqual(fields[9].lower(), '0xa1b2c3d4')
+                fields[9] = '0xA1B2C3D5'
+                line = ','.join(fields)
+                changed += 1
+            mutated_lines.append(line)
+        self.assertEqual(changed, 1)
+        mutated_stdout = '\n'.join(mutated_lines)
+        self.assertEqual(compare(POSITIVE_PLAN, mutated_stdout).status, 'pass')
+        core_bad = assess(mutated_stdout, signature_found=True,
+                          workload_id=SPLIT_FINAL_STATE_WORKLOAD_ID)
+        self.assertEqual(core_bad['status'], 'failed')
+        self.assertEqual((core_bad['monitor_status'], core_bad['oracle_status']),
+                         ('pass', 'pass'))
+        self.assertEqual((core_bad['accepted_count'], core_bad['response_count']),
+                         (5, 6))
+        self.assertEqual(core_bad['reason'], 'response 0 mismatches rdata')
+
+        self.assertEqual((negative['status'], negative['stage']),
+                         ('directed_failed', 'directed'), negative)
+        self.assertTrue(negative['signature_found'])
+        self.assertTrue(negative['smoke_only'])
+        bad = negative['directed_validation']
+        self.assertEqual(bad['status'], 'failed')
+        self.assertEqual(bad['workload_id'], SPLIT_FINAL_STATE_WORKLOAD_ID)
+        self.assertEqual((bad['monitor_status'], bad['oracle_status']),
+                         ('pass', 'fail'))
+        self.assertEqual((bad['accepted_count'], bad['response_count'],
+                          bad['completion_count']), (5, 6, 1))
+        self.assertIn('index 1 mismatches on field wdata', bad['reason'])
+        self.assertEqual(bad['observed_events'][1]['wdata'], WRONG_DATA_WRITE_DATA)
+        self.assertEqual(bad['observed_events'][3]['wdata'], SIGNATURE_DATA)
+        _tohost_checks(self, parse_accepted_events(negative['stdout_tail'])[0])
+
     def test_final_state_positive_and_negative_mutations(self):
         with tempfile.TemporaryDirectory(prefix='final-state-workload-') as tmp:
             root = Path(tmp)
