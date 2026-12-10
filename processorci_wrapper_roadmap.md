@@ -679,6 +679,14 @@ pass. No same-tuple signature-pass/RV32I-fail case, first failing operation,
 or bus trace is saved. This is P0-A evidence of an original open criterion,
 not a new mandatory test or a P0/M1 closure claim.
 
+Commit `581103d` captures the coordinator-selected historical CV32E40S
+candidate in disposable builds. The SHA-pinned pre-`cb4378a` wrapper reaches
+RV-Bench signature smoke, then the same integration with a pinned ACT I-addi
+image times out after an observed data-store request and never writes tohost.
+The exact first architecturally differing instruction and response-level trace
+are unavailable. This is partial P0-A/P1-C evidence only; neither the Phase 0
+failure baseline nor M1's two-case gate is closed.
+
 Commit `a5cdff9` adds an explicitly named synthetic response-driven arithmetic
 profile with a six-event accepted/response plan. The positive real Verilator
 run clears smoke-only only under its explicit workload ID; the same-ID +1

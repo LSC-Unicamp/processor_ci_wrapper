@@ -14,6 +14,7 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 - [x] Reproduce the five-case read-only validation-API capture from pinned sources with source-root/build-dir normalization; mark missing generated VexRiscv RTL unavailable and reject command drift. `6e4a25a`, `2dfb007`, `4e9f1c6`.
 - [x] Capture the pinned `neorv32` `main.py` validation-call boundary and three exact mocked GHDL argv lists with 20 ordered authored RTL files. The effective library is `work` although the config declares `neorv32`; no compiler ran. `52b199e`, `3671ce0`.
 - [x] Audit the saved real Ibex Wrapper signature-smoke job against three saved ProcessorCI RV32I report sets. The Wrapper overlay digest differs from the Tests wrapper digest and the inspected RV32I cases pass, so no same-tuple signature-pass/RV32I-fail example or first failing operation is established. `12ada71`; P0-A and M1 remain open.
+- [x] Capture one pinned historical CV32E40S candidate in disposable real Verilator runs: the pre-`cb4378a` overlay passes RV-Bench signature smoke, then the same core/config/overlay under the 512 KiB ACT I-addi profile times out after a write request at `0x00008360`, with no tohost write. `581103d`; exact first architectural divergence and response-level trace remain unavailable, so this is partial P0-A/P1-C evidence and not one fully qualified M1 failure case.
 
 ### Remaining Phase 0 acceptance
 
