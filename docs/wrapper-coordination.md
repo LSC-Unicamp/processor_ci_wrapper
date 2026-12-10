@@ -17,6 +17,9 @@ coordinator forwards completion mail if this supervisor cannot access it.
 Future Wrapper workers use a separate Wrapper-supervisor-owned Run and remain
 within the five-active-Qwen-worker cap across both Runs. Production continues
 to use legacy flat input pending the frozen CFG-02 comparison gate.
+The supervisor's Run is `run_e105b9c044ae`, bound to retained Wrapper
+terminal `term_57ccdd3f-1656-4a34-ac32-bb3ae9db6cfb`. It was created
+without changing the main coordinator's binding to the inherited Run.
 
 The user resumed the frozen Wrapper roadmap and selected OpenCode
 `ic-qwen4/qwen4-35b-a3b` for bounded implementation, with at most five Qwen 4
