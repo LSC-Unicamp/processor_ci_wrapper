@@ -564,4 +564,11 @@ fails despite a passing signature. This is one load/store and read-after-write
 increment under the existing M1 workload criterion; ALU, branch/jump,
 separate-memory, strict/compatibility controls, VHDL parity and M1 remain open.
 
+Commit `5773e87` adds an opt-in strict Verilator command policy at the
+validation API and preserves the default compatibility argv. It removes the
+built-in assertion disable, unsupported blackboxing, injected compatibility
+defines and warning suppressions; explicit caller flags remain visible, and
+VHDL strict requests fail early. This command-construction increment does not
+establish strict runtime behavior or close the frozen strictness item.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
