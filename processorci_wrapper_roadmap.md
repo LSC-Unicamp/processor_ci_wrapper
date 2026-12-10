@@ -656,6 +656,14 @@ an accepted classic timing proof. Physical backing storage, typed connection
 validation and frozen mapped-main equality remain unknown or unavailable;
 M2 stays open.
 
+Commit `09a280c` classifies pinned T02x's selected VHDL top and generated
+wrapper as dual-role despite raw `two_memory=false`, while preserving three
+authored explicit-null instruction outputs. The generated wrapper leaves
+those outputs unassigned and binds `clock_en_i` differently from both the
+authored literal and unselected overlay; the saved translated GHDL job
+elaborates but times out without a signature. No causal failure attribution,
+classic timing, physical storage, CFG-02 equality or M2 closure follows.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
