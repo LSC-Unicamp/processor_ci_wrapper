@@ -129,6 +129,115 @@ class VhdlOrderingProjectionTests(unittest.TestCase):
             self.assertNotIn("work_library", projection)
             self.assertNotIn("interface", projection)
 
+    def test_stage_exclude_appends_keep_order_and_independent_provenance(self) -> None:
+        """Stage exclude + append keeps authored order and separate provenance."""
+        with TemporaryDirectory(prefix="neutral-stage-") as directory:
+            root = Path(directory) / "source"
+            # Three base VHDL files in authored order; the middle one is later
+            # excluded, and two fresh files append to the simulation stage.
+            for relative in ("rtl/first.vhd", "rtl/second.vhd", "rtl/third.vhd",
+                             "sim/sim_driver.vhd", "sim/sim_monitor.vhd"):
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("-- synthetic\n", encoding="utf-8")
+            config_path = _write_config(root, "synthetic_stage_projection", _core_document(
+                "synthetic_stage_projection",
+                source_revision="rev-stage",
+                source_sets={
+                    # Mix explicit and bare entries; the library rides with the
+                    # VHDL source entry rather than a retired library map.
+                    "files": [
+                        {"file": "rtl/first.vhd", "library": "first_lib"},
+                        {"file": "rtl/second.vhd", "library": "second_lib"},
+                        "rtl/third.vhd",
+                    ],
+                    # Independent authored provenance, unrelated to the selected
+                    # RTL closure below and never required to exist on disk.
+                    "source_files": [
+                        "generated/gen_pkg.vhd",
+                        "generated/gen_top.vhd",
+                    ],
+                    "vhdl": {"default_library": "rtl_pkg_lib"},
+                    "stages": {
+                        "simulation": {
+                            "exclude": ["rtl/second.vhd"],
+                            "include": [
+                                "sim/sim_driver.vhd",
+                                {"file": "sim/sim_monitor.vhd",
+                                 "library": "sim_mon_lib"},
+                            ],
+                        },
+                    },
+                },
+                elaboration={"top": "tb_top"},
+            ))
+            config_before = config_path.read_bytes()
+            tree_before = {
+                path.relative_to(root).as_posix(): path.read_bytes()
+                for path in sorted(root.rglob("*")) if path.is_file()
+            }
+
+            job, projection = resolve_wrapper_inputs(
+                config_path,
+                stage="simulation",
+                source_root=root,
+                source_revision="rev-stage",
+                catalog=None,
+                defaults={},
+                frontend="ghdl",
+                frontend_version="5.0.0",
+            )
+
+            # The resolver leaves both the config and the whole source tree
+            # untouched.
+            self.assertEqual(config_path.read_bytes(), config_before)
+            self.assertEqual(
+                {
+                    path.relative_to(root).as_posix(): path.read_bytes()
+                    for path in sorted(root.rglob("*")) if path.is_file()
+                },
+                tree_before,
+            )
+            self.assertEqual(set(projection), PROJECTION_KEYS)
+            # Exclusion drops the middle base file without reordering; the two
+            # simulation includes append in authored order. Explicit libraries
+            # travel with their file and bare VHDL paths take the default.
+            self.assertEqual(projection["files"], [
+                {"file": "rtl/first.vhd", "library": "first_lib"},
+                {"file": "rtl/third.vhd", "library": "rtl_pkg_lib"},
+                {"file": "sim/sim_driver.vhd", "library": "rtl_pkg_lib"},
+                {"file": "sim/sim_monitor.vhd", "library": "sim_mon_lib"},
+            ])
+            self.assertEqual(projection["vhdl_libraries"], {
+                "rtl/first.vhd": "first_lib",
+                "rtl/third.vhd": "rtl_pkg_lib",
+                "sim/sim_driver.vhd": "rtl_pkg_lib",
+                "sim/sim_monitor.vhd": "sim_mon_lib",
+            })
+            # The excluded path (with its explicit library pairing) is absent
+            # from both the selected files and the library map.
+            selected_paths = [
+                entry["file"] if isinstance(entry, dict) else entry
+                for entry in projection["files"]
+            ]
+            self.assertNotIn("rtl/second.vhd", selected_paths)
+            self.assertNotIn("rtl/second.vhd", projection["vhdl_libraries"])
+            # Authored provenance stays independent of the selected RTL closure.
+            self.assertEqual(projection["source_files"],
+                             ["generated/gen_pkg.vhd", "generated/gen_top.vhd"])
+            # Projection metadata matches the shared EffectiveJob exactly.
+            self.assertEqual(projection["source_revision"], "rev-stage")
+            self.assertEqual(projection["source_revision"], job.raw["source_revision"])
+            self.assertEqual(projection["stage"], "simulation")
+            self.assertEqual(projection["stage"], job.raw["stage"])
+            self.assertEqual(projection["frontend"], "ghdl")
+            self.assertEqual(projection["frontend"], job.raw["frontend"])
+            self.assertEqual(projection["frontend_version"], job.raw["frontend_version"])
+            self.assertEqual(projection["core_digest"], job.raw["core_digest"])
+            self.assertEqual(projection["source_list_digest"],
+                             job.raw["source_list_digest"])
+            self.assertEqual(projection["effective_job_digest"], job.digest)
+
 
 class SelectedValueProjectionTests(unittest.TestCase):
     """SV top with a catalog-selected bool, defines order and Verilator flags."""
