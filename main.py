@@ -9,7 +9,7 @@ import hashlib
 import shutil
 import re
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from core import BUILD_DIR
 from core.hdl_process import (
@@ -24,6 +24,10 @@ from core.interface_resolve import (
 )
 from core.make_wrapper import generate_instance, generate_instance_vhdl, generate_wrapper
 from core.order_files import _order_sv_files, _order_vhdl_files
+from core.preparation_isolation import (
+    assert_input_hashes, check_source_links, run_isolated_script,
+    selected_input_hashes,
+)
 
 DEFAULT_CONFIG_PATH = '/eda/processor_ci/config'
 PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
@@ -220,20 +224,15 @@ def _legacy_source_entry(entry: str | dict) -> tuple[str, str | None]:
     return entry['file'], library
 
 
-def run_config_pre_script(config_data: dict, processor_path: Path) -> None:
+def run_config_pre_script(config_data: dict, processor_path: Path,
+                          candidate_output: Path | None = None) -> None:
     """Run an optional repository preparation command before reading HDL files."""
     pre_script = str(config_data.get('pre_script', '')).strip()
     if not pre_script:
         return
 
     logging.info('Running configured pre-script: %s', pre_script)
-    result = subprocess.run(
-        ['bash', '-c', pre_script],
-        cwd=processor_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_isolated_script(pre_script, processor_path, candidate_output)
     if result.returncode != 0:
         details = result.stderr.strip() or result.stdout.strip()
         raise RuntimeError(
@@ -265,25 +264,46 @@ def build_wrapper(
     resolved_processor_path = Path(processor_path).resolve()
     output_dir = Path(output).resolve()
     output_dir.parent.mkdir(parents=True, exist_ok=True)
+    patch_file = str(config_data.get('patch', '')).strip()
+    pre_script = str(config_data.get('pre_script', '')).strip()
+    needs_preparation = bool(patch_file or pre_script)
+    if needs_preparation:
+        check_source_links(resolved_processor_path)
+    patch_path = _resolve_patch_path(config_dir, patch_file) if patch_file else None
+    canonical_hashes = selected_input_hashes(
+        config_path, config_data, resolved_processor_path, patch_path,
+    )
     # Render and validate away from the caller's known-good wrapper. The
     # staging directory shares its filesystem so os.replace is atomic.
-    with tempfile.TemporaryDirectory(prefix='.wrapper-candidate-', dir=output_dir.parent) as staging:
-        with temporary_config_patch(config_data, config_dir, resolved_processor_path):
-            _build_wrapper(
-                config=config,
-                processor=processor,
-                context=context,
-                model=model,
-                processor_path=processor_path,
-                output=staging,
-                convert=convert,
-                format=format,
-                override_hdl_type=override_hdl_type,
-                vhdl_overlay=vhdl_overlay,
-                sv_overlay=sv_overlay,
-                ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
-                ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
+    with tempfile.TemporaryDirectory(prefix='.wrapper-candidate-', dir=output_dir.parent) as staging, \
+            ExitStack() as preparation_scope:
+        source_root = resolved_processor_path
+        if needs_preparation:
+            source_temp = preparation_scope.enter_context(
+                tempfile.TemporaryDirectory(prefix='wrapper-source-', dir='/var/tmp')
             )
+            source_root = Path(source_temp) / 'source'
+            shutil.copytree(resolved_processor_path, source_root, symlinks=True)
+        try:
+            with temporary_config_patch(config_data, config_dir, source_root):
+                _build_wrapper(
+                    config=config,
+                    processor=processor,
+                    context=context,
+                    model=model,
+                    processor_path=str(source_root),
+                    output=staging,
+                    convert=convert,
+                    format=format,
+                    override_hdl_type=override_hdl_type,
+                    vhdl_overlay=vhdl_overlay,
+                    sv_overlay=sv_overlay,
+                    ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
+                    ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
+                    preparation_output=Path(staging) if needs_preparation else None,
+                )
+        finally:
+            assert_input_hashes(canonical_hashes)
 
         candidates = [Path(staging) / f'{processor}.{extension}' for extension in ('sv', 'vhd')]
         candidates = [candidate for candidate in candidates if candidate.is_file()]
@@ -292,6 +312,7 @@ def build_wrapper(
                 f'Expected exactly one validated wrapper artifact for {processor}, '
                 f'found {len(candidates)}'
             )
+        assert_input_hashes(canonical_hashes)
         output_dir.mkdir(parents=True, exist_ok=True)
         os.replace(candidates[0], output_dir / candidates[0].name)
 
@@ -310,6 +331,7 @@ def _build_wrapper(
     sv_overlay: str | None = None,
     ghdl_omit_verilator_latches: bool = False,
     ghdl_pipelined_wishbone_generic: bool = False,
+    preparation_output: Path | None = None,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -322,7 +344,7 @@ def _build_wrapper(
     # Keep them absolute so a relative CLI path does not change meaning when
     # the simulation subprocess selects a different working directory.
     processor_path = os.path.abspath(processor_path)
-    run_config_pre_script(config_data, Path(processor_path))
+    run_config_pre_script(config_data, Path(processor_path), preparation_output)
 
     selected_entries = config_data.get('files') or config_data.get('sim_files') or []
     selected_sources = [_legacy_source_entry(entry) for entry in selected_entries]
