@@ -28,9 +28,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from core import hdl_process  # noqa: E402
 from core.hdl_process import validate_wrapper_simulation  # noqa: E402
 from core.directed_workload import (  # noqa: E402
     MASKED_DELAY_WORKLOAD_ID,
@@ -374,6 +376,117 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertEqual((bad['response_count'], bad['accepted_count'],
                           bad['completion_count']), (5, 5, 1))
         self.assertIn('index 3', bad['reason'])
+
+    def test_strict_assertion_sentinel_fires_under_strict_mode_only(self) -> None:
+        """The opt-in assertion sentinel executes under strict and is disabled in compatibility.
+
+        WRAP-01/M1 focused runtime evidence: the directed fixture carries one
+        test-gated immediate assertion under -DSTRICT_ASSERT_SENTINEL. On every
+        positive edge while the FSM is in STORE after reset it requires an
+        impossible core_addr (STORE always drives 0x20) and fails with
+        $fatal(1, "STRICT_ASSERT_SENTINEL"). This runs that macro variant
+        twice through the real validator in separate temporary build paths:
+
+        * default compatibility keeps --no-assert, under which Verilator never
+          evaluates the assertion, so the named directed plan/signature still
+          passes exactly as the unmacroed fixture;
+        * simulation_mode='strict' enables assertion evaluation, the sentinel
+          fires at the first STORE edge, and the run ends in runtime_error
+          carrying the sentinel text with no directed promotion.
+
+        Both variants pass exactly five reviewable waivers, one per warning
+        class this synthetic fixture/harness emits under -Wall once the
+        built-in suppressions are removed (observed via a strict diagnostic
+        run; no other class appears, so no broader waiver is used):
+          -Wno-DECLFILENAME: filename/module mismatches for the rendered
+            memory.sv (module Memory) and the bus adapters axi4_to_wishbone
+            (axi4_to_wishbone_simple), axi4lite_to_wishbone
+            (AXI4Lite_to_Wishbone) and ahblite_to_wishbone (ahb_to_wishbone);
+          -Wno-GENUNNAMED: the unnamed generate block in internal/memory.sv;
+          -Wno-WIDTHEXPAND: two lane-arithmetic width expansions inside the
+            harness Memory instance in internal/memory.sv;
+          -Wno-UNUSEDSIGNAL: fixture input core_data_in and unused addr_i bits
+            in internal/memory.sv;
+          -Wno-CASEINCOMPLETE: the fixture unique case omits MASKED_STORE
+            unless TEST_MASKED_STORE is defined.
+        -Wno-fatal, --no-assert and --bbox-unsup are never passed by the test.
+        """
+        fixture = fixture_path('directed_workload')
+        sentinel_flags = [
+            '-Wno-DECLFILENAME',
+            '-Wno-GENUNNAMED',
+            '-Wno-WIDTHEXPAND',
+            '-Wno-UNUSEDSIGNAL',
+            '-Wno-CASEINCOMPLETE',
+            '-DSTRICT_ASSERT_SENTINEL',
+        ]
+        # Record the real validator commands without altering execution: the
+        # pass-through spy wraps _run_capture so both runs still execute real
+        # Verilator compilation and simulation; only the argv is observed,
+        # because structured results expose the Verilator command only on the
+        # compile-failure path.
+        real_run_capture = hdl_process._run_capture
+        verilator_commands = []
+
+        def recording_run_capture(cmd, *args, **kwargs):
+            if cmd and cmd[0] == 'verilator':
+                verilator_commands.append(list(cmd))
+            return real_run_capture(cmd, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory(prefix='wrapper-strict-sentinel-') as directory:
+            build_root = Path(directory)
+            with mock.patch.object(hdl_process, '_run_capture',
+                                   side_effect=recording_run_capture):
+                compat = validate_wrapper_simulation(
+                    'strict_sentinel_compat', [], [], extra_flags=sentinel_flags,
+                    wrapper_path=fixture, build_dir=build_root / 'compat',
+                    simulation_cycles=40, directed_workload=WORKLOAD_ID,
+                )
+                strict = validate_wrapper_simulation(
+                    'strict_sentinel_strict', [], [], extra_flags=sentinel_flags,
+                    wrapper_path=fixture, build_dir=build_root / 'strict',
+                    simulation_cycles=40, directed_workload=WORKLOAD_ID,
+                    simulation_mode='strict',
+                )
+
+        # Command policy: the compatibility command retains --no-assert (which
+        # disables the sentinel); the strict command omits it together with
+        # --bbox-unsup and -Wno-fatal.
+        self.assertEqual(len(verilator_commands), 2)
+        compat_cmd, strict_cmd = verilator_commands
+        self.assertIn('--no-assert', compat_cmd)
+        for control in ('--no-assert', '--bbox-unsup', '-Wno-fatal'):
+            self.assertNotIn(control, strict_cmd)
+
+        # Compatibility: --no-assert disables the sentinel, so the named
+        # directed plan/signature passes unchanged.
+        self.assertEqual((compat['status'], compat['stage']), ('pass', 'directed'),
+                         compat['reason'])
+        self.assertTrue(compat['signature_found'])
+        self.assertFalse(compat['smoke_only'])
+        compat_evidence = compat['directed_validation']
+        self.assertEqual(compat_evidence['status'], 'passed')
+        self.assertEqual(compat_evidence['workload_id'], WORKLOAD_ID)
+        self.assertEqual((compat_evidence['monitor_status'],
+                          compat_evidence['oracle_status']), ('pass', 'pass'))
+        self.assertEqual((compat_evidence['response_count'],
+                          compat_evidence['accepted_count'],
+                          compat_evidence['completion_count']), (4, 4, 1))
+        self.assertEqual(compat_evidence['observed_events'][-1]['addr'], 0xFC)
+        self.assertEqual(compat_evidence['observed_events'][-1]['wdata'], 0xC0DEF00D)
+
+        # Strict: the assertion is evaluated, the sentinel fires during STORE,
+        # and the simulation aborts with the sentinel text. Verilator 5.054
+        # emits the $fatal report on stdout, which the runtime_error reason
+        # carries (stderr is empty). The directed gate never runs because the
+        # simulation exited nonzero, so nothing is promoted.
+        self.assertEqual((strict['status'], strict['stage']),
+                         ('runtime_error', 'runtime'), strict['reason'])
+        self.assertIn('STRICT_ASSERT_SENTINEL', strict['reason'])
+        self.assertIn('STRICT_ASSERT_SENTINEL', strict['stdout_tail'])
+        self.assertEqual(strict['directed_validation']['status'], 'unknown')
+        self.assertNotEqual(strict['status'], 'pass')
+        self.assertFalse(strict['signature_found'])
 
     def test_delayed_harness_preserves_unselected_write_bytes(self) -> None:
         """Consecutive requests keep both selected and unselected lanes observable.

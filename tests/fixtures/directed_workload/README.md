@@ -23,3 +23,14 @@ synthetic directed profile clears `smoke_only` when the full gate passes;
 plain signature success, other workload IDs, real cores, VHDL, ALU/branch/
 jump behavior, separate physical memories, and the shared integration
 report remain unqualified.
+
+Under `-DSTRICT_ASSERT_SENTINEL` the fixture adds exactly one test-gated
+immediate assertion (WRAP-01/M1 strict-mode evidence): on every positive
+edge while the FSM is in STORE after reset it requires an impossible
+`core_addr` and fails with `$fatal(1, "STRICT_ASSERT_SENTINEL")`. A strict
+validator run (`simulation_mode='strict'` plus the five reviewable warning
+waivers for the harness/fixture classes) aborts at runtime carrying the
+sentinel text, with no directed promotion. The default compatibility
+command keeps `--no-assert`, under which Verilator never evaluates this
+assertion, so the named directed plan still passes. Without the define the
+fixture elaborates exactly as before.

@@ -107,4 +107,22 @@ module processorci_top (
             DONE: begin end
         endcase
     end
+
+`ifdef STRICT_ASSERT_SENTINEL
+    // WRAP-01/M1 test-gated assertion sentinel, opt-in only via
+    // -DSTRICT_ASSERT_SENTINEL. With assertions enabled (strict simulation)
+    // this evaluates on every positive edge while the FSM is in STORE after
+    // reset (state == STORE is only reachable once reset is released). STORE
+    // always drives core_addr = 32'h0000_0020, so the required value is
+    // impossible by design and $fatal aborts the simulation with the sentinel
+    // text. The compatibility default keeps --no-assert, under which Verilator
+    // never evaluates this assertion, and with the macro absent the fixture is
+    // elaborated byte-equivalently as before.
+    always_ff @(posedge sys_clk) begin
+        if (state == STORE) begin
+            assert (core_addr == 32'hDEAD_BEEF)
+                else $fatal(1, "STRICT_ASSERT_SENTINEL");
+        end
+    end
+`endif
 endmodule
