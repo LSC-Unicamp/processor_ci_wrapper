@@ -97,6 +97,19 @@ was warranted. This is a high-risk responder capability increment, not
 selected production behavior or a variable-latency/split-port protocol pass.
 The existing M1 and Phase 1 requirements remain open.
 
+## Active WRAP-01 / M1 harness wiring assignment — 2026-12-10
+
+Under the dedicated Wrapper Run `run_e105b9c044ae`, Qwen 4 worker
+`task_ce1dc000029f` / `ctx_721c90e55e39` started in isolated child
+`wrapper-memory-harness-qwen4` from accepted `c6b0340`. The high-risk bounded
+ticket edits only `internal/verification_top.sv` and the existing
+`tests/test_accepted_bus_trace.py`: an opt-in HDL delay define is forwarded
+to both Memory instances, and the real-Verilator split-port fixture checks
+one delayed ACK/completion per port. The default harness command stays
+unchanged. Focused validation budget is the new split-port fixture, the
+unchanged direct Memory delay test and diff check. Worker review, integration
+and the broader variable-latency M1 evidence remain pending.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.
