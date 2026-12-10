@@ -664,6 +664,14 @@ authored literal and unselected overlay; the saved translated GHDL job
 elaborates but times out without a signature. No causal failure attribution,
 classic timing, physical storage, CFG-02 equality or M2 closure follows.
 
+Commit `6fd0814` classifies the pinned neorv32 selected VHDL CPU as two
+separate typed instruction/data request-response record pairs despite raw
+`two_memory=false`. Exact source/config/overlay pins and the saved final-job
+library drift are recorded. Direct classic Wishbone binding to this CPU is
+unsupported; selected generics and typed connections, native response timing,
+physical backing storage and executable CFG-02 equality remain open. No
+simulator was run for this read-only topology checkpoint, and M2 stays open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
