@@ -1,0 +1,166 @@
+"""Bounded P1-D case isolation against the existing signature validator."""
+
+import hashlib
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from core.per_test_validation import TestCase, run_per_test_validation
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures"
+MEMORY = ROOT / "internal" / "memory.hex"
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class PerTestValidationTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("verilator"), "Verilator unavailable")
+    def test_real_signature_smoke_and_missing_are_isolated(self):
+        good_wrapper = FIXTURES / "known_good" / "processorci_top.sv"
+        bad_wrapper = FIXTURES / "known_failing_signature" / "processorci_top.sv"
+        source = MEMORY.read_bytes()
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-") as temp:
+            root = Path(temp)
+            good_image = root / "good.hex"
+            bad_image = root / "bad.hex"
+            good_image.write_bytes(source)
+            # A separate valid image, with a different unused trailing word.
+            bad_image.write_bytes(source[:-8] + b"00000017")
+            self.assertNotEqual(good_image.read_bytes(), bad_image.read_bytes())
+            before = {path: digest(path) for path in
+                      (good_wrapper, bad_wrapper, MEMORY, good_image, bad_image)}
+            sources = []
+            includes = []
+            cases = (
+                TestCase("good", good_image, 40, 120),
+                TestCase("bad", bad_image, 40, 120),
+            )
+            # One invocation per wrapper: each invocation has one real build.
+            good = run_per_test_validation(
+                cases[:1], cpu_name="synthetic", files_list=sources,
+                include_flags=includes, wrapper_path=good_wrapper,
+                build_dir=root / "builds",
+            )["good"]
+            bad = run_per_test_validation(
+                cases[1:], cpu_name="synthetic", files_list=sources,
+                include_flags=includes, wrapper_path=bad_wrapper,
+                build_dir=root / "builds",
+            )["bad"]
+            self.assertEqual((good["status"], good["stage"]), ("pass", "runtime"), good)
+            self.assertTrue(good["smoke_only"])
+            self.assertTrue(good["signature_found"])
+            self.assertEqual(good["directed_validation"]["status"], "unknown")
+            self.assertEqual((bad["status"], bad["stage"]),
+                             ("signature_missing", "signature"), bad)
+            self.assertFalse(bad["smoke_only"])
+            self.assertFalse(bad["signature_found"])
+            self.assertEqual(bad["directed_validation"]["status"], "unknown")
+            self.assertTrue((root / "builds" / "good" / "build").is_dir())
+            self.assertTrue((root / "builds" / "bad" / "build").is_dir())
+            self.assertIn(str(good_image),
+                          (root / "builds" / "good" / "verification_top.sv").read_text())
+            self.assertIn(str(bad_image),
+                          (root / "builds" / "bad" / "verification_top.sv").read_text())
+            self.assertEqual(sources, [])
+            self.assertEqual(includes, [])
+            self.assertEqual({path: digest(path) for path in before}, before)
+
+    def test_entire_batch_preflight_prevents_any_build(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-preflight-") as temp:
+            root = Path(temp)
+            image = root / "image.hex"
+            image.write_bytes(MEMORY.read_bytes())
+            valid = TestCase("valid", image, 10, 10)
+            invalid = (
+                TestCase("../escape", image, 10, 10),
+                TestCase("valid", image, 10, 10),
+                TestCase("missing", root / "absent.hex", 10, 10),
+                TestCase("cycles", image, 0, 10),
+                TestCase("timeout", image, 10, True),
+            )
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation") as validator:
+                for bad in invalid:
+                    with self.subTest(bad=bad):
+                        with self.assertRaises(ValueError):
+                            run_per_test_validation(
+                                (valid, bad), cpu_name="synthetic", files_list=[],
+                                include_flags=[], wrapper_path="wrapper.sv",
+                                build_dir=root / "builds",
+                            )
+                validator.assert_not_called()
+            self.assertFalse((root / "builds").exists())
+
+    def test_later_data_image_backend_mismatch_stops_whole_batch(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-data-preflight-") as temp:
+            root = Path(temp)
+            image = root / "image.hex"
+            image.write_bytes(MEMORY.read_bytes())
+            cases = (
+                TestCase("first", image, 10, 10),
+                TestCase("second", image, 10, 10, data_memory_file=image),
+            )
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation") as validator:
+                for second_memory, is_vhdl in ((False, False), (True, True)):
+                    with self.subTest(second_memory=second_memory, is_vhdl=is_vhdl):
+                        build_root = root / f"builds-{second_memory}-{is_vhdl}"
+                        with self.assertRaisesRegex(ValueError, "data_memory_file requires"):
+                            run_per_test_validation(
+                                cases, cpu_name="synthetic", files_list=[],
+                                include_flags=[], wrapper_path="wrapper.sv",
+                                build_dir=build_root, second_memory=second_memory,
+                                is_vhdl=is_vhdl,
+                            )
+                        validator.assert_not_called()
+                        self.assertFalse(build_root.exists())
+
+    def test_result_is_preserved_per_id_and_caller_lists_are_untouched(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-mock-") as temp:
+            root = Path(temp)
+            image = root / "image.hex"
+            image.write_bytes(MEMORY.read_bytes())
+            sources = ["source_a.sv"]
+            includes = ["-Iinclude"]
+            extra = ["-DTEST"]
+            originals = [
+                {"status": "pass", "smoke_only": True,
+                 "directed_validation": {"status": "unknown"}},
+                {"status": "directed_failed", "smoke_only": False,
+                 "directed_validation": {"status": "failed"}},
+            ]
+            observed = []
+
+            def fake_validate(**kwargs):
+                observed.append(kwargs)
+                kwargs["files_list"].append("validator-added.sv")
+                kwargs["include_flags"].append("-Ivalidator")
+                return originals[len(observed) - 1]
+
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation",
+                            side_effect=fake_validate) as validator:
+                result = run_per_test_validation(
+                    (TestCase("one", image, 10, 20),
+                     TestCase("two", image, 20, 30)), cpu_name="synthetic",
+                    files_list=sources, include_flags=includes, extra_flags=extra,
+                    wrapper_path="wrapper.sv", build_dir=root / "builds",
+                )
+            self.assertIs(result["one"], originals[0])
+            self.assertIs(result["two"], originals[1])
+            self.assertEqual(sources, ["source_a.sv"])
+            self.assertEqual(includes, ["-Iinclude"])
+            self.assertEqual(extra, ["-DTEST"])
+            self.assertEqual(validator.call_count, 2)
+            self.assertEqual([call["build_dir"] for call in observed],
+                             [root / "builds" / "one", root / "builds" / "two"])
+            self.assertEqual([call["simulation_cycles"] for call in observed], [10, 20])
+            self.assertEqual([call["timeout"] for call in observed], [20, 30])
+            self.assertTrue(all(call["memory_file"] == image for call in observed))
+
+
+if __name__ == "__main__":
+    unittest.main()
