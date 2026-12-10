@@ -34,7 +34,7 @@ EXPECTED_SIGNATURE = (0x3C, 0x5)
 # extra_flags and the second-memory harness defines are appended separately
 # and are never filtered by it. The caller-token guard below rejects exact
 # controls that would disable assertions, blackbox unsupported features, or
-# change assertion-failure handling in strict mode.
+# change assertion-failure handling, plus the four historical defines.
 _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
     {
         '--no-assert',
@@ -68,14 +68,32 @@ _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
 # Strict-mode caller-token guard. These exact Verilator switches disable
 # assertions, blackbox unsupported features, or change assertion-failure
 # handling. Other caller flags (including reviewed fixture -Wno-* waivers,
-# -Wno-fatal, -DSYNTHESIS and -DUSER_OPTION=1) still append unchanged.
-# Response files and arbitrary macros are not parsed.
+# -Wno-fatal and unrelated defines) still append unchanged. Response files
+# and arbitrary macro source effects are not parsed.
 _STRICT_FORBIDDEN_CALLER_TOKENS = {
     '--no-assert': 'it disables Verilator assertions',
     '--no-assert-case': 'it disables Verilator case assertions',
     '--bbox-unsup': 'it blackboxes unsupported language features',
     '--no-stop-fail': 'it changes assertion-failure handling',
 }
+_STRICT_FORBIDDEN_CALLER_DEFINES = frozenset(
+    {'SYNTHESIS', 'SYNTH', 'EN_EXCEPT', 'EN_RVZICSR'}
+)
+
+
+def _strict_forbidden_caller_define(flag: str) -> str | None:
+    """Return a forbidden macro identifier in one Verilator define token."""
+    if flag.startswith('-D'):
+        definitions = (flag[2:],)
+    elif flag.startswith('+define+'):
+        definitions = flag[len('+define+'):].split('+')
+    else:
+        return None
+    for definition in definitions:
+        name = definition.split('=', 1)[0]
+        if name in _STRICT_FORBIDDEN_CALLER_DEFINES:
+            return name
+    return None
 
 
 def _tail(text: str, lines: int = 40) -> str:
@@ -384,11 +402,12 @@ def validate_wrapper_simulation(
     ``_STRICT_OMITTED_BUILTIN_CONTROLS``, retaining only ``-DSIMULATION`` and
     ``-Wall`` of the built-in defines/warning controls. Caller ``extra_flags``
     and the second-memory harness defines append unchanged in both modes, with
-    one strict-mode exception: a caller ``extra_flags``/``include_flags``
-    token exactly equal to ``--no-assert``, ``--no-assert-case``,
-    ``--bbox-unsup`` or ``--no-stop-fail`` raises ``ValueError`` before any
-    build directory work or subprocess. The guard covers only those four
-    explicit switches; it does not parse response files or arbitrary macros.
+    strict-mode exceptions for four exact caller switches (``--no-assert``,
+    ``--no-assert-case``, ``--bbox-unsup``, ``--no-stop-fail``) and caller
+    ``-D``/``+define+`` tokens defining ``SYNTHESIS``, ``SYNTH``,
+    ``EN_EXCEPT`` or ``EN_RVZICSR``. Both caller flag lists are checked before
+    build directory work or subprocess. Response files and other macros are
+    not interpreted.
     """
     current_dir = Path.cwd()
     if simulation_mode not in ('compatibility', 'strict'):
@@ -400,8 +419,8 @@ def validate_wrapper_simulation(
         raise ValueError('strict simulation_mode is not supported for VHDL')
     if simulation_mode == 'strict':
         # Reject exact controls that disable assertions, blackbox unsupported
-        # features, or change assertion-failure handling in the caller's
-        # original lists before any build directory work or subprocess.
+        # features, change assertion-failure handling, or reintroduce a
+        # historical define in the original caller lists before build work.
         # All other caller flags append as before.
         for source_name, caller_flags in (
             ('extra_flags', extra_flags),
@@ -413,6 +432,12 @@ def validate_wrapper_simulation(
                     raise ValueError(
                         f'strict simulation_mode forbids {source_name} token '
                         f'{flag!r}: {reason}'
+                    )
+                macro = _strict_forbidden_caller_define(flag)
+                if macro is not None:
+                    raise ValueError(
+                        f'strict simulation_mode forbids {source_name} token '
+                        f'{flag!r}: it defines {macro}'
                     )
     if data_memory_width < 32 or data_memory_width % 32:
         raise ValueError('data_memory_width must be a positive multiple of 32')

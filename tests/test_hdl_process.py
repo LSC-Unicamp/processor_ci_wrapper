@@ -210,27 +210,113 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             paths = self._setup(root)
-            # Caller flags that coincide with omitted built-in controls must
-            # still append: the policy never filters caller flags. --lint-only
-            # filtering is pre-existing behavior and stays.
+            # Allowed caller flags still append. --lint-only filtering is
+            # pre-existing behavior and stays.
             result, run = self._capture(
                 paths,
                 simulation_mode="strict",
-                extra_flags=["--lint-only", "-DSYNTHESIS", "-Wno-fatal",
-                             "-DUSER_OPTION=1"],
+                extra_flags=["--lint-only", "-DUSER_OPTION=1", "-Wno-fatal",
+                             "+define+SYNTHESIS_EXTRA=1", "-Wno-UNUSED"],
             )
             cmd = run.call_args.args[0]
 
             self.assertNotIn("--lint-only", cmd)
-            self.assertEqual(cmd.count("-DSYNTHESIS"), 1)
+            self.assertEqual(cmd.count("-DUSER_OPTION=1"), 1)
             self.assertEqual(cmd.count("-Wno-fatal"), 1)
-            self.assertIn("-DUSER_OPTION=1", cmd)
+            self.assertIn("+define+SYNTHESIS_EXTRA=1", cmd)
+            self.assertIn("-Wno-UNUSED", cmd)
             # Caller flags append after the strict built-in segment, before
             # soc_main.cpp and the sources.
             segment_end = cmd.index("--Mdir") + 1
-            extra_start = cmd.index("-DSYNTHESIS")
+            extra_start = cmd.index("-DUSER_OPTION=1")
             self.assertEqual(extra_start, segment_end + 1)
             self.assertEqual(result["command"], cmd)
+
+    def test_strict_rejects_historical_caller_defines_before_build(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            failure = subprocess.CompletedProcess(
+                ["verilator"], 1, "", "simulated compile failure"
+            )
+            kept_build = root / "kept-build"
+            kept_build.mkdir()
+            marker = kept_build / "marker"
+            marker.write_text("keep")
+            for name in ("SYNTHESIS", "SYNTH", "EN_EXCEPT", "EN_RVZICSR"):
+                for token in (
+                    f"-D{name}", f"-D{name}=1",
+                    f"+define+{name}", f"+define+{name}=1",
+                    f"+define+USER_OPTION=1+{name}=1",
+                ):
+                    for source in ("extra_flags", "include_flags"):
+                        with self.subTest(name=name, token=token, source=source):
+                            build = root / "fresh-build"
+                            include = ["-Iprobe-inc"]
+                            extra = None
+                            if source == "extra_flags":
+                                extra = [token]
+                            else:
+                                include.append(token)
+                            with mock.patch(
+                                "core.hdl_process._run_capture", return_value=failure
+                            ) as run:
+                                with self.assertRaises(ValueError) as ctx:
+                                    validate_wrapper_simulation(
+                                        "probe", [str(paths["source"])], include,
+                                        extra_flags=extra, wrapper_path=paths["wrapper"],
+                                        build_dir=build, memory_file=paths["memory"],
+                                        simulation_mode="strict",
+                                    )
+                            run.assert_not_called()
+                            self.assertFalse(build.exists())
+                            message = str(ctx.exception)
+                            self.assertIn(source, message)
+                            self.assertIn(token, message)
+                            self.assertIn(name, message)
+                            with mock.patch("core.hdl_process._run_capture") as run:
+                                with self.assertRaises(ValueError):
+                                    validate_wrapper_simulation(
+                                        "probe", [str(paths["source"])], include,
+                                        extra_flags=extra,
+                                        wrapper_path=paths["wrapper"],
+                                        build_dir=kept_build,
+                                        memory_file=paths["memory"],
+                                        simulation_mode="strict",
+                                    )
+                            run.assert_not_called()
+                            self.assertEqual(marker.read_text(), "keep")
+
+    def test_historical_defines_still_append_in_compatibility(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self._setup(Path(directory))
+            for token in ("-DSYNTHESIS=1", "+define+SYNTH=1",
+                          "+define+USER_OPTION=1+EN_EXCEPT=1"):
+                for source in ("extra_flags", "include_flags"):
+                    with self.subTest(token=token, source=source):
+                        result, run = self._capture(paths, **{source: [token]})
+                        cmd = run.call_args.args[0]
+                        self.assertEqual(result["status"], "compile_error")
+                        self.assertEqual(result["command"], cmd)
+                        self.assertIn(token, cmd)
+
+    def test_strict_allows_unrelated_and_case_distinct_defines(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self._setup(Path(directory))
+            for token in (
+                "-DSYNTHESIS_EXTRA=1", "-DSYNTH_extra", "-Dsynthesis",
+                "+define+EN_EXCEPT_EXTRA=1", "+define+en_rvzicsr=1",
+                "+define+USER_OPTION=1+SYNTHESIS_EXTRA=1",
+            ):
+                for source in ("extra_flags", "include_flags"):
+                    with self.subTest(token=token, source=source):
+                        result, run = self._capture(
+                            paths, simulation_mode="strict", **{source: [token]}
+                        )
+                        cmd = run.call_args.args[0]
+                        self.assertEqual(result["status"], "compile_error")
+                        self.assertEqual(result["command"], cmd)
+                        self.assertIn(token, cmd)
 
     def test_strict_second_memory_define_still_appends(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
