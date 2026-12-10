@@ -560,6 +560,14 @@ three-command `work` import versus current four-command `neorv32` source and
 generic/connection omissions and stubbed current mapping keep executable
 equality and CFG-02 open.
 
+Commit `451ced6` adds an internal immutable `InterfaceSpec`/`ConnectionPlan`
+direct-binding preflight with deterministic diagnostics for the supported
+synthetic classic Wishbone identity case. It rejects unknown or duplicate
+ports, unsupported versions/protocols/operations, mismatched direction,
+width or role, and unbound required endpoints without rendering HDL. Real
+port extraction, adapters, tie-off rationale, production integration and M2
+remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
