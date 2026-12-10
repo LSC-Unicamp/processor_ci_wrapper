@@ -263,22 +263,37 @@ def build_wrapper(
         config_data = json.load(file)
 
     resolved_processor_path = Path(processor_path).resolve()
-    with temporary_config_patch(config_data, config_dir, resolved_processor_path):
-        return _build_wrapper(
-            config=config,
-            processor=processor,
-            context=context,
-            model=model,
-            processor_path=processor_path,
-            output=output,
-            convert=convert,
-            format=format,
-            override_hdl_type=override_hdl_type,
-            vhdl_overlay=vhdl_overlay,
-            sv_overlay=sv_overlay,
-            ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
-            ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
-        )
+    output_dir = Path(output).resolve()
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    # Render and validate away from the caller's known-good wrapper. The
+    # staging directory shares its filesystem so os.replace is atomic.
+    with tempfile.TemporaryDirectory(prefix='.wrapper-candidate-', dir=output_dir.parent) as staging:
+        with temporary_config_patch(config_data, config_dir, resolved_processor_path):
+            _build_wrapper(
+                config=config,
+                processor=processor,
+                context=context,
+                model=model,
+                processor_path=processor_path,
+                output=staging,
+                convert=convert,
+                format=format,
+                override_hdl_type=override_hdl_type,
+                vhdl_overlay=vhdl_overlay,
+                sv_overlay=sv_overlay,
+                ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
+                ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
+            )
+
+        candidates = [Path(staging) / f'{processor}.{extension}' for extension in ('sv', 'vhd')]
+        candidates = [candidate for candidate in candidates if candidate.is_file()]
+        if len(candidates) != 1:
+            raise RuntimeError(
+                f'Expected exactly one validated wrapper artifact for {processor}, '
+                f'found {len(candidates)}'
+            )
+        output_dir.mkdir(parents=True, exist_ok=True)
+        os.replace(candidates[0], output_dir / candidates[0].name)
 
 
 def _build_wrapper(
