@@ -19,13 +19,14 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 - [x] Capture a second distinct defect variant in the same pinned CV32E40S core: change only the historical overlay's store-response line, retaining fence ACK tied low. Candidate SHA-256 `a2f5c65d16837c352d3afa9313c2234713ba7605c0a3f4e172445450c16c1b82` passes RV-Bench signature smoke; under the coherent 512 KiB ACT I-addi profile, it misses tohost and the first sampled fence request at half-cycle 7384 stays asserted with ACK low and instruction requests stopped. `67696bb`; this is a control-level stall, not the first architectural divergence or a fully qualified second M1 failure.
 - [x] Expose a model-free `main.py --validate` path for an existing SystemVerilog wrapper with isolated build output and one structured JSON result. Real Verilator known-good and missing-signature fixtures pass their expected CLI assertions while retaining wrapper bytes and smoke-only meaning. `b0991d5`; VHDL validation and the remaining Phase 0 gates stay open.
 - [x] Stage public generation in a temporary sibling directory and promote only its single validated wrapper after temporary patch cleanup. A focused template-rendering test shows simulation failure preserves the existing wrapper/config/source bytes, while success replaces only the wrapper; missing or ambiguous candidates fail without promotion. `a31e82f`; arbitrary authored pre-script/source transformations and full P0-C closure remain open.
+- [x] Audit source preparation under the public generation path and reproduce one disposable P0-C failure: a nonzero authored `pre_script` rewrites selected RTL even though config and known-good wrapper hashes remain unchanged. `69c46e5`; this confirms source isolation is still required and does not add a new acceptance gate.
 
 ### Remaining Phase 0 acceptance
 
 - [ ] Expand the pinned corpus to supported Wishbone, AHB, AXI/AXI-Lite, unified/split memory and Verilog/SV/VHDL cases with source revision, toolchain, generated wrapper and execution evidence.
 - [ ] Classify the first existing RV32I workload failure after signature success, separating wrapper, core, harness and environment evidence.
 - [ ] Define versioned `InterfaceSpec`, `ConnectionPlan` and `ValidationReport` contracts, allowed ports, clock/reset, address, endian, byte-mask and completion semantics.
-- [ ] Prove failed generation preserves canonical source RTL across all supported preparation paths and that identical pinned inputs reproduce the model-free `--validate` result; the SystemVerilog CLI route and staged public output promotion are accepted at `b0991d5`/`a31e82f`.
+- [ ] Prove failed generation preserves canonical source RTL across all supported preparation paths and that identical pinned inputs reproduce the model-free `--validate` result; the SystemVerilog CLI route and staged public output promotion are accepted at `b0991d5`/`a31e82f`, while `69c46e5` demonstrates a failing `pre_script` source mutation.
 
 ## Phase 1 / WRAP-01 — behavioral qualification (in progress; M1 open)
 
