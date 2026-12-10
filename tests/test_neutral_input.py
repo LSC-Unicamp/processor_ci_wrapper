@@ -372,5 +372,31 @@ class RejectionTests(unittest.TestCase):
             self.assertEqual(raised.exception.code, "missing_source")
 
 
+class WrapperGenericProjectionTests(unittest.TestCase):
+    def test_v12_selection_and_provenance_are_detached(self):
+        with TemporaryDirectory(prefix='neutral-wrapper-generic-') as directory:
+            root = Path(directory)
+            (root / 'top.vhd').write_text('-- selected\n', encoding='utf-8')
+            document = _core_document(
+                'generic_top', schema_version='1.2.0', source_revision='rev-generic',
+                source_sets={'files': ['top.vhd']}, elaboration={'top': 'processorci_top'},
+                integration={'wrapper': {'vhdl_generics': {'PIPELINED_WISHBONE': True}}},
+            )
+            config = _write_config(root, 'generic_top', document)
+            job, projection = resolve_wrapper_inputs(
+                config, stage='simulation', source_root=root,
+                source_revision='rev-generic', catalog=None, defaults={},
+                frontend='ghdl', frontend_version='5.0.0')
+            self.assertEqual(projection['integration_wrapper_vhdl_generics'],
+                             {'PIPELINED_WISHBONE': True})
+            self.assertEqual(projection['integration_wrapper_vhdl_generics_provenance'],
+                             job.raw['provenance']['integration.wrapper.vhdl_generics'])
+            self.assertEqual(set(projection), PROJECTION_KEYS | {
+                'integration_wrapper_vhdl_generics',
+                'integration_wrapper_vhdl_generics_provenance'})
+            projection['integration_wrapper_vhdl_generics']['PIPELINED_WISHBONE'] = False
+            self.assertTrue(job.raw['integration_wrapper_vhdl_generics']['PIPELINED_WISHBONE'])
+
+
 if __name__ == "__main__":
     unittest.main()

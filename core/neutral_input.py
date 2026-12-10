@@ -105,4 +105,11 @@ def resolve_wrapper_inputs(
         "frontend": raw["frontend"],
         "frontend_version": raw["frontend_version"],
     }
+    if "integration_wrapper_vhdl_generics" in raw:
+        # A detached copy keeps callers from changing the effective job or
+        # its provenance through the Wrapper-facing projection.
+        projection["integration_wrapper_vhdl_generics"] = dict(
+            raw["integration_wrapper_vhdl_generics"])
+        projection["integration_wrapper_vhdl_generics_provenance"] = dict(
+            raw["provenance"]["integration.wrapper.vhdl_generics"])
     return job, projection
