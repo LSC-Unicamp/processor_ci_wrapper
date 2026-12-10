@@ -69,6 +69,7 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 - [x] Add an explicitly named response-driven arithmetic synthetic profile to the reusable local gate. Its six exact accepted/response events earn `pass/directed` only for the positive run; the same named `+1` mutation keeps signature/tohost but fails at result `wdata` and remains smoke-only. `a5cdff9`; unnamed fixtures retain smoke-only, with no ISA, real-core, VHDL or M1 closure claim.
 - [ ] Add the minimum ALU, load/store, branch/jump, read-after-write, separate-memory and final-state workload set specified in the roadmap; do not infer core ISA correctness solely from Wrapper traces.
 - [ ] Separate strict simulation from compatibility mode, review `--no-assert`, blackboxing, injected defines and broad warning suppressions, and retain per-test build path, timeout and status.
+- [x] Compare the test-only full VHDL ACK report with an immutable response-aware parser and exact four-event oracle. It rejects malformed, unpaired, duplicated, ambiguous and missing ACK records; the real GHDL load-address mutation fails at index 1 while later signature/tohost writes remain. `712e392`; the production GHDL validator remains signature-only.
 - [ ] Achieve equivalent VHDL/GHDL runtime evidence and report levels before claiming language parity. Current VHDL success is signature-only.
 - [ ] Close M1 only when a reusable, response-aware validator rejects known broken wrappers and reports per-test evidence without treating the target signature store as full validation.
 
