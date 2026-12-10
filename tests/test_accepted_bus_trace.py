@@ -125,7 +125,16 @@ def _parse_wb_edge_lines(stdout):
     return events
 
 
-def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges=False, second_memory=False, reset_at_cycle=None, reset_rising_edges=0):
+def _compile_and_run(
+    processor_top_sv,
+    memory_sv,
+    sim_cycles=200,
+    trace_wb_edges=False,
+    second_memory=False,
+    reset_at_cycle=None,
+    reset_rising_edges=0,
+    memory_ack_delay_cycles=None,
+):
     """Compile verification_top.sv + soc_main.cpp + the given processor +
     memory directly with Verilator, run the simulation, return stdout.
 
@@ -144,6 +153,9 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges
     When ``second_memory`` is true, the Verilator HDL flag
     ``-DENABLE_SECOND_MEMORY`` is added right before ``-CFLAGS`` so the harness
     elaborates the split data_mem port; when false the command is unchanged.
+
+    A supplied ``memory_ack_delay_cycles`` value sets the internal Memory
+    parameter on the harness instances through a Verilator HDL define.
     """
     with tempfile.TemporaryDirectory(prefix='accepted-bus-trace-') as td:
         root = Path(td)
@@ -189,6 +201,10 @@ def _compile_and_run(processor_top_sv, memory_sv, sim_cycles=200, trace_wb_edges
         ]
         if second_memory:
             verilator_cmd.append('-DENABLE_SECOND_MEMORY')
+        if memory_ack_delay_cycles is not None:
+            verilator_cmd.append(
+                f'-DWRAPPER_MEMORY_ACK_DELAY_CYCLES={memory_ack_delay_cycles}'
+            )
         verilator_cmd.extend(['-CFLAGS', '-std=c++17'])
         compile_proc = subprocess.run(
             verilator_cmd, cwd=root, capture_output=True, text=True
@@ -630,6 +646,48 @@ endmodule
         self.assertEqual(wdata, 0x0000_0009)
         self.assertEqual(cycle, next(iter(cycles)))
 
+        self.assertRegex(stdout, r'END_OF_SIM,\d+')
+
+    def test_production_memory_opt_in_delay_ack_timing(self):
+        """Both split ports complete after two wait edges with internal Memory."""
+        stdout = _compile_and_run(
+            (FIXTURE_DIR / 'processorci_top_split.sv').read_text(encoding='utf-8'),
+            (INTERNAL_DIR / 'memory.sv').read_text(encoding='utf-8'),
+            trace_wb_edges=True,
+            second_memory=True,
+            memory_ack_delay_cycles=2,
+        )
+
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 1), ('data_mem', 1)))
+        self.assertEqual({item.cycle for item in response.completions}, {16})
+
+        expected = {'core': (0x3C, 0xF, 0x5), 'data_mem': (0x44, 0x3, 0x9)}
+        edges = _parse_wb_edge_lines(stdout)
+        for port, (addr, sel, data) in expected.items():
+            with self.subTest(port=port):
+                active = [
+                    (edge['cycle'], edge['ack'], edge['we'], edge['addr'],
+                     edge['sel'], edge['wdata'])
+                    for edge in edges
+                    if edge['port'] == port and edge['cyc'] and edge['stb']
+                ]
+                self.assertEqual(active, [
+                    (12, 0, 1, addr, sel, data),
+                    (14, 0, 1, addr, sel, data),
+                    (16, 1, 1, addr, sel, data),
+                ])
+                self.assertTrue(any(
+                    edge['port'] == port and edge['cycle'] > 16
+                    and not edge['cyc'] and not edge['stb'] and not edge['ack']
+                    for edge in edges
+                ))
+
+        result = compare([
+            _accepted_event_expected('data_mem', True, 0x44, 0x3, 0x9, 0, 16),
+        ], stdout)
+        self.assertEqual(result.status, 'pass', result.reason)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
 
 

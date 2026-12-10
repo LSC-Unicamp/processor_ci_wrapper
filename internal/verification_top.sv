@@ -113,10 +113,14 @@ processorci_top ptop (
     `endif
 );
 
-// Instância da primeira memória
+// Define WRAPPER_MEMORY_ACK_DELAY_CYCLES to override the internal responder
+// latency. With no define, Memory uses its own default parameters.
 Memory #(
     .MEMORY_FILE ("processor_ci_connector/internal/memory.hex"), // Arquivo de memória inicial
     .MEMORY_SIZE (4096)
+`ifdef WRAPPER_MEMORY_ACK_DELAY_CYCLES
+    , .ACK_DELAY_CYCLES (`WRAPPER_MEMORY_ACK_DELAY_CYCLES)
+`endif
 ) Memory (
     .clk    (clk),
     
@@ -138,6 +142,9 @@ Memory #(
     .MEMORY_FILE (""),
     .MEMORY_SIZE (4096),
     .DATA_WIDTH (`RVBENCH_DATA_MEM_WIDTH)
+`ifdef WRAPPER_MEMORY_ACK_DELAY_CYCLES
+    , .ACK_DELAY_CYCLES (`WRAPPER_MEMORY_ACK_DELAY_CYCLES)
+`endif
 ) SecondMemory (
     .clk    (clk),
     
