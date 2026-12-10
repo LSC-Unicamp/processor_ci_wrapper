@@ -622,6 +622,13 @@ source bytes during observation fail; the top's expected SHA-256 pin remains
 top-only. Full RTL closure, helper pins, config digests, candidate promotion,
 production use and M2 remain open.
 
+Commit `36761d4` adds optional one-for-one expected SHA-256 pins for the
+ordered supporting files. An exact uppercase or lowercase pin preserves the
+two-file Verilator observation and lint result; wrong count, malformed and
+stale pins fail before observation. These pins cover only the caller-selected
+files, not discovery of the full RTL closure or canonical config digests.
+Candidate promotion, production use and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
