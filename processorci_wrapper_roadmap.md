@@ -557,4 +557,11 @@ wait two rising edges and complete once, and the pinned default ibex final
 job reproduces its saved signature-smoke evidence. The existing variable
 latency profile and M1 acceptance criteria remain open.
 
+The second explicitly named synthetic directed profile at `777c2df` gates a
+delayed full-word write, masked overwrite, readback, signature and final tohost
+against five exact accepted events and responses. A same-profile extra write
+fails despite a passing signature. This is one load/store and read-after-write
+increment under the existing M1 workload criterion; ALU, branch/jump,
+separate-memory, strict/compatibility controls, VHDL parity and M1 remain open.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
