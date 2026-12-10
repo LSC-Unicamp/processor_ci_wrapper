@@ -614,4 +614,11 @@ passes under the default compatibility command. Five exact warning classes
 observed in the synthetic harness/fixture are waived for this test only. The
 broader strictness, caller-flag, per-test reporting and M1 criteria remain open.
 
+Commit `64d6c15` lets an explicit SV split run initialize its data backing
+store independently of the core image. A synthetic real Verilator fixture
+checks distinct same-address read responses on both ports and exact accepted
+signature writes, while the production result remains signature smoke-only.
+This advances the frozen separate-memory workload criterion without claiming
+real-core correctness, final-state qualification or M1 closure.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
