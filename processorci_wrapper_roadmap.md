@@ -635,4 +635,13 @@ signature writes, while the production result remains signature smoke-only.
 This advances the frozen separate-memory workload criterion without claiming
 real-core correctness, final-state qualification or M1 closure.
 
+Commit `85f92d2` adds a bounded synthetic final-state write/readback fixture
+with separate core/data images. The independent test-side oracle matches five
+exact selected data-memory events and the response monitor matches six
+per-port completions, including the core read. A write-payload mutation keeps
+the accepted signature and final tohost writes but fails the original plan at
+the first changed `wdata` and returns the wrong readback. Both production
+results stay signature smoke-only with no named directed promotion. This
+advances the final-state evidence slice without ISA or M1 qualification.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
