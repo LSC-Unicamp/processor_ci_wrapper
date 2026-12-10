@@ -74,6 +74,29 @@ This is a pure shadow-input prerequisite. Production `main.py` still reads
 legacy flat configs. Pinned neutral/legacy source, flags, generics, library,
 final argv and behavioral equality remain open under the existing CFG-02 gate.
 
+## WRAP-01 / M1 delayed memory capability accepted — 2026-12-10
+
+The inherited Qwen 4 child `task_6a479cd2a16b` / `ctx_73afbc5ea3ad`
+committed `b9e92be` in its isolated worktree. The supervisor reviewed its
+two-file diff and cherry-picked it as `a760879`. The default zero-delay
+generate branch retains the original combinational ACK/read and synchronous
+byte-masked write logic. The opt-in positive-delay branch captures one
+classic Wishbone request, asserts ACK immediately before the defined
+completion edge, performs a write at that edge only, and cancels a withdrawn
+request. The harness does not select this parameter yet.
+
+Independent review found a concrete cancellation defect: with countdown at
+one, withdrawing `cyc_i` or `stb_i` before the completion edge left ACK high
+on an idle bus until that edge. Moving the synthetic cancellation case into
+the final wait cycle made the focused real-Verilator test fail with an extra
+ACK at edge 62. The supervisor gated the delayed ACK by both request control
+signals and accepted the correction as `bb23992`. The same four-test command
+`python -m unittest discover -s tests -p 'test_memory_response_delay.py' -q`
+then exited 0 in 9.926 s; `git diff --check` exited 0. No broader RTL suite
+was warranted. This is a high-risk responder capability increment, not
+selected production behavior or a variable-latency/split-port protocol pass.
+The existing M1 and Phase 1 requirements remain open.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.
