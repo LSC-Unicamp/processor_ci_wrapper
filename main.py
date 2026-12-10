@@ -11,6 +11,7 @@ import re
 import tempfile
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from typing import Mapping
 from core import BUILD_DIR
 from core.hdl_process import (
     process_verilog,
@@ -29,6 +30,9 @@ from core.preparation_isolation import (
     selected_input_hashes,
 )
 from core.f03x_checked_binding import check_identity as check_f03x_identity, check_binding as check_f03x_binding
+from core.neutral_input import resolve_wrapper_inputs
+from core.typed_vhdl_binding_manifest import load_typed_vhdl_binding_manifest
+from core.typed_vhdl_binding_consumer import consume_typed_vhdl_binding, TypedBindingReceipt
 
 DEFAULT_CONFIG_PATH = '/eda/processor_ci/config'
 PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
@@ -108,6 +112,131 @@ def _checked_sv_overlay(path: str | None, processor: str, top: str) -> Path | No
     if digest != expected[1]:
         raise ValueError(f'Pinned SV overlay SHA-256 mismatch for {processor}: {digest}')
     return selected
+
+
+def _vhdl_without_comments(text: str) -> str:
+    """Remove VHDL line comments without treating quoted text as comments."""
+    result = []
+    index = 0
+    while index < len(text):
+        if text[index] == '"':
+            start = index
+            index += 1
+            while index < len(text):
+                if text[index] == '"':
+                    index += 1
+                    if index < len(text) and text[index] == '"':
+                        index += 1
+                    else:
+                        break
+                else:
+                    index += 1
+            result.append(text[start:index])
+        elif text[index] == "'" and index + 2 < len(text) and text[index + 2] == "'":
+            result.append(text[index:index + 3])
+            index += 3
+        elif text.startswith('--', index):
+            while index < len(text) and text[index] != '\n':
+                index += 1
+            result.append(' ')
+        else:
+            result.append(text[index])
+            index += 1
+    return ''.join(result)
+
+
+def _vhdl_expression_tokens(expression: str) -> tuple[str, ...]:
+    """Normalize only the lexical expression subset used by direct maps."""
+    tokens = []
+    pattern = re.compile(r'[A-Za-z_][A-Za-z0-9_]*|[0-9]+|\'(?:[^\']|\'\')*\'|'
+                         r'"(?:[^"]|"")*"|=>|[(),.+*/-]')
+    index = 0
+    depth = 0
+    while index < len(expression):
+        if expression[index].isspace():
+            index += 1
+            continue
+        match = pattern.match(expression, index)
+        if match is None:
+            raise ValueError(f'Unsupported typed VHDL port expression: {expression!r}')
+        token = match.group()
+        if token == '(':
+            depth += 1
+        elif token == ')':
+            depth -= 1
+            if depth < 0:
+                raise ValueError(f'Unbalanced typed VHDL port expression: {expression!r}')
+        elif token == '=>' and depth == 0:
+            raise ValueError(f'Ambiguous typed VHDL port expression: {expression!r}')
+        tokens.append(token if token[0] in ('\'', '"') else token.lower())
+        index = match.end()
+    if depth != 0:
+        raise ValueError(f'Unbalanced typed VHDL port expression: {expression!r}')
+    if not tokens:
+        raise ValueError('Empty typed VHDL port expression')
+    return tuple(tokens)
+
+
+def _check_typed_overlay_port_map(wrapper: Path, expected: Mapping[str, str]) -> None:
+    """Check one direct u_processor named map against the immutable receipt."""
+    text = _vhdl_without_comments(wrapper.read_text(encoding='utf-8'))
+    instances = list(re.finditer(r'\bu_processor\s*:', text, re.I))
+    maps = list(re.finditer(r'\bport\s+map\s*\(', text, re.I))
+    if len(instances) != 1 or len(maps) != 1:
+        raise ValueError('Typed VHDL overlay requires one direct u_processor port map')
+    head = text[instances[0].start():maps[0].start()]
+    if not re.fullmatch(r'u_processor\s*:\s*(?:entity\s+)?'
+                        r'(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*',
+                        head, re.I):
+        raise ValueError('Unsupported typed VHDL u_processor instantiation')
+    start = maps[0].end()
+    depth = 1
+    entries = []
+    entry_start = start
+    index = start
+    while index < len(text):
+        if text[index] == '"':
+            index += 1
+            while index < len(text):
+                if text[index] == '"':
+                    index += 1
+                    if index < len(text) and text[index] == '"':
+                        index += 1
+                    else:
+                        break
+                else:
+                    index += 1
+            continue
+        if text[index] == "'" and index + 2 < len(text) and text[index + 2] == "'":
+            index += 3
+            continue
+        if text[index] == '(':
+            depth += 1
+        elif text[index] == ')':
+            depth -= 1
+            if depth == 0:
+                entries.append(text[entry_start:index])
+                break
+        elif text[index] == ',' and depth == 1:
+            entries.append(text[entry_start:index])
+            entry_start = index + 1
+        index += 1
+    if depth != 0 or not re.match(r'\s*;', text[index + 1:]):
+        raise ValueError('Malformed typed VHDL u_processor port map')
+    actual = {}
+    for entry in entries:
+        match = re.fullmatch(r'\s*([A-Za-z_][A-Za-z0-9_]*)\s*=>\s*(.*?)\s*', entry, re.S)
+        if match is None:
+            raise ValueError(f'Unsupported positional or ambiguous typed VHDL port association: {entry!r}')
+        name = match[1].lower()
+        if name in actual:
+            raise ValueError(f'Duplicate typed VHDL port association: {match[1]}')
+        actual[name] = _vhdl_expression_tokens(match[2])
+    wanted = {name.lower(): _vhdl_expression_tokens(value) for name, value in expected.items()}
+    if actual != wanted:
+        for name in dict.fromkeys([*wanted, *actual]):
+            if actual.get(name) != wanted.get(name):
+                raise ValueError(f'Typed VHDL port association mismatch: {name}')
 
 
 def _resolve_patch_path(config_dir: Path, patch_file: str) -> Path:
@@ -257,7 +386,15 @@ def build_wrapper(
     ghdl_omit_verilator_latches: bool = False,
     ghdl_pipelined_wishbone_generic: bool = False,
     f03x_checked_binding: bool = False,
+    typed_vhdl_binding: str | None = None,
+    neutral_core_config: str | None = None,
 ) -> None:
+    typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
+    if typed_route and (not typed_vhdl_binding or not neutral_core_config or not vhdl_overlay):
+        raise ValueError('Typed VHDL binding requires manifest, neutral core config and --vhdl-overlay')
+    if typed_route and (f03x_checked_binding or ghdl_pipelined_wishbone_generic or
+                        sv_overlay or override_hdl_type):
+        raise ValueError('Typed VHDL binding conflicts with legacy binding or output flags')
     config_dir = Path(config).resolve()
     config_path = config_dir / f'{processor}.json'
     with open(config_path, 'r', encoding='utf-8') as file:
@@ -265,7 +402,8 @@ def build_wrapper(
 
     resolved_processor_path = Path(processor_path).resolve()
     output_dir = Path(output).resolve()
-    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    if not typed_route:
+        output_dir.parent.mkdir(parents=True, exist_ok=True)
     patch_file = str(config_data.get('patch', '')).strip()
     pre_script = str(config_data.get('pre_script', '')).strip()
     needs_preparation = bool(patch_file or pre_script)
@@ -275,12 +413,57 @@ def build_wrapper(
     canonical_hashes = selected_input_hashes(
         config_path, config_data, resolved_processor_path, patch_path,
     )
+    receipt = None
+    if typed_route:
+        if patch_path is None:
+            raise ValueError('Typed VHDL binding requires an authored patch')
+        manifest = load_typed_vhdl_binding_manifest(typed_vhdl_binding)
+        selected = Path(vhdl_overlay).resolve(strict=True)
+        neutral = Path(neutral_core_config).resolve(strict=True)
+        revision = subprocess.run(
+            ['git', 'rev-parse', 'HEAD'], cwd=resolved_processor_path,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        version = subprocess.run(['ghdl', '--version'], capture_output=True,
+                                 text=True, check=True).stdout.splitlines()[0]
+        match = re.search(r'\b(\d+\.\d+\.\d+)\b', version)
+        if match is None:
+            raise ValueError(f'Cannot parse GHDL version: {version}')
+        job, projection = resolve_wrapper_inputs(
+            neutral, stage='simulation', source_root=resolved_processor_path,
+            source_revision=revision, catalog=None, defaults={}, frontend='ghdl',
+            frontend_version=match.group(1),
+        )
+        selected_files = [entry['file'] if isinstance(entry, dict) else entry
+                          for entry in config_data.get('files', [])]
+        if (selected_files != list(job.raw['rtl_files']) or
+                projection['top_module'] != 'processorci_top'):
+            raise ValueError('Typed VHDL binding flat source/top selection conflicts with neutral job')
+        flat_flags = config_data.get('extra_flags', []) + config_data.get('simulation_extra_flags', [])
+        selected_names = {name.lower(): value for name, value in manifest.generics.items()}
+        conflicting = [flag for flag in flat_flags if
+                       flag.startswith('-g') or
+                       (flag.startswith('-D') and flag[2:].split('=')[0].lower() in selected_names
+                        and not (flag[2:].lower() in selected_names and
+                                 selected_names[flag[2:].lower()] is True))]
+        for name, value in selected_names.items():
+            if value is True and sum(flag.lower() == f'-d{name}' for flag in flat_flags) > 1:
+                conflicting.append(f'duplicate -D{name}')
+        if 'wrapper_generic_map' in config_data or conflicting:
+            raise ValueError('Typed VHDL binding conflicts with flat wrapper generic flag')
+        receipt = consume_typed_vhdl_binding(
+            manifest, job, selected, source_root=resolved_processor_path,
+            legacy_config=config_path, neutral_config=neutral, patch=patch_path,
+        )
+        _check_typed_overlay_port_map(selected, receipt.port_map)
     if f03x_checked_binding:
         if processor != 'F03x' or config_data.get('top_module') != 'klessydra_f0_3th_core':
             raise ValueError('F03x checked binding requires F03x selected klessydra_f0_3th_core')
         selected = _checked_vhdl_overlay(vhdl_overlay, processor, config_data['top_module'])
         check_f03x_identity(config_path, patch_path, resolved_processor_path, selected,
                             config_data.get('files', []))
+    if typed_route:
+        output_dir.parent.mkdir(parents=True, exist_ok=True)
     # Render and validate away from the caller's known-good wrapper. The
     # staging directory shares its filesystem so os.replace is atomic.
     with tempfile.TemporaryDirectory(prefix='.wrapper-candidate-', dir=output_dir.parent) as staging, \
@@ -309,6 +492,7 @@ def build_wrapper(
                     ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
                     ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
                     f03x_checked_binding=f03x_checked_binding,
+                    typed_receipt=receipt,
                     preparation_output=Path(staging) if needs_preparation else None,
                 )
         finally:
@@ -322,6 +506,9 @@ def build_wrapper(
                 f'found {len(candidates)}'
             )
         assert_input_hashes(canonical_hashes)
+        if receipt is not None:
+            if hashlib.sha256(candidates[0].read_bytes()).hexdigest() != receipt.wrapper_sha256:
+                raise ValueError('Typed VHDL binding candidate wrapper SHA-256 drift')
         output_dir.mkdir(parents=True, exist_ok=True)
         os.replace(candidates[0], output_dir / candidates[0].name)
 
@@ -342,6 +529,7 @@ def _build_wrapper(
     ghdl_pipelined_wishbone_generic: bool = False,
     f03x_checked_binding: bool = False,
     preparation_output: Path | None = None,
+    typed_receipt: TypedBindingReceipt | None = None,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -364,7 +552,8 @@ def _build_wrapper(
     top_module = config_data.get('top_module', processor)
     if vhdl_overlay is not None and sv_overlay is not None:
         raise ValueError('Select only one pinned Wrapper overlay')
-    selected_overlay = _checked_vhdl_overlay(vhdl_overlay, processor, top_module)
+    selected_overlay = (Path(vhdl_overlay).resolve(strict=True) if typed_receipt is not None
+                        else _checked_vhdl_overlay(vhdl_overlay, processor, top_module))
     selected_sv_overlay = _checked_sv_overlay(sv_overlay, processor, top_module)
     extra_flags = config_data.get('extra_flags', [])
 
@@ -385,15 +574,27 @@ def _build_wrapper(
         raise ValueError('GHDL --latches compatibility requires VHDL input and output')
     if ghdl_pipelined_wishbone_generic and not is_vhdl:
         raise ValueError('GHDL pipelined generic translation requires VHDL input and output')
-    extra_flags = _ghdl_compatible_flags(
-        extra_flags, processor, top_module, ghdl_omit_verilator_latches,
-    )
+    if typed_receipt is not None and ghdl_omit_verilator_latches:
+        if extra_flags.count('--latches') != 1:
+            raise ValueError('Typed GHDL compatibility requires exactly one --latches flag')
+        extra_flags = [flag for flag in extra_flags if flag != '--latches']
+    else:
+        extra_flags = _ghdl_compatible_flags(
+            extra_flags, processor, top_module, ghdl_omit_verilator_latches,
+        )
     if ghdl_pipelined_wishbone_generic and '-DPIPELINED_WISHBONE' in extra_flags:
         raise ValueError('Pipelined flag must be authored only in simulation_extra_flags')
     simulation_extra_flags, selected_vhdl_generics = _ghdl_pipelined_generic(
         config_data.get('simulation_extra_flags', []), processor, top_module,
         ghdl_pipelined_wishbone_generic,
     )
+    if typed_receipt is not None:
+        selected_vhdl_generics = dict(typed_receipt.generic_map)
+        legacy_defines = {f'-d{name.lower()}' for name, value in selected_vhdl_generics.items()
+                          if value is True}
+        simulation_extra_flags = [flag for flag in simulation_extra_flags
+                                  if flag.lower() not in legacy_defines]
+        extra_flags = [flag for flag in extra_flags if flag.lower() not in legacy_defines]
     if selected_vhdl_generics and 'wrapper_generic_map' in config_data:
         raise ValueError('Reviewed GHDL pipelined translation cannot replace authored wrapper_generic_map')
     if f03x_checked_binding:
@@ -509,17 +710,20 @@ def _build_wrapper(
         return
 
     if selected_overlay is not None:
-        overlay_second_memory = processor == 'F03x'
-        if overlay_second_memory and (
+        overlay_second_memory = ((config_data.get('interface') or {}).get('memory_interface') == 'Dual'
+                                 if typed_receipt is not None else processor == 'F03x')
+        if typed_receipt is None and overlay_second_memory and (
             config_data.get('interface') or {}
         ).get('memory_interface') != 'Dual':
             raise ValueError('Pinned F03x overlay requires authored Dual interface')
         rendered = Path(output) / f'{processor}.vhd'
         rendered.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(selected_overlay, rendered)
-        if hashlib.sha256(rendered.read_bytes()).hexdigest() != PINNED_VHDL_OVERLAYS[processor][1]:
+        expected_overlay_sha = (typed_receipt.wrapper_sha256 if typed_receipt is not None
+                                else PINNED_VHDL_OVERLAYS[processor][1])
+        if hashlib.sha256(rendered.read_bytes()).hexdigest() != expected_overlay_sha:
             raise ValueError(f'Pinned VHDL overlay changed while rendering {processor}')
-        if selected_vhdl_generics:
+        if selected_vhdl_generics and typed_receipt is None:
             _require_pipelined_vhdl_generic(rendered)
         vhdl_kwargs = {
             'vhdl_work_library': config_data.get('work_library'),
@@ -924,6 +1128,10 @@ def main() -> None:
         action='store_true',
         help='Require complete source-pinned F03x core binding before selected overlay simulation',
     )
+    parser.add_argument('--typed-vhdl-binding', type=str,
+                        help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
+    parser.add_argument('--neutral-core-config', type=str,
+                        help='Authored core-config/v1 1.2 config for --typed-vhdl-binding')
 
     # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
@@ -1062,6 +1270,8 @@ def main() -> None:
         ghdl_omit_verilator_latches=args.ghdl_omit_verilator_latches,
         ghdl_pipelined_wishbone_generic=args.ghdl_pipelined_wishbone_generic,
         f03x_checked_binding=args.f03x_checked_binding,
+        typed_vhdl_binding=args.typed_vhdl_binding,
+        neutral_core_config=args.neutral_core_config,
     )
 
 
