@@ -9,7 +9,8 @@ from pathlib import Path
 import re
 from collections.abc import Sequence
 
-from core.hdl_process import validate_wrapper_simulation
+from core.hdl_process import EXPECTED_SIGNATURE, validate_wrapper_simulation
+from core.vhdl_response_oracle import VhdlAckEvent
 
 
 _SAFE_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*\Z", re.ASCII)
@@ -23,6 +24,8 @@ class TestCase:
     timeout: int
     data_memory_file: str | Path | None = None
     directed_workload: str | None = None
+    vhdl_expected_ack_events: tuple[VhdlAckEvent, ...] | None = None
+    vhdl_final_write: tuple[int, int] | None = None
 
 
 def run_per_test_validation(
@@ -74,6 +77,33 @@ def run_per_test_validation(
             raise ValueError(f"simulation_cycles must be positive for {case.test_id!r}")
         if type(case.timeout) is not int or case.timeout <= 0:
             raise ValueError(f"timeout must be positive for {case.test_id!r}")
+        directed_vhdl = (case.vhdl_expected_ack_events is not None
+                         or case.vhdl_final_write is not None)
+        if directed_vhdl:
+            if not is_vhdl:
+                raise ValueError(f"VHDL directed ACK options require is_vhdl=True for {case.test_id!r}")
+            if vhdl_standard not in (None, "08"):
+                raise ValueError(f"VHDL directed ACK report requires VHDL 2008 for {case.test_id!r}")
+            events = case.vhdl_expected_ack_events
+            final = case.vhdl_final_write
+            if (not isinstance(events, tuple) or not events
+                    or any(not isinstance(event, VhdlAckEvent)
+                           or type(event.we) is not bool
+                           or any(type(getattr(event, field)) is not int
+                                  or not 0 <= getattr(event, field) <= 0xFFFFFFFF
+                                  for field in ("addr", "wdata", "rdata"))
+                           for event in events)):
+                raise ValueError(f"VHDL directed ACK events must be a nonempty tuple of 32-bit VhdlAckEvent records for {case.test_id!r}")
+            if (not isinstance(final, tuple) or len(final) != 2
+                    or any(type(value) is not int or not 0 <= value <= 0xFFFFFFFF
+                           for value in final)):
+                raise ValueError(f"VHDL directed ACK report requires a 32-bit final write for {case.test_id!r}")
+            if (final == EXPECTED_SIGNATURE
+                    or not any(event.we and (event.addr, event.wdata) == EXPECTED_SIGNATURE
+                               for event in events)
+                    or not events[-1].we
+                    or (events[-1].addr, events[-1].wdata) != final):
+                raise ValueError(f"Expected ACK plan must include signature and end with distinct final write for {case.test_id!r}")
         prepared.append(case)
 
     root = Path(build_dir).resolve()
@@ -100,5 +130,7 @@ def run_per_test_validation(
             vhdl_source_libraries=(list(vhdl_source_libraries)
                                    if vhdl_source_libraries is not None else None),
             vhdl_standard=vhdl_standard,
+            vhdl_expected_ack_events=case.vhdl_expected_ack_events,
+            vhdl_final_write=case.vhdl_final_write,
         )
     return results
