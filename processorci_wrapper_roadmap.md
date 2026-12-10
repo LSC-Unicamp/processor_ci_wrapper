@@ -647,6 +647,15 @@ outstanding behavior and physical storage are not proven by this read-only
 analysis. Direct classic Wishbone binding remains unsupported pending a
 protocol adapter and directed positive/negative timing evidence; M2 stays open.
 
+Commit `3c644fb` classifies pinned F03x VHDL's selected top and overlay as
+having separate instruction/data interface roles despite raw
+`two_memory=false` and authored `memory_interface="Dual"`. Its saved GHDL
+job elaborated and reached only signature smoke; source mappings tie grants
+to requests and route external ACK through a selected register path, without
+an accepted classic timing proof. Physical backing storage, typed connection
+validation and frozen mapped-main equality remain unknown or unavailable;
+M2 stays open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
