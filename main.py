@@ -8,10 +8,16 @@ import subprocess
 import hashlib
 import shutil
 import re
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from core import BUILD_DIR
-from core.hdl_process import process_verilog, process_vhdl, simulate_to_check
+from core.hdl_process import (
+    process_verilog,
+    process_vhdl,
+    simulate_to_check,
+    validate_wrapper_simulation,
+)
 from core.interface_resolve import (
     extract_interface_and_memory_ports,
     connect_interfaces,
@@ -598,6 +604,130 @@ def _build_wrapper(
     )
 
 
+def _positive_int(value: str) -> int:
+    """argparse type helper: a strictly positive integer."""
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f'invalid integer value: {value!r} (expected a positive integer)'
+        )
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError(
+            f'expected a positive integer, got {value!r}'
+        )
+    return parsed
+
+
+def _run_validate_route(
+    parser: argparse.ArgumentParser, args: argparse.Namespace,
+) -> None:
+    """Deterministic, model-free P0-C validation of an existing wrapper.
+
+    This SystemVerilog-only route hands the existing wrapper straight to the
+    structured ``validate_wrapper_simulation`` validator. It never calls
+    build_wrapper, source preparation, patching, model inference or
+    generation, and it compiles in a fresh TemporaryDirectory instead of the
+    repository BUILD_DIR or any caller build/output directory. Exactly one
+    JSON result (the existing validator status/stage/reason record) is
+    emitted on stdout; exit is 0 only for status ``pass``.
+    """
+    wrapper = Path(args.wrapper_path)
+    if not wrapper.is_file():
+        parser.error(
+            f'--validate requires an existing wrapper file: {args.wrapper_path}'
+        )
+    suffix = wrapper.suffix.lower()
+    if suffix in ('.vhd', '.vhdl'):
+        parser.error(
+            '--validate supports SystemVerilog wrappers only; '
+            f'VHDL wrapper rejected: {wrapper}'
+        )
+    if suffix != '.sv':
+        parser.error(
+            f'--validate requires a .sv SystemVerilog wrapper: {wrapper}'
+        )
+
+    rtl_files = []
+    for entry in args.rtl_file or []:
+        path = Path(entry)
+        if not path.is_file():
+            parser.error(f'--rtl-file does not exist or is not a file: {entry}')
+        if path.suffix.lower() in ('.vhd', '.vhdl'):
+            parser.error(
+                '--validate supports SystemVerilog sources only; '
+                f'VHDL source rejected: {entry}'
+            )
+        # Absolute paths keep a relative CLI argument meaningful once the
+        # simulation subprocess selects the temporary build directory.
+        rtl_files.append(os.path.abspath(str(path)))
+
+    include_flags = [
+        f'-I{os.path.abspath(entry)}' for entry in args.include_dir or []
+    ]
+
+    for label, value in (
+        ('--memory-file', args.memory_file),
+        ('--data-memory-file', args.data_memory_file),
+    ):
+        if value is not None and not Path(value).is_file():
+            parser.error(f'{label} does not exist or is not a file: {value}')
+    if args.data_memory_file is not None and not args.second_memory:
+        parser.error('--data-memory-file requires --second-memory')
+
+    kwargs = {
+        'cpu_name': args.processor,
+        'files_list': rtl_files,
+        'include_flags': include_flags,
+        'extra_flags': list(args.extra_flag or []),
+        'wrapper_path': os.path.abspath(str(wrapper)),
+        'is_vhdl': False,
+        'second_memory': bool(args.second_memory),
+        'simulation_mode': args.simulation_mode,
+    }
+    if args.simulation_cycles is not None:
+        kwargs['simulation_cycles'] = args.simulation_cycles
+    if args.timeout is not None:
+        kwargs['timeout'] = args.timeout
+    if args.memory_file is not None:
+        kwargs['memory_file'] = args.memory_file
+    if args.data_memory_file is not None:
+        kwargs['data_memory_file'] = args.data_memory_file
+
+    logging.info(
+        'Validating existing wrapper with the model-free validator; '
+        'no generation, patching or model inference runs.'
+    )
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix='processorci-validate-'
+        ) as build_root:
+            kwargs['build_dir'] = build_root
+            result = validate_wrapper_simulation(**kwargs)
+    except Exception as exc:
+        # Ordinary validator failures are already structured results; an
+        # unexpected error still emits exactly one JSON result instead of a
+        # traceback on stdout.
+        logging.error('Validation raised %s: %s', type(exc).__name__, exc)
+        print(json.dumps({
+            'processor': args.processor,
+            'wrapper_path': str(wrapper),
+            'config_path': '',
+            'status': 'error',
+            'stage': 'validate',
+            'reason': f'{type(exc).__name__}: {exc}',
+            'stdout_tail': '',
+            'stderr_tail': '',
+            'command': [],
+            'vcd_path': '',
+            'smoke_only': False,
+            'signature_found': False,
+        }))
+        sys.exit(1)
+    print(json.dumps(result))
+    sys.exit(0 if result.get('status') == 'pass' else 1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description='Processor CI Conector',
@@ -636,8 +766,8 @@ def main() -> None:
         '-P',
         '--processor-path',
         type=str,
-        required=True,
-        help='Path to the processor source code',
+        help='Path to the processor source code (required for generation; '
+             'not needed for --validate)',
     )
     parser.add_argument(
         '-v',
@@ -690,6 +820,80 @@ def main() -> None:
         help='For reviewed F03x/T02x VHDL runs, forward the authored pipelined intent as a typed wrapper generic',
     )
 
+    # Explicit P0-C validation route for an already-existing SystemVerilog
+    # wrapper. These arguments are used only with --validate; the generation
+    # route ignores them and keeps its own required/defaults unchanged.
+    parser.add_argument(
+        '--validate',
+        action='store_true',
+        help='Validate an existing wrapper with the deterministic model-free '
+             'validator (no generation, patching or model inference); emits '
+             'one JSON result on stdout',
+    )
+    parser.add_argument(
+        '--wrapper-path',
+        type=str,
+        help='(--validate) Existing SystemVerilog .sv wrapper file to validate',
+    )
+    parser.add_argument(
+        '--rtl-file',
+        action='append',
+        default=None,
+        help='(--validate) SystemVerilog source file; repeatable, used in '
+             'caller order',
+    )
+    parser.add_argument(
+        '--include-dir',
+        action='append',
+        default=None,
+        help='(--validate) Include directory forwarded as a -I flag; '
+             'repeatable',
+    )
+    parser.add_argument(
+        '--extra-flag',
+        action='append',
+        default=None,
+        help='(--validate) Extra flag forwarded unchanged to the validator; '
+             'repeatable (use --extra-flag=-DFOO for values starting with '
+             'a dash)',
+    )
+    parser.add_argument(
+        '--second-memory',
+        action='store_true',
+        help='(--validate) Enable the second-memory harness define',
+    )
+    parser.add_argument(
+        '--memory-file',
+        type=str,
+        help='(--validate) Signature test memory image (validator default)',
+    )
+    parser.add_argument(
+        '--data-memory-file',
+        type=str,
+        help='(--validate) Data memory image; requires --second-memory',
+    )
+    parser.add_argument(
+        '--simulation-cycles',
+        type=_positive_int,
+        default=None,
+        help='(--validate) Simulation cycle budget (positive integer; '
+             'validator default when omitted)',
+    )
+    parser.add_argument(
+        '--timeout',
+        type=_positive_int,
+        default=None,
+        help='(--validate) Per-command timeout in seconds (positive '
+             'integer; no timeout when omitted)',
+    )
+    parser.add_argument(
+        '--simulation-mode',
+        type=str,
+        choices=('compatibility', 'strict'),
+        default='compatibility',
+        help='(--validate) Built-in Verilator control policy',
+    )
+
     args = parser.parse_args()
 
     handler = colorlog.StreamHandler()
@@ -712,6 +916,23 @@ def main() -> None:
     )
 
     logging.debug('Detailed logging enabled.')
+
+    if args.validate:
+        # Validation route: --processor-path, config, model and generation
+        # arguments are not required and never run here.
+        if not args.wrapper_path:
+            parser.error(
+                'the following arguments are required for --validate: '
+                '--wrapper-path'
+            )
+        _run_validate_route(parser, args)
+        return
+
+    # Legacy generation route: preserve the required processor-path behavior.
+    if not args.processor_path:
+        parser.error(
+            'the following arguments are required: -P/--processor-path'
+        )
 
     build_wrapper(
         config=args.config,
