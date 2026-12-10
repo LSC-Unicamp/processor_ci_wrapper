@@ -1,0 +1,980 @@
+{
+  "scope": "P2-A pinned NEORV32 subtype and trace declaration follow-up",
+  "status": "observed",
+  "source_revision": "352535060d629fe2d268020e85b7959b83774581",
+  "prepared_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+  "tool_attempts": 1,
+  "limitations": [
+    "Generic declarations do not select values or validate defaults.",
+    "No typed binding, runtime protocol, physical RAM, or CFG-02 equality is inferred."
+  ],
+  "pin_status": "verified",
+  "config_sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87",
+  "source_order_and_hashes": [
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+      "sha256": "16440c28c8d9f2757416d5d6ac78b60b752241a551c90a64cb9fa8629b310b8c"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd",
+      "sha256": "fa0ef9e858b9d5a425a697f9f828ba094b1633076d704a3e484e407495b5cd10"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd",
+      "sha256": "cd644853bda68a589f1ae22400bc7385800fb0252be15fa5117bc5d2eb4dfdca"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_frontend.vhd",
+      "sha256": "3756b69899f0f0c78a8dbbcc9b7d207b83f5cbdf7991874af043423e09ae6af1"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_control.vhd",
+      "sha256": "69c17fe9df38ca7a3734634ee751cca9845dab769cc0d214eb5addfc21e88b03"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_hwtrig.vhd",
+      "sha256": "8c06b9caadfe0049d884fdfb425c8523dfd67e2babd19de534bdd22e337f7ada"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_counters.vhd",
+      "sha256": "007be17435f40e1e881e4e0e6400c1e08fb825e37eb10e9e6c2358a0c8b760e8"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_regfile.vhd",
+      "sha256": "8436d9fad7e823b5d9f187fb18fd65dbfd5361fb9d426c019b179053764fdce0"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_shifter.vhd",
+      "sha256": "b803e98c6a30276d8c970ed95cecaf635152cc635159d540a4d47323395a8b2b"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_muldiv.vhd",
+      "sha256": "b87d6d2c3a6fb2c42d90e24dcd8596d582936fcda2b10a60a08c5cca2c70fc43"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_bitmanip.vhd",
+      "sha256": "5378d28b3ab915e66ab9f79cb326e559c04b2687bfd6747cbb4d241b96a04e7f"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_fpu.vhd",
+      "sha256": "52d7043ece993e6d9154d617ef96e54636046fffcfcb18f6d4c0499bc6a6f940"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cfu.vhd",
+      "sha256": "5a9bcfdf942defd8736a2069f0ca652d15bce490a248938bd930b2d3fc13ed48"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cond.vhd",
+      "sha256": "29a58618a672a557c6eb5e6778400b19cc443cab5d78f7c4cba006c3ccc044b7"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_crypto.vhd",
+      "sha256": "7e3e8d1044b1e33d5d5589183fa1b77075f8a722365e5e8627b6691be828b6e8"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu.vhd",
+      "sha256": "827b59cec1abb6ec86e4bebc8b144b4e32cca5a55af58d01e641f538e7e50c09"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_lsu.vhd",
+      "sha256": "1c793d3dfe170c4a9ad87e1d1abbce4b0aca8ba398eac73d2fc281aeb7014959"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_pmp.vhd",
+      "sha256": "4ae08a16d576040953d581547dc4f880eab08c98ad5d8db10e4676da4ad42e8c"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd",
+      "sha256": "d0fe98f6fc36eb96efca12983707b997590c904a8c3eb20e14cb3c28e02f6567"
+    },
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+      "sha256": "2a87a5b55fad502828ba0d20e27629890c9814681223922d9ff1f04b1f3f8ee0"
+    }
+  ],
+  "tool_argv": [
+    "ghdl",
+    "file-to-xml",
+    "--std=08",
+    "--work=neorv32",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_frontend.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_control.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_hwtrig.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_counters.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_regfile.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_shifter.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_muldiv.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_bitmanip.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_fpu.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cfu.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cond.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_crypto.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_lsu.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_pmp.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd"
+  ],
+  "tool_exit_code": 0,
+  "xml_sha256": "abd253a6fed7cab21ab3be785a2a1618f7ff37ca3bef62f651c915b5c7e06016",
+  "generics": [
+    {
+      "name": "hart_id",
+      "status": "observed",
+      "type": "natural",
+      "bounds": [
+        0,
+        1023
+      ],
+      "direction": "to",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "24",
+          "column": "5",
+          "xml_id": "48619",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "24",
+          "column": "27",
+          "xml_id": "48576",
+          "xml_kind": "integer_subtype_definition"
+        },
+        "type_origin": {
+          "file": "*std_standard*",
+          "line": "1",
+          "column": "1",
+          "xml_id": "766",
+          "xml_kind": "subtype_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "24"
+      }
+    },
+    {
+      "name": "vendor_id",
+      "status": "observed",
+      "type": "std_ulogic_vector",
+      "bounds": [
+        31,
+        0
+      ],
+      "direction": "downto",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "25",
+          "column": "5",
+          "xml_id": "48628",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "25",
+          "column": "44",
+          "xml_id": "48636",
+          "xml_kind": "array_subtype_definition"
+        },
+        "type_origin": {
+          "file": "../../src/ieee2008/std_logic_1164.vhdl",
+          "line": "75",
+          "column": "8",
+          "xml_id": "50359",
+          "xml_kind": "type_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "25"
+      }
+    },
+    {
+      "name": "boot_addr",
+      "status": "observed",
+      "type": "std_ulogic_vector",
+      "bounds": [
+        31,
+        0
+      ],
+      "direction": "downto",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "26",
+          "column": "5",
+          "xml_id": "48630",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "26",
+          "column": "44",
+          "xml_id": "48642",
+          "xml_kind": "array_subtype_definition"
+        },
+        "type_origin": {
+          "file": "../../src/ieee2008/std_logic_1164.vhdl",
+          "line": "75",
+          "column": "8",
+          "xml_id": "50359",
+          "xml_kind": "type_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "26"
+      }
+    },
+    {
+      "name": "debug_park_addr",
+      "status": "observed",
+      "type": "std_ulogic_vector",
+      "bounds": [
+        31,
+        0
+      ],
+      "direction": "downto",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "27",
+          "column": "5",
+          "xml_id": "48634",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "27",
+          "column": "44",
+          "xml_id": "48650",
+          "xml_kind": "array_subtype_definition"
+        },
+        "type_origin": {
+          "file": "../../src/ieee2008/std_logic_1164.vhdl",
+          "line": "75",
+          "column": "8",
+          "xml_id": "50359",
+          "xml_kind": "type_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "27"
+      }
+    },
+    {
+      "name": "debug_exc_addr",
+      "status": "observed",
+      "type": "std_ulogic_vector",
+      "bounds": [
+        31,
+        0
+      ],
+      "direction": "downto",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "28",
+          "column": "5",
+          "xml_id": "48644",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "28",
+          "column": "44",
+          "xml_id": "48656",
+          "xml_kind": "array_subtype_definition"
+        },
+        "type_origin": {
+          "file": "../../src/ieee2008/std_logic_1164.vhdl",
+          "line": "75",
+          "column": "8",
+          "xml_id": "50359",
+          "xml_kind": "type_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "28"
+      }
+    },
+    {
+      "name": "cpu_rf_arch_sel",
+      "status": "observed",
+      "type": "natural",
+      "bounds": [
+        0,
+        3
+      ],
+      "direction": "to",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "65",
+          "column": "5",
+          "xml_id": "48724",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "65",
+          "column": "27",
+          "xml_id": "62163",
+          "xml_kind": "integer_subtype_definition"
+        },
+        "type_origin": {
+          "file": "*std_standard*",
+          "line": "1",
+          "column": "1",
+          "xml_id": "766",
+          "xml_kind": "subtype_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "65"
+      }
+    },
+    {
+      "name": "pmp_num_regions",
+      "status": "observed",
+      "type": "natural",
+      "bounds": [
+        0,
+        16
+      ],
+      "direction": "to",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "67",
+          "column": "5",
+          "xml_id": "48731",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "67",
+          "column": "27",
+          "xml_id": "48727",
+          "xml_kind": "integer_subtype_definition"
+        },
+        "type_origin": {
+          "file": "*std_standard*",
+          "line": "1",
+          "column": "1",
+          "xml_id": "766",
+          "xml_kind": "subtype_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "67"
+      }
+    },
+    {
+      "name": "hpm_num_cnts",
+      "status": "observed",
+      "type": "natural",
+      "bounds": [
+        0,
+        13
+      ],
+      "direction": "to",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "72",
+          "column": "5",
+          "xml_id": "48744",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "72",
+          "column": "27",
+          "xml_id": "48735",
+          "xml_kind": "integer_subtype_definition"
+        },
+        "type_origin": {
+          "file": "*std_standard*",
+          "line": "1",
+          "column": "1",
+          "xml_id": "766",
+          "xml_kind": "subtype_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "72"
+      }
+    },
+    {
+      "name": "hpm_cnt_width",
+      "status": "observed",
+      "type": "natural",
+      "bounds": [
+        0,
+        64
+      ],
+      "direction": "to",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "73",
+          "column": "5",
+          "xml_id": "48751",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "73",
+          "column": "27",
+          "xml_id": "48747",
+          "xml_kind": "integer_subtype_definition"
+        },
+        "type_origin": {
+          "file": "*std_standard*",
+          "line": "1",
+          "column": "1",
+          "xml_id": "766",
+          "xml_kind": "subtype_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "73"
+      }
+    },
+    {
+      "name": "num_hw_triggers",
+      "status": "observed",
+      "type": "natural",
+      "bounds": [
+        0,
+        16
+      ],
+      "direction": "to",
+      "xml": {
+        "declaration": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "75",
+          "column": "5",
+          "xml_id": "48758",
+          "xml_kind": "interface_constant_declaration"
+        },
+        "subtype": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+          "line": "75",
+          "column": "27",
+          "xml_id": "48755",
+          "xml_kind": "integer_subtype_definition"
+        },
+        "type_origin": {
+          "file": "*std_standard*",
+          "line": "1",
+          "column": "1",
+          "xml_id": "766",
+          "xml_kind": "subtype_declaration"
+        }
+      },
+      "source": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "75"
+      }
+    }
+  ],
+  "trace_o": {
+    "name": "trace_o",
+    "status": "observed",
+    "type": "trace_port_t",
+    "members": [
+      {
+        "name": "valid",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "227",
+          "column": "5",
+          "xml_id": "1949",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "227"
+        }
+      },
+      {
+        "name": "order",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "229",
+          "column": "5",
+          "xml_id": "1951",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "229"
+        }
+      },
+      {
+        "name": "insn",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "230",
+          "column": "5",
+          "xml_id": "1953",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "230"
+        }
+      },
+      {
+        "name": "trap",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "231",
+          "column": "5",
+          "xml_id": "1960",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "231"
+        }
+      },
+      {
+        "name": "halt",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "232",
+          "column": "5",
+          "xml_id": "1964",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "232"
+        }
+      },
+      {
+        "name": "intr",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "233",
+          "column": "5",
+          "xml_id": "1969",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "233"
+        }
+      },
+      {
+        "name": "mode",
+        "type": "std_ulogic_vector",
+        "width": 2,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "234",
+          "column": "5",
+          "xml_id": "1971",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "234"
+        }
+      },
+      {
+        "name": "ixl",
+        "type": "std_ulogic_vector",
+        "width": 2,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "235",
+          "column": "5",
+          "xml_id": "1973",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "235"
+        }
+      },
+      {
+        "name": "debug",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "236",
+          "column": "5",
+          "xml_id": "1980",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "236"
+        }
+      },
+      {
+        "name": "compr",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "237",
+          "column": "5",
+          "xml_id": "1984",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "237"
+        }
+      },
+      {
+        "name": "delta",
+        "type": "std_ulogic",
+        "width": 1,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "238",
+          "column": "5",
+          "xml_id": "1989",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "238"
+        }
+      },
+      {
+        "name": "rs1_addr",
+        "type": "std_ulogic_vector",
+        "width": 5,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "240",
+          "column": "5",
+          "xml_id": "1991",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "240"
+        }
+      },
+      {
+        "name": "rs2_addr",
+        "type": "std_ulogic_vector",
+        "width": 5,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "241",
+          "column": "5",
+          "xml_id": "1993",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "241"
+        }
+      },
+      {
+        "name": "rs1_rdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "242",
+          "column": "5",
+          "xml_id": "2000",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "242"
+        }
+      },
+      {
+        "name": "rs2_rdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "243",
+          "column": "5",
+          "xml_id": "2004",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "243"
+        }
+      },
+      {
+        "name": "rd_addr",
+        "type": "std_ulogic_vector",
+        "width": 5,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "244",
+          "column": "5",
+          "xml_id": "2014",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "244"
+        }
+      },
+      {
+        "name": "rd_rdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "245",
+          "column": "5",
+          "xml_id": "2018",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "245"
+        }
+      },
+      {
+        "name": "pc_rdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "247",
+          "column": "5",
+          "xml_id": "2028",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "247"
+        }
+      },
+      {
+        "name": "pc_wdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "248",
+          "column": "5",
+          "xml_id": "2032",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "248"
+        }
+      },
+      {
+        "name": "csr_addr",
+        "type": "std_ulogic_vector",
+        "width": 12,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "250",
+          "column": "5",
+          "xml_id": "2042",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "250"
+        }
+      },
+      {
+        "name": "csr_rdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "251",
+          "column": "5",
+          "xml_id": "2046",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "251"
+        }
+      },
+      {
+        "name": "csr_wdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "252",
+          "column": "5",
+          "xml_id": "2056",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "252"
+        }
+      },
+      {
+        "name": "mem_addr",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "254",
+          "column": "5",
+          "xml_id": "2060",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "254"
+        }
+      },
+      {
+        "name": "mem_rmask",
+        "type": "std_ulogic_vector",
+        "width": 4,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "255",
+          "column": "5",
+          "xml_id": "2070",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "255"
+        }
+      },
+      {
+        "name": "mem_wmask",
+        "type": "std_ulogic_vector",
+        "width": 4,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "256",
+          "column": "5",
+          "xml_id": "2074",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "256"
+        }
+      },
+      {
+        "name": "mem_rdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "257",
+          "column": "5",
+          "xml_id": "2084",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "257"
+        }
+      },
+      {
+        "name": "mem_wdata",
+        "type": "std_ulogic_vector",
+        "width": 32,
+        "xml": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "258",
+          "column": "5",
+          "xml_id": "2088",
+          "xml_kind": "element_declaration"
+        },
+        "source": {
+          "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+          "line": "258"
+        }
+      }
+    ],
+    "xml": {
+      "port": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+        "line": "82",
+        "column": "5",
+        "xml_id": "48769",
+        "xml_kind": "interface_signal_declaration"
+      },
+      "type_origin": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+        "line": "226",
+        "column": "8",
+        "xml_id": "1947",
+        "xml_kind": "type_declaration"
+      },
+      "record_definition": {
+        "file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+        "line": "226",
+        "column": "24",
+        "xml_id": "1948",
+        "xml_kind": "record_type_definition"
+      }
+    },
+    "source": {
+      "port_file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd",
+      "port_line": "82",
+      "type_file": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+      "type_line": "226"
+    }
+  },
+  "counts": {
+    "generic_observed": 10,
+    "generic_unsupported": 0,
+    "trace_observed": 1,
+    "trace_unsupported": 0
+  },
+  "generic_selection_status": "unknown",
+  "physical_backing": "unknown",
+  "p2a_m2_status": "open",
+  "saved_report": {
+    "path": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-p2a-neorv32-xml-types/docs/p2a-neorv32-xml-ports-2026-12-10.json",
+    "sha256": "e1174f0ee6cc6a8967baa041631888a91beba70a654d9e1b503158919989b137"
+  },
+  "saved_drift": {
+    "path": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-p2a-neorv32-xml-types/docs/cfg02-wrapper-neorv32-final-drift.json",
+    "sha256": "4d01e906e958c10e19e57df6016ca794b516d1155886784adaf6b72e412f4882"
+  }
+}
