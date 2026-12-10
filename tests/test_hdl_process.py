@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -33,6 +35,259 @@ class SignatureMemoryTests(unittest.TestCase):
             )
             self.assertEqual(result["status"], "missing_memory_file")
             self.assertIn("missing.hex", result["reason"])
+
+
+# Frozen built-in Verilator control segments captured from the historical
+# compatibility command. These literals pin the command contract; they are not
+# derived from any implementation helper.
+COMPATIBILITY_BUILTIN_SEGMENT = [
+    'verilator', '--cc', '--exe', '--build', '--trace', '--no-assert',
+    '--timing', '--bbox-unsup', '-Wno-fatal',
+    '-DSIMULATION', '-DSYNTHESIS', '-DSYNTH', '-DEN_EXCEPT', '-DEN_RVZICSR',
+    '-Wall',
+    '-Wno-PROCASSWIRE', '-Wno-UNOPTFLAT', '-Wno-IMPLICIT', '-Wno-TIMESCALEMOD',
+    '-Wno-UNUSED', '-Wno-EOFNEWLINE', '-Wno-DECLFILENAME', '-Wno-DEFOVERRIDE',
+    '-Wno-PINCONNECTEMPTY', '-Wno-PINMISSING', '-Wno-WIDTHEXPAND',
+    '-Wno-IMPLICITSTATIC', '-Wno-MODDUP', '-Wno-style', '-Wno-BLKANDNBLK',
+    '-Wno-SYMRSVDWORD', '-Wno-STMTDLY', '-Wno-SELRANGE',
+    '--top-module', 'verification_top', '--quiet', '--Mdir', 'build',
+]
+
+STRICT_BUILTIN_SEGMENT = [
+    'verilator', '--cc', '--exe', '--build', '--trace', '--timing',
+    '-DSIMULATION', '-Wall',
+    '--top-module', 'verification_top', '--quiet', '--Mdir', 'build',
+]
+
+STRICT_OMITTED_CONTROLS = [
+    '--no-assert',
+    '--bbox-unsup',
+    '-Wno-fatal',
+    '-DSYNTHESIS',
+    '-DSYNTH',
+    '-DEN_EXCEPT',
+    '-DEN_RVZICSR',
+]
+
+
+class SimulationModeCommandCaptureTests(unittest.TestCase):
+    """Command-construction tests: _run_capture is mocked to a compile
+    failure so the actual verilator argv is inspected without running any
+    simulator. These tests make no claim about real-core compilation."""
+
+    def _setup(self, root: Path) -> dict:
+        wrapper = root / "wrapper.sv"
+        wrapper.write_text("module processorci_top; endmodule\n")
+        source = root / "core_source.sv"
+        source.write_text("module core_source; endmodule\n")
+        memory = root / "memory.hex"
+        memory.write_text("@00\n3c000005\n")
+        return {
+            "wrapper": wrapper,
+            "source": source,
+            "memory": memory,
+            "build": root / "build",
+        }
+
+    def _capture(self, paths: dict, **overrides):
+        """Run validate_wrapper_simulation with a failing mocked _run_capture
+        and return (result, mock). The mocked compile failure keeps the
+        structured compile_error path so result['command'] is the exact
+        verilator argv."""
+        failure = subprocess.CompletedProcess(
+            ["verilator"], 1, "", "simulated compile failure"
+        )
+        kwargs = dict(
+            files_list=[str(paths["source"])],
+            include_flags=["-Iprobe-inc"],
+            wrapper_path=paths["wrapper"],
+            build_dir=paths["build"],
+            memory_file=paths["memory"],
+        )
+        kwargs.update(overrides)
+        with mock.patch(
+            "core.hdl_process._run_capture", return_value=failure
+        ) as run:
+            result = validate_wrapper_simulation("probe", **kwargs)
+        return result, run
+
+    def test_compatibility_default_keeps_frozen_command_segment(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+
+            result, run = self._capture(paths)
+            cmd = run.call_args.args[0]
+            self.assertEqual(run.call_count, 1)
+
+            # Exact list comparison for the default compatibility command.
+            self.assertEqual(cmd[: len(COMPATIBILITY_BUILTIN_SEGMENT)],
+                             COMPATIBILITY_BUILTIN_SEGMENT)
+            # Key existing controls are retained.
+            for control in ("--no-assert", "--bbox-unsup", "-Wno-fatal",
+                            "-DSIMULATION", "-DSYNTHESIS", "-DSYNTH",
+                            "-DEN_EXCEPT", "-DEN_RVZICSR", "-Wall",
+                            "-Wno-UNOPTFLAT", "-Wno-style"):
+                self.assertIn(control, cmd)
+
+            # Scaffold, caller flags, sources and includes stay after the
+            # built-in segment, and the command is returned verbatim.
+            tail = cmd[len(COMPATIBILITY_BUILTIN_SEGMENT):]
+            self.assertTrue(tail[0].endswith("soc_main.cpp"))
+            self.assertIn("-Iprobe-inc", tail)
+            self.assertIn(str(paths["source"]), tail)
+            self.assertTrue(tail[-2:] == ["-CFLAGS", "-std=c++17"])
+            self.assertEqual(result["status"], "compile_error")
+            self.assertEqual(result["command"], cmd)
+
+            # Explicit 'compatibility' behaves identically to the default.
+            explicit, _ = self._capture(paths, simulation_mode="compatibility")
+            self.assertEqual(explicit["command"], result["command"])
+
+    def test_compatibility_build_path_and_source_order(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            result, run = self._capture(paths)
+            cmd = run.call_args.args[0]
+
+            # Per-test build path is the capture cwd; --Mdir stays relative.
+            self.assertEqual(Path(run.call_args.args[1]).resolve(),
+                             paths["build"].resolve())
+            self.assertEqual(cmd[cmd.index("--Mdir") + 1], "build")
+            self.assertTrue(paths["build"].is_dir())
+
+            # Source ordering: files_list first, then rendered harness top,
+            # wrapper, rendered memory, bus adapters, then include flags.
+            from core import INTERNAL_DIR
+            order = [
+                str(paths["source"]),
+                str(paths["build"] / "verification_top.sv"),
+                str(paths["wrapper"]),
+                str(paths["build"] / "memory.sv"),
+                f"{INTERNAL_DIR}/axi4_to_wishbone.sv",
+                f"{INTERNAL_DIR}/axi4lite_to_wishbone.sv",
+                f"{INTERNAL_DIR}/ahblite_to_wishbone.sv",
+                "-Iprobe-inc",
+                f"-I{paths['wrapper'].parent}",
+            ]
+            indices = [cmd.index(item) for item in order]
+            self.assertEqual(indices, sorted(indices))
+            self.assertEqual(cmd[cmd.index("-CFLAGS") - 1],
+                             f"-I{paths['wrapper'].parent}")
+            self.assertEqual(result["command"], cmd)
+
+    def test_strict_omits_unreviewed_builtin_controls(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            result, run = self._capture(paths, simulation_mode="strict")
+            cmd = run.call_args.args[0]
+            self.assertEqual(run.call_count, 1)
+
+            # Exact strict built-in segment: scaffold plus only -DSIMULATION
+            # and -Wall of the built-in defines/warning controls.
+            self.assertEqual(cmd[: len(STRICT_BUILTIN_SEGMENT)],
+                             STRICT_BUILTIN_SEGMENT)
+            for control in STRICT_OMITTED_CONTROLS:
+                self.assertNotIn(control, cmd)
+            self.assertFalse(
+                [flag for flag in cmd if flag.startswith("-Wno-")],
+                f"strict command still carries -Wno-* flags: {cmd}",
+            )
+            self.assertIn("-DSIMULATION", cmd)
+            self.assertIn("-Wall", cmd)
+
+            # Failure remains a structured compile_error with the exact
+            # command, not a false validation pass.
+            self.assertEqual(result["status"], "compile_error")
+            self.assertEqual(result["stage"], "compile")
+            self.assertEqual(result["reason"], "simulated compile failure")
+            self.assertEqual(result["command"], cmd)
+            self.assertNotEqual(result["status"], "pass")
+
+    def test_strict_appends_caller_extra_flags_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            # Caller flags that coincide with omitted built-in controls must
+            # still append: the policy never filters caller flags. --lint-only
+            # filtering is pre-existing behavior and stays.
+            result, run = self._capture(
+                paths,
+                simulation_mode="strict",
+                extra_flags=["--lint-only", "-DSYNTHESIS", "-Wno-fatal",
+                             "-DUSER_OPTION=1"],
+            )
+            cmd = run.call_args.args[0]
+
+            self.assertNotIn("--lint-only", cmd)
+            self.assertEqual(cmd.count("-DSYNTHESIS"), 1)
+            self.assertEqual(cmd.count("-Wno-fatal"), 1)
+            self.assertIn("-DUSER_OPTION=1", cmd)
+            # Caller flags append after the strict built-in segment, before
+            # soc_main.cpp and the sources.
+            segment_end = cmd.index("--Mdir") + 1
+            extra_start = cmd.index("-DSYNTHESIS")
+            self.assertEqual(extra_start, segment_end + 1)
+            self.assertEqual(result["command"], cmd)
+
+    def test_strict_second_memory_define_still_appends(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            result, run = self._capture(
+                paths, simulation_mode="strict", second_memory=True,
+                data_memory_width=64,
+            )
+            cmd = run.call_args.args[0]
+
+            # The second-memory harness define selects actual harness
+            # topology, so it appends in strict mode as well, after the
+            # CFLAGS tail.
+            self.assertIn("-DENABLE_SECOND_MEMORY", cmd)
+            self.assertIn("-DRVBENCH_DATA_MEM_WIDTH=64", cmd)
+            self.assertGreater(cmd.index("-DENABLE_SECOND_MEMORY"),
+                               cmd.index("-std=c++17"))
+            self.assertEqual(result["status"], "compile_error")
+            self.assertEqual(result["command"], cmd)
+
+    def test_invalid_simulation_mode_fails_before_build_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+
+            # A fresh build directory must not be created for an invalid mode.
+            fresh_build = root / "fresh-build"
+            with self.assertRaises(ValueError):
+                self._capture(
+                    {**paths, "build": fresh_build},
+                    simulation_mode="bogus",
+                )
+            self.assertFalse(fresh_build.exists())
+
+            # An existing build directory must not be created/deleted or have
+            # its generated build subdirectory removed either.
+            kept_build = root / "kept-build"
+            (kept_build / "build").mkdir(parents=True)
+            marker = kept_build / "build" / "marker"
+            marker.write_text("keep")
+            with self.assertRaises(ValueError):
+                self._capture(
+                    {**paths, "build": kept_build},
+                    simulation_mode="Strict",
+                )
+            self.assertTrue(marker.exists())
+
+            # Strict controls apply only to Verilator; VHDL cannot silently
+            # run its compatibility command under a strict label.
+            vhdl_build = root / "vhdl-build"
+            with self.assertRaisesRegex(ValueError, "not supported for VHDL"):
+                self._capture(
+                    {**paths, "build": vhdl_build},
+                    simulation_mode="strict", is_vhdl=True,
+                )
+            self.assertFalse(vhdl_build.exists())
 
 
 if __name__ == "__main__":

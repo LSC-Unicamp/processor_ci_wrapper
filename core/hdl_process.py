@@ -24,6 +24,43 @@ logger = logging.getLogger(__name__)
 
 EXPECTED_SIGNATURE = (0x3C, 0x5)
 
+# Strict simulation-mode policy for validate_wrapper_simulation: the built-in
+# Verilator controls that strict mode omits from the compatibility command.
+# Strict keeps only -DSIMULATION and -Wall of the built-in defines/warnings;
+# everything listed here is an unreviewed built-in control. This policy applies
+# only to the built-in control segment assembled by the validator; caller
+# extra_flags and the second-memory harness defines are appended separately
+# and are never filtered by it.
+_STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
+    {
+        '--no-assert',
+        '--bbox-unsup',
+        '-Wno-fatal',
+        '-DSYNTHESIS',
+        '-DSYNTH',
+        '-DEN_EXCEPT',
+        '-DEN_RVZICSR',
+        '-Wno-PROCASSWIRE',
+        '-Wno-UNOPTFLAT',
+        '-Wno-IMPLICIT',
+        '-Wno-TIMESCALEMOD',
+        '-Wno-UNUSED',
+        '-Wno-EOFNEWLINE',
+        '-Wno-DECLFILENAME',
+        '-Wno-DEFOVERRIDE',
+        '-Wno-PINCONNECTEMPTY',
+        '-Wno-PINMISSING',
+        '-Wno-WIDTHEXPAND',
+        '-Wno-IMPLICITSTATIC',
+        '-Wno-MODDUP',
+        '-Wno-style',
+        '-Wno-BLKANDNBLK',
+        '-Wno-SYMRSVDWORD',
+        '-Wno-STMTDLY',
+        '-Wno-SELRANGE',
+    }
+)
+
 
 def _tail(text: str, lines: int = 40) -> str:
     return '\n'.join((text or '').splitlines()[-lines:])
@@ -234,6 +271,7 @@ def validate_wrapper_simulation(
     directed_workload: str | None = None,
     vhdl_source_libraries: list[str | None] | None = None,
     vhdl_standard: str | None = None,
+    simulation_mode: str = 'compatibility',
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -241,8 +279,23 @@ def validate_wrapper_simulation(
     not mutate caller file lists, uses a caller-provided/per-core build
     directory, and returns structured failure information instead of raising for
     ordinary compile/runtime failures.
+
+    ``simulation_mode`` selects the built-in Verilator control policy for the
+    SystemVerilog path: ``'compatibility'`` (default) keeps the historical
+    command byte-for-byte, while ``'strict'`` is an explicit opt-in that omits
+    the unreviewed built-in controls listed in
+    ``_STRICT_OMITTED_BUILTIN_CONTROLS``, retaining only ``-DSIMULATION`` and
+    ``-Wall`` of the built-in defines/warning controls. Caller ``extra_flags``
+    and the second-memory harness defines append unchanged in both modes.
     """
     current_dir = Path.cwd()
+    if simulation_mode not in ('compatibility', 'strict'):
+        raise ValueError(
+            'simulation_mode must be "compatibility" or "strict", '
+            f'got {simulation_mode!r}'
+        )
+    if is_vhdl and simulation_mode == 'strict':
+        raise ValueError('strict simulation_mode is not supported for VHDL')
     if data_memory_width < 32 or data_memory_width % 32:
         raise ValueError('data_memory_width must be a positive multiple of 32')
     build_path = Path(build_dir or BUILD_DIR).resolve()
@@ -585,7 +638,10 @@ Memory #(
         flag for flag in (extra_flags or []) if flag not in {'--lint-only'}
     ]
 
-    verilator_cmd = [
+    # Built-in Verilator controls and scaffold, in the exact order the
+    # compatibility command has always used. This segment is the byte-for-byte
+    # compatibility contract: keep its order and contents stable.
+    builtin_cmd = [
         'verilator',
         '--cc',
         '--exe',
@@ -624,6 +680,18 @@ Memory #(
         '--quiet',
         '--Mdir',
         'build',
+    ]
+    if simulation_mode == 'strict':
+        # Strict opt-in omits the unreviewed built-in controls and keeps only
+        # -DSIMULATION and -Wall of the built-in defines/warnings. The filter
+        # applies only to this built-in segment; caller extra_flags append
+        # after it and are never filtered or reinterpreted.
+        builtin_cmd = [
+            flag for flag in builtin_cmd
+            if flag not in _STRICT_OMITTED_BUILTIN_CONTROLS
+        ]
+
+    verilator_cmd = builtin_cmd + [
         *validation_extra_flags,
         os.path.join(INTERNAL_DIR, 'soc_main.cpp'),
         *simulation_files,
