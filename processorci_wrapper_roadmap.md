@@ -601,6 +601,12 @@ port and a helper module before the requested top fail closed. Parameterized
 headers and unsupported port declarations remain outside this bridge. There
 is no `main.py` switch, pinned-core binding, adapter or M2 closure.
 
+Commit `bc45f93` embeds that bridge's actual emitted instance in a minimal
+standalone wrapper and passes real Verilator lint/elaboration for ten explicit
+synthetic classic bus bindings. Separate pure preflight negatives report a
+width mismatch and an unknown required core input. This checks generated SV
+syntax only; runtime, pinned cores, production use and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
