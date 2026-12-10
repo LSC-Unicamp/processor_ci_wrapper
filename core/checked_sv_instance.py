@@ -29,6 +29,7 @@ _PORT_DECLARATION = re.compile(
     r"([A-Za-z_]\w*)\s*\Z"
 )
 _INSTANCE_PORT = re.compile(r"^(\s*)\.([A-Za-z_]\w*)\s*\([^\n]*\)(,?)$", re.MULTILINE)
+_SHA256_HEX = re.compile(r"[0-9a-fA-F]{64}")
 
 
 def render_checked_sv_instance(
@@ -39,10 +40,29 @@ def render_checked_sv_instance(
     wrapper_spec: InterfaceSpec,
     plan: ConnectionPlan,
     parameter_overrides: Mapping[str, int] | None = None,
+    expected_source_sha256: str | None = None,
 ) -> CheckedSVInstance:
-    """Render a fully explicit, fixed-width, one-file direct instance candidate."""
+    """Render a fully explicit, fixed-width, one-file direct instance candidate.
+
+    When ``expected_source_sha256`` is supplied, it must be 64 hexadecimal
+    digits and must match the SHA-256 of the source bytes read at entry;
+    malformed or stale pins are rejected before any Verilator observation.
+    """
     source = Path(source)
     initial_bytes = source.read_bytes()
+    if expected_source_sha256 is not None:
+        if not isinstance(expected_source_sha256, str) or not _SHA256_HEX.fullmatch(expected_source_sha256):
+            raise ValueError(
+                f"Malformed expected_source_sha256 {expected_source_sha256!r}: "
+                "expected 64 hexadecimal digits."
+            )
+        expected = expected_source_sha256.lower()
+        actual = hashlib.sha256(initial_bytes).hexdigest()
+        if expected != actual:
+            raise ValueError(
+                f"Source SHA-256 pin mismatch for {source}: "
+                f"expected {expected}, actual {actual}."
+            )
     digest = hashlib.sha256(initial_bytes).digest()
     evidence = observe_sv_top(
         [source], top, protocol="wishbone-classic", roles=roles,

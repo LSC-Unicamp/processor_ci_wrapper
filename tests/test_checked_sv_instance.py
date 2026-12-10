@@ -1,9 +1,11 @@
 """Real Verilator evidence through the opt-in checked instance bridge."""
 
 from dataclasses import replace
+import hashlib
 from pathlib import Path
 import shutil
 import tempfile
+from unittest import mock
 import unittest
 
 from core.checked_sv_instance import render_checked_sv_instance
@@ -57,10 +59,11 @@ endmodule
             DirectBinding(wrapper, core) for wrapper, core, _, _, _ in pairs
         ))
 
-    def render(self, *, wrapper=None, plan=None):
+    def render(self, *, wrapper=None, plan=None, expected_source_sha256=None):
         return render_checked_sv_instance(
             self.source, "cpu", roles=self.roles,
             wrapper_spec=wrapper or self.wrapper, plan=plan or self.plan,
+            expected_source_sha256=expected_source_sha256,
         )
 
     def test_full_direct_plan_renders_only_explicit_connections(self):
@@ -72,6 +75,16 @@ endmodule
         self.assertIn(".rst_ni (rst_n)", result.instance)
         self.assertEqual(result.assignments, "")
         self.assertEqual(result.declarations, "")
+
+    def test_exact_source_pin_matches_unpinned_render(self):
+        digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        pinned = self.render(expected_source_sha256=digest)
+        unpinned = self.render()
+        self.assertEqual(pinned.evidence.status, "ok", pinned.evidence.reason)
+        self.assertEqual(pinned.instance, unpinned.instance)
+        self.assertEqual(pinned.assignments, unpinned.assignments)
+        self.assertEqual(pinned.declarations, unpinned.declarations)
+        self.assertIn(".addr_o (core_addr)", pinned.instance)
 
     def test_invalid_bindings_and_first_module_are_rejected(self):
         ports = tuple(replace(port, width=64) if port.name == "core_addr" else port
@@ -91,6 +104,62 @@ endmodule
                                encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "First parsed module 'helper'.*requested top 'cpu'"):
             self.render()
+
+
+class CheckedSVSourcePinTests(unittest.TestCase):
+    """Malformed and stale source pins must fail before observe_sv_top runs."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.source = Path(temporary.name) / "cpu.sv"
+        self.source.write_text("module cpu(input logic clk_i); endmodule\n",
+                               encoding="utf-8")
+        self.before = self.source.read_bytes()
+        self.roles = {"clk_i": "clock"}
+        self.wrapper = InterfaceSpec(
+            "interface-spec/v1", "wishbone-classic",
+            (PortSpec("sys_clk", "input", 1, "clock"),),
+        )
+        self.plan = ConnectionPlan(
+            "connection-plan/v1", (DirectBinding("sys_clk", "clk_i"),),
+        )
+
+    def render(self, *, expected_source_sha256):
+        return render_checked_sv_instance(
+            self.source, "cpu", roles=self.roles,
+            wrapper_spec=self.wrapper, plan=self.plan,
+            expected_source_sha256=expected_source_sha256,
+        )
+
+    def assert_pin_rejected_before_observation(self, pin, pattern):
+        with mock.patch("core.checked_sv_instance.observe_sv_top") as observe:
+            with self.assertRaisesRegex(ValueError, pattern):
+                self.render(expected_source_sha256=pin)
+        observe.assert_not_called()
+        self.assertEqual(self.source.read_bytes(), self.before)
+
+    def test_malformed_pins_are_rejected_before_observation(self):
+        malformed = (
+            1234,
+            "",
+            "deadbeef",
+            "a" * 63,
+            "a" * 65,
+            "g" * 64,
+            "0x" + "0" * 62,
+            "a" * 64 + "\n",
+        )
+        for pin in malformed:
+            with self.subTest(pin=repr(pin)):
+                self.assert_pin_rejected_before_observation(pin, "(?i)malformed")
+
+    def test_stale_pin_is_rejected_before_observation(self):
+        actual = hashlib.sha256(self.before).hexdigest()
+        stale = actual[:-1] + ("1" if actual[-1] != "1" else "2")
+        self.assert_pin_rejected_before_observation(
+            stale, rf"expected {stale}, actual {actual}",
+        )
 
 
 if __name__ == "__main__":
