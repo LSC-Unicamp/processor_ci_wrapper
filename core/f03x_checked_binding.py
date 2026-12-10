@@ -1,0 +1,189 @@
+"""Source-pinned, opt-in F03x overlay binding prerequisite.
+
+This checks the reviewed source and overlay bytes plus their complete declared
+core interface. HDL elaboration is still responsible for VHDL type semantics.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import subprocess
+from pathlib import Path
+
+from core.checked_vhdl_binding import Binding, Port, checked_port_map
+
+SOURCE_REVISION = 'c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81'
+CONFIG_SHA = '35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f'
+PATCH_SHA = '4298791209a68b4aa4b2287d4b37c827a44eb690cfcdd4b2d833736c643f52cf'
+OVERLAY_SHA = 'a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575'
+PREFIX = 'klessydra-f0-3th/'
+SOURCE_HASHES = {
+    'PKG_RiscV_Klessydra_thread_parameters.vhd': '8a1eabc0023616b10222eeee1165be2cb4f352044fac32ea620035c7b6178be9',
+    'PKG_RiscV_Klessydra.vhd': 'e922ee9fa19ca74fc00e9506027f4550733b23a399b3875c0585be33e430c323',
+    'TMR_REG_PKG.vhd': '0d2587a9b7cab13283f3dbb59385d39938591633a12bf113735c1503fd63e604',
+    'STR-Klessydra_top.vhd': '446834e8f051b617c59e2a857b21bfde5f02976d6bf735100f394c9265d7305e',
+    'RTL-Processing_Pipeline_TMR.vhd': 'd9151962de00a2c6ec287ba7e0b2131094246e8458210d6aa683af161b51dcc3',
+    'CMP-TMR_REG.vhd': '447ad9958968bc47126343b11b64f10ec71e9a32d9cd75a867c46a1b1c3d93f5',
+    'RTL-Debug_Unit.vhd': '223c93f81744c73aa4f25d30fea3ede39e9edb6b9bf9610bfd05b48859ab9270',
+    'RTL-Program_Counter_unit_TMR.vhd': '60c6012ed2b9ad50f9eb0d282eb0ef8c3a0e25af75b4612b80e2bbe69089eaa7',
+    'RTL-CSR_Unit_TMR.vhd': 'eb0cd21957c8e3e43bc95ac560937ef058475545b3d37aadcb8930c514a7fa3a',
+}
+# name, direction, width, role, kind, exact reviewed overlay expression.
+# N_EXT_PERF_COUNTERS=0 makes its ascending 0 to 1 range two elements.
+ROWS = [
+    ('clk_i','in',1,'clock','signal','clk_core'),
+    ('clock_en_i','in',1,'clock_enable','constant',"'1'"),
+    ('rst_ni','in',1,'reset_active_low','signal','not rst_core'),
+    ('test_en_i','in',1,'test_enable','constant',"'0'"),
+    ('boot_addr_i','in',32,'boot_address','constant',"(others => '0')"),
+    ('core_id_i','in',4,'core_id','constant',"(others => '0')"),
+    ('cluster_id_i','in',6,'cluster_id','constant',"(others => '0')"),
+    ('instr_req_o','out',1,'instruction_request','signal','core_cyc'),
+    ('instr_gnt_i','in',1,'grant','signal','core_cyc'),
+    ('instr_rvalid_i','in',1,'response_valid','signal','core_ack_mux'),
+    ('instr_addr_o','out',32,'instruction_address','signal','core_addr_raw'),
+    ('instr_rdata_i','in',32,'response_data','signal','core_data_in_mux'),
+    ('data_req_o','out',1,'data_request','signal','data_mem_cyc'),
+    ('data_gnt_i','in',1,'grant','signal','data_mem_cyc'),
+    ('data_rvalid_i','in',1,'response_valid','signal','data_mem_ack_mux'),
+    ('data_we_o','out',1,'data_write_enable','signal','data_mem_we'),
+    ('data_be_o','out',4,'data_byte_enable','signal','data_mem_sel'),
+    ('data_addr_o','out',32,'data_address','signal','data_mem_addr'),
+    ('data_wdata_o','out',32,'data_write_data','signal','data_mem_data_out'),
+    ('data_rdata_i','in',32,'response_data','signal','data_mem_data_in_mux'),
+    ('data_err_i','in',1,'data_error','constant',"'0'"),
+    ('irq_i','in',1,'irq','constant',"'0'"),
+    ('irq_id_i','in',5,'irq_id','constant',"(others => '0')"),
+    ('irq_ack_o','out',1,'irq_ack','open','open'),
+    ('irq_id_o','out',5,'irq_id_output','open','open'),
+    ('irq_sec_i','in',1,'irq_security','constant',"'0'"),
+    ('sec_lvl_o','out',1,'security_level','open','open'),
+    ('debug_req_i','in',1,'debug_request','constant',"'0'"),
+    ('debug_gnt_o','out',1,'debug_grant','open','open'),
+    ('debug_rvalid_o','out',1,'debug_response_valid','open','open'),
+    ('debug_addr_i','in',15,'debug_address','constant',"(others => '0')"),
+    ('debug_we_i','in',1,'debug_write_enable','constant',"'0'"),
+    ('debug_wdata_i','in',32,'debug_write_data','constant',"(others => '0')"),
+    ('debug_rdata_o','out',32,'debug_read_data','open','open'),
+    ('debug_halted_o','out',1,'debug_halted','open','open'),
+    ('debug_halt_i','in',1,'debug_halt','constant',"'0'"),
+    ('debug_resume_i','in',1,'debug_resume','constant',"'0'"),
+    ('fetch_enable_i','in',1,'fetch_enable','constant',"'1'"),
+    ('core_busy_o','out',1,'core_busy','open','open'),
+    ('ext_perf_counters_i','in',2,'external_performance_counters','constant',"(others => '0')"),
+]
+CORE_GENERICS = {
+    'N_EXT_PERF_COUNTERS': ('integer', '0'),
+    'INSTR_RDATA_WIDTH': ('integer', '32'),
+    'N_HWLP': ('integer', '2'),
+    'N_HWLP_BITS': ('integer', '4'),
+}
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _expect_hash(label: str, path: Path, expected: str) -> None:
+    try:
+        actual = _sha(path)
+    except OSError as error:
+        raise ValueError(f'F03x checked binding missing {label}: {path}') from error
+    if actual != expected:
+        raise ValueError(f'F03x checked binding {label} SHA-256 drift: {actual}; expected {expected}')
+
+
+def check_identity(config: Path, patch: Path | None, source: Path, overlay: Path | None,
+                   selected_files: list[str]) -> None:
+    if overlay is None or patch is None:
+        raise ValueError('F03x checked binding requires pinned --vhdl-overlay and configured patch')
+    _expect_hash('config', config, CONFIG_SHA)
+    _expect_hash('patch', patch, PATCH_SHA)
+    _expect_hash('overlay', overlay, OVERLAY_SHA)
+    expected_files = [PREFIX + name for name in SOURCE_HASHES]
+    if selected_files != expected_files:
+        raise ValueError('F03x checked binding selected 9-source list/order drift')
+    result = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=source, capture_output=True, text=True)
+    if result.returncode or result.stdout.strip() != SOURCE_REVISION:
+        raise ValueError(f'F03x checked binding source revision drift: {result.stdout.strip() or result.stderr.strip()}; expected {SOURCE_REVISION}')
+    for name, expected in SOURCE_HASHES.items():
+        _expect_hash('source ' + name, source / PREFIX / name, expected)
+
+
+def _declarations(body: str, label: str) -> dict[str, str]:
+    result = {}
+    for item in re.sub(r'--[^\n]*', '', body).split(';'):
+        item = item.strip()
+        if not item:
+            continue
+        match = re.fullmatch(r'(\w+)\s*:\s*(.+)', item, re.I | re.S)
+        if not match:
+            raise ValueError(f'F03x checked binding unsupported {label} declaration: {item[:80]}')
+        name = match[1].lower()
+        if name in result:
+            raise ValueError(f'F03x checked binding duplicate {label}: {name}')
+        result[name] = re.sub(r'\s+', ' ', match[2].strip()).lower()
+    return result
+
+
+def _parenthesized(text: str, keyword: str) -> str:
+    match = re.search(r'\b' + keyword + r'\s*\(', text, re.I)
+    if not match:
+        raise ValueError(f'F03x checked binding missing {keyword} clause')
+    depth = 1
+    for pos in range(match.end(), len(text)):
+        if text[pos] == '(':
+            depth += 1
+        elif text[pos] == ')':
+            depth -= 1
+            if depth == 0:
+                if not re.match(r'\s*;', text[pos + 1:]):
+                    raise ValueError(f'F03x checked binding malformed {keyword} clause')
+                return text[match.end():pos]
+    raise ValueError(f'F03x checked binding unterminated {keyword} clause')
+
+
+def check_binding(source_top: Path, overlay: Path, selected_generics: dict | None) -> dict[str, str]:
+    if selected_generics != {'PIPELINED_WISHBONE': True}:
+        raise ValueError('F03x checked binding requires selected PIPELINED_WISHBONE=true translation')
+    top = source_top.read_text(encoding='utf-8')
+    overlay_text = overlay.read_text(encoding='utf-8')
+    entity = re.search(r'entity\s+klessydra_f0_3th_core\s+is(.*?)end\s+entity\s+klessydra_f0_3th_core', top, re.I | re.S)
+    instance = re.search(r'u_processor\s*:\s*klessydra_f0_3th_core\s+port\s+map\s*\((.*?)\)\s*;', overlay_text, re.I | re.S)
+    if not entity or not instance:
+        raise ValueError('F03x checked binding missing selected core entity or overlay instance')
+    generics = _declarations(_parenthesized(entity[1], 'generic'), 'generic')
+    expected_generics = {k.lower(): f'{typ} := {value}' for k, (typ, value) in CORE_GENERICS.items()}
+    if generics != expected_generics:
+        raise ValueError(f'F03x checked binding core generic/default drift: {generics}')
+    if re.search(r'\bgeneric\s+map\s*\(', overlay_text[instance.start():overlay_text.find('port map', instance.start())], re.I):
+        raise ValueError('F03x checked binding unexpected core generic override')
+    if not re.search(r'PIPELINED_WISHBONE\s*:\s*boolean\s*:=\s*false', overlay_text, re.I):
+        raise ValueError('F03x checked binding wrapper generic/default drift')
+    declarations = _declarations(_parenthesized(entity[1], 'port'), 'port')
+    expected = {}
+    for name, direction, width, _, _, _ in ROWS:
+        typ = ('std_logic_vector(n_ext_perf_counters to 1)' if name == 'ext_perf_counters_i'
+               else 'std_logic' if width == 1 else f'std_logic_vector({width-1} downto 0)')
+        expected[name] = f'{direction} {typ}'
+    if declarations != expected:
+        for name in dict.fromkeys([*expected, *declarations]):
+            if declarations.get(name) != expected.get(name):
+                raise ValueError(f'F03x checked binding core port declaration drift: {name}: {declarations.get(name)!r}; expected {expected.get(name)!r}')
+    actual_map = {}
+    for item in instance[1].split(','):
+        match = re.fullmatch(r'\s*(\w+)\s*=>\s*(.*?)\s*', item, re.I | re.S)
+        if not match:
+            raise ValueError(f'F03x checked binding unsupported overlay port map item: {item[:80]}')
+        key = match[1].lower()
+        if key in actual_map:
+            raise ValueError(f'F03x checked binding duplicate overlay port: {key}')
+        actual_map[key] = re.sub(r'\s+', ' ', match[2].strip()).lower()
+    expected_map = {row[0]: row[5].lower() for row in ROWS}
+    if actual_map != expected_map:
+        for name in dict.fromkeys([*expected_map, *actual_map]):
+            if actual_map.get(name) != expected_map.get(name):
+                raise ValueError(f'F03x checked binding overlay port map drift: {name}: {actual_map.get(name)!r}; expected {expected_map.get(name)!r}')
+    ports = [Port(n, d, w, r) for n, d, w, r, _, _ in ROWS]
+    bindings = [Binding(n, k, e, w, r) for n, _, w, r, k, e in ROWS]
+    return checked_port_map(ports, bindings)

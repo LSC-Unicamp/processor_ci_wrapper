@@ -28,6 +28,7 @@ from core.preparation_isolation import (
     assert_input_hashes, check_source_links, run_isolated_script,
     selected_input_hashes,
 )
+from core.f03x_checked_binding import check_identity as check_f03x_identity, check_binding as check_f03x_binding
 
 DEFAULT_CONFIG_PATH = '/eda/processor_ci/config'
 PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
@@ -255,6 +256,7 @@ def build_wrapper(
     sv_overlay: str | None = None,
     ghdl_omit_verilator_latches: bool = False,
     ghdl_pipelined_wishbone_generic: bool = False,
+    f03x_checked_binding: bool = False,
 ) -> None:
     config_dir = Path(config).resolve()
     config_path = config_dir / f'{processor}.json'
@@ -273,6 +275,12 @@ def build_wrapper(
     canonical_hashes = selected_input_hashes(
         config_path, config_data, resolved_processor_path, patch_path,
     )
+    if f03x_checked_binding:
+        if processor != 'F03x' or config_data.get('top_module') != 'klessydra_f0_3th_core':
+            raise ValueError('F03x checked binding requires F03x selected klessydra_f0_3th_core')
+        selected = _checked_vhdl_overlay(vhdl_overlay, processor, config_data['top_module'])
+        check_f03x_identity(config_path, patch_path, resolved_processor_path, selected,
+                            config_data.get('files', []))
     # Render and validate away from the caller's known-good wrapper. The
     # staging directory shares its filesystem so os.replace is atomic.
     with tempfile.TemporaryDirectory(prefix='.wrapper-candidate-', dir=output_dir.parent) as staging, \
@@ -300,6 +308,7 @@ def build_wrapper(
                     sv_overlay=sv_overlay,
                     ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
                     ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
+                    f03x_checked_binding=f03x_checked_binding,
                     preparation_output=Path(staging) if needs_preparation else None,
                 )
         finally:
@@ -331,6 +340,7 @@ def _build_wrapper(
     sv_overlay: str | None = None,
     ghdl_omit_verilator_latches: bool = False,
     ghdl_pipelined_wishbone_generic: bool = False,
+    f03x_checked_binding: bool = False,
     preparation_output: Path | None = None,
 ) -> None:
     logging.info('Reading processor configuration...')
@@ -386,6 +396,11 @@ def _build_wrapper(
     )
     if selected_vhdl_generics and 'wrapper_generic_map' in config_data:
         raise ValueError('Reviewed GHDL pipelined translation cannot replace authored wrapper_generic_map')
+    if f03x_checked_binding:
+        if processor != 'F03x' or selected_overlay is None or not is_vhdl:
+            raise ValueError('F03x checked binding requires selected F03x VHDL overlay')
+        check_f03x_binding(Path(processor_path) / 'klessydra-f0-3th/STR-Klessydra_top.vhd',
+                           selected_overlay, selected_vhdl_generics)
 
     logging.info('Processing HDL code...')
 
@@ -904,6 +919,11 @@ def main() -> None:
         action='store_true',
         help='For reviewed F03x/T02x VHDL runs, forward the authored pipelined intent as a typed wrapper generic',
     )
+    parser.add_argument(
+        '--f03x-checked-binding',
+        action='store_true',
+        help='Require complete source-pinned F03x core binding before selected overlay simulation',
+    )
 
     # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
@@ -1041,6 +1061,7 @@ def main() -> None:
         sv_overlay=args.sv_overlay,
         ghdl_omit_verilator_latches=args.ghdl_omit_verilator_latches,
         ghdl_pipelined_wishbone_generic=args.ghdl_pipelined_wishbone_generic,
+        f03x_checked_binding=args.f03x_checked_binding,
     )
 
 
