@@ -1,5 +1,6 @@
 -- Synthetic bus master for the bounded classic SV/VHDL response comparison.
--- The VHDL verification_tb stops at the signature request, before tohost.
+-- The stock VHDL verification_tb stops at the signature request; the
+-- test-only tohost testbench observes the complete sequence.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -20,7 +21,7 @@ entity processorci_top is
 end entity processorci_top;
 
 architecture rtl of processorci_top is
-  type state_t is (idle, store_word, load_word, signature, finished);
+  type state_t is (idle, store_word, load_word, signature, tohost, finished);
   signal state : state_t := idle;
 begin
   process(all)
@@ -51,6 +52,12 @@ begin
         core_we <= '1';
         core_addr <= x"0000003C";
         core_data_out <= x"00000005";
+      when tohost =>
+        core_cyc <= '1';
+        core_stb <= '1';
+        core_we <= '1';
+        core_addr <= x"000000FC";
+        core_data_out <= x"C0DEF00D";
       when others => null;
     end case;
   end process;
@@ -80,7 +87,8 @@ begin
         case state is
           when store_word => state <= load_word;
           when load_word => state <= signature;
-          when signature => state <= finished;
+          when signature => state <= tohost;
+          when tohost => state <= finished;
           when others => null;
         end case;
       elsif state = idle then
