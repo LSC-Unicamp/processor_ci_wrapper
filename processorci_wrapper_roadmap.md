@@ -1,5 +1,15 @@
 # ProcessorCI Wrapper — Development Roadmap
 
+> **Implementation resumption (2026-12-10):** The user resumed Wrapper work
+> under the existing frozen WRAP-01/02/03 and M1–M4 gates. Bounded OpenCode
+> assignments use `ic-qwen4/qwen4-35b-a3b`, with at most five Qwen 4 workers
+> active at once. The Wrapper supervisor reviews and integrates each result;
+> `coordination/phase-scope-policy-v5.md` and `coordination/testing-policy-v3.md`
+> still govern scope and validation. Neutral `core-config/v1` version `1.1.0`
+> is the intended standard across ProcessorCI tools. Wrapper's flat-config
+> production path remains a migration target under CFG-02 and WRAP-02, using
+> the shared contract resolver rather than a separate Wrapper core schema.
+
 Project-manager progress tracker: [Wrapper checklist](docs/project-progress-checklist.md). Update its accepted sub-items and evidence as implementation commits land; keep phase and M1–M4 gates open until their full criteria pass.
 
 **Status:** Active plan; implementation and evidence tracked in `docs/wrapper-coordination.md`

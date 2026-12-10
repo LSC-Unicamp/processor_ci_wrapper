@@ -1,5 +1,16 @@
 # Wrapper work coordination
 
+## Resumption and model routing — 2026-12-10
+
+The user resumed the frozen Wrapper roadmap and selected OpenCode
+`ic-qwen4/qwen4-35b-a3b` for bounded implementation, with at most five Qwen 4
+workers active concurrently. This supersedes earlier Gemma and Nemotron
+worker choices; their accepted implementation evidence remains valid. The
+supervisor retains the scope freeze, focused testing budget, serial
+review/integration, and event-driven ORCA completion rules. The shared
+`core-config/v1` revision `1.1.0` is the target standard across ProcessorCI;
+the Wrapper flat-input production path requires a reviewed CFG-02 migration.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.
