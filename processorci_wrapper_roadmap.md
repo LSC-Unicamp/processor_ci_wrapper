@@ -587,6 +587,12 @@ width or role mismatch fails at the named binding and a missing role never
 produces a plan-ready spec. This is test-only evidence; production generation
 and M2 remain open.
 
+Commit `1e8f7b9` adds an opt-in SV generator guard for an explicitly mapped
+controller output whose bare processor-port identifier is absent from the
+parsed module ports. Strict mapping raises an actionable error at that
+fallback; default generation retains its legacy mutation/default behavior.
+This does not activate typed mapping in `main.py` or close M2.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
