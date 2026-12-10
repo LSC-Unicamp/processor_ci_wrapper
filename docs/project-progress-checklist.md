@@ -171,6 +171,7 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 - [ ] Run real GHDL mapping/runtime parity only after equivalent accepted-event/response evidence exists; retain signature-only status until then.
 - [ ] Audit Wishbone timing and AXI/AHB protocol adapters, explicit unsupported protocols, byte versus word addresses, 32/64-bit widths/masks, reset and separate/unified memories using independent protocol fixtures.
 - [x] Characterize existing SV `ahb_to_wishbone` SINGLE read/write under delayed ACK with an independent held-request edge oracle. One pinned Verilator compile and two six-edge runs show `wb_cyc/stb` fall at both unacknowledged wait edges, while a diagnostic scripted ACK later raises `HREADYOUT`; the result is a reproduced `held_request_violation`, not a supported AHB transfer. `c2a91a0`, [trace and limits](p4a-ahb-single-handshake-2026-12-10.md); adapter correction and wider P4-A qualification remain open.
+- [x] Add default-off `HOLD_SINGLE_REQUEST` to the SV AHB adapter and test default and enabled instances under the same delayed-ACK SINGLE read/write stimulus. The enabled instance holds `wb_cyc/stb` and accepted control through both wait edges, then produces one completion with the expected read data; the default reproduces the prior violation. `f15f905`, [SHA and edge evidence](p4a-ahb-held-request-optin-2026-12-10.md); burst/full AHB behavior, production selection, P4-A and CFG-02 parity remain open.
 
 ## Phase 5 / WRAP-03 — ProcessorCI Tests and consumer handoff (open)
 
