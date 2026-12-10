@@ -252,7 +252,7 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             self.assertEqual(result["status"], "compile_error")
             self.assertEqual(result["command"], cmd)
 
-    def test_strict_rejects_caller_assertion_disabling_tokens(self) -> None:
+    def test_strict_rejects_forbidden_caller_tokens(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             paths = self._setup(root)
@@ -286,7 +286,8 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             # Each forbidden token in either caller list raises before
             # _run_capture, creates no fresh build path, and leaves an
             # existing build/build marker untouched.
-            for token in ("--no-assert", "--no-assert-case"):
+            for token in ("--no-assert", "--no-assert-case",
+                          "--bbox-unsup", "--no-stop-fail"):
                 for source in ("extra_flags", "include_flags"):
                     label = f"{source}-{token.strip('-')}"
 
@@ -318,6 +319,24 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             self.assertEqual(
                 compat_cmd[compat_cmd.index("--Mdir") + 2], "--no-assert"
             )
+
+            # Both newly forbidden tokens still pass through either caller
+            # list in compatibility mode, at their original argv positions.
+            for token in ("--bbox-unsup", "--no-stop-fail"):
+                for source in ("extra_flags", "include_flags"):
+                    flags = {source: [token]}
+                    compat_result, compat_run = self._capture(paths, **flags)
+                    compat_cmd = compat_run.call_args.args[0]
+                    self.assertEqual(compat_result["status"], "compile_error")
+                    self.assertEqual(compat_result["command"], compat_cmd)
+                    if source == "extra_flags":
+                        self.assertEqual(
+                            compat_cmd[compat_cmd.index("--Mdir") + 2], token
+                        )
+                    else:
+                        self.assertEqual(
+                            compat_cmd[compat_cmd.index("-CFLAGS") - 2], token
+                        )
 
             # Strict still appends one benign user define unchanged.
             strict_result, strict_run = self._capture(
