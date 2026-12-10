@@ -575,6 +575,12 @@ caller explicitly supplies classic protocol and every port role. Missing
 metadata remains unknown and unsupported datatypes/directions are reported;
 production mapping, broader hierarchy/type extraction and M2 remain open.
 
+Commit `7df828b` adds a pure role-evidence topology summary over the internal
+typed `InterfaceSpec`: explicit instruction plus data roles remain distinct
+regardless of legacy `two_memory`, unified roles are separate, and partial or
+mixed evidence stays unknown/unsupported. Physical backing storage is always
+unknown in this result. Pinned-core topology verification and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
