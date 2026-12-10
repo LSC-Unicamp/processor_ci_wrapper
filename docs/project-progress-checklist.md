@@ -170,6 +170,7 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 - [ ] Reconcile the frozen effective `--work=work` baseline against the new neorv32 source-library assignment, classify other pinned libraries and prepared-source/frontend flags, obtain reviewed selected CPU generics and typed bus connections, then prove positive/negative pinned-core memory responses and signature/transaction behavior through the final harness. `WRAP-02-T2` and CFG-02 equivalence remain open.
 - [ ] Run real GHDL mapping/runtime parity only after equivalent accepted-event/response evidence exists; retain signature-only status until then.
 - [ ] Audit Wishbone timing and AXI/AHB protocol adapters, explicit unsupported protocols, byte versus word addresses, 32/64-bit widths/masks, reset and separate/unified memories using independent protocol fixtures.
+- [x] Characterize existing SV `ahb_to_wishbone` SINGLE read/write under delayed ACK with an independent held-request edge oracle. One pinned Verilator compile and two six-edge runs show `wb_cyc/stb` fall at both unacknowledged wait edges, while a diagnostic scripted ACK later raises `HREADYOUT`; the result is a reproduced `held_request_violation`, not a supported AHB transfer. `c2a91a0`, [trace and limits](p4a-ahb-single-handshake-2026-12-10.md); adapter correction and wider P4-A qualification remain open.
 
 ## Phase 5 / WRAP-03 — ProcessorCI Tests and consumer handoff (open)
 
