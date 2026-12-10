@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/ahblite_to_wishbone.sv"
-ADAPTER_SHA256 = "610ddf680b005194dfaf9da12ee95e456ae2ed94695eeaffef2524164581bcb1"
+ADAPTER_SHA256 = "3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d"
 READ_VALUE = 0xA5C31D72
 WRITE_VALUE = 0x63B4E219
 
@@ -39,7 +39,7 @@ module tb;
   integer consecutive = 0, grants = 0, edge_no = 0, mode;
   logic stable = 0;
 
-  ahb_to_wishbone #(.HOLD_SINGLE_REQUEST(1'b1)) dut (
+  ahb_to_wishbone #(.HOLD_SINGLE_REQUEST(1'b1), .REQUIRE_VALID_HTRANS(1'b1)) dut (
     .HCLK, .HRESETn, .HADDR, .HTRANS, .HWRITE, .HSIZE, .HBURST,
     .HPROT, .HLOCK, .HWDATA, .HREADY, .HRDATA, .HREADYOUT, .HRESP,
     .wb_cyc, .wb_stb, .wb_we, .wb_wstrb, .wb_adr, .wb_dat_w,

@@ -1,7 +1,8 @@
 module ahb_to_wishbone #(
     parameter ADDR_WIDTH = 32,
     parameter DATA_WIDTH = 32,
-    parameter bit HOLD_SINGLE_REQUEST = 1'b0
+    parameter bit HOLD_SINGLE_REQUEST = 1'b0,
+    parameter bit REQUIRE_VALID_HTRANS = 1'b0
 )(
     input logic                   HCLK,
     input logic                   HRESETn,
@@ -40,7 +41,7 @@ module ahb_to_wishbone #(
 
     // AHB access condition
     logic ahb_access;
-    assign ahb_access = (HTRANS[1] || HWRITE) && HREADY;
+    assign ahb_access = (REQUIRE_VALID_HTRANS ? HTRANS[1] : (HTRANS[1] || HWRITE)) && HREADY;
     logic ready;
 
     // Response and read data
