@@ -32,6 +32,38 @@ class SystemVerilogExpressionMappingTests(unittest.TestCase):
         self.assertNotIn("logic core_ack;", declarations)
 
 
+class StrictMappingCheckTests(unittest.TestCase):
+    HEADER = """module cpu(
+      input logic clk,
+      output logic req_o
+    );"""
+
+    def test_strict_mapping_rejects_unknown_bare_identifier_and_accepts_valid_bindings(self) -> None:
+        mapping = {'core_cyc': 'ghost_o'}
+        with self.assertRaisesRegex(ValueError, 'core_cyc') as raised:
+            generate_instance(self.HEADER, mapping, strict_mapping=True)
+        self.assertIn('ghost_o', str(raised.exception))
+        self.assertEqual(mapping, {'core_cyc': 'ghost_o'})
+
+        instance, assignments, _ = generate_instance(
+            self.HEADER, {'core_cyc': 'req_o'}, strict_mapping=True,
+        )
+        self.assertIn('.req_o (core_cyc)', instance)
+        self.assertNotIn('assign core_cyc', assignments)
+
+        _, assignments, _ = generate_instance(
+            self.HEADER, {"core_cyc": "(1'b1)"}, strict_mapping=True,
+        )
+        self.assertIn("assign core_cyc = (1'b1);", assignments)
+
+    def test_default_mapping_path_keeps_historical_fallback_for_unknown_identifier(self) -> None:
+        mapping = {'core_cyc': 'ghost_o'}
+        _, assignments, _ = generate_instance(self.HEADER, mapping)
+
+        self.assertIsNone(mapping['core_cyc'])
+        self.assertIn('assign core_cyc = 1;', assignments)
+
+
 class VhdlGenericMappingTests(unittest.TestCase):
     def test_nested_generic_type_keeps_later_declarations_and_override(self) -> None:
         header = """entity cpu is

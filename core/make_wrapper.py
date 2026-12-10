@@ -353,6 +353,7 @@ def generate_instance(
     second_memory: bool = False,
     instance_name: str = 'u_instancia',
     use_adapter: bool = False,
+    strict_mapping: bool = False,
 ):
     """
     Gera uma instância Verilog/SystemVerilog a partir de um `module` (com suporte a parâmetros).
@@ -364,6 +365,9 @@ def generate_instance(
     - Entradas terminadas em _en ou _valid -> 1'b1
     - Debug/trace inputs -> 1'b0
     - Saídas/inout sem match -> ()
+    - strict_mapping=True: binding a required controller output to a bare
+      identifier that is not a port of the module raises ValueError instead
+      of silently mutating the mapping and falling back to the default assign.
     """
     header = _extract_verilog_module_header(code)
     if not header:
@@ -444,6 +448,7 @@ def generate_instance(
     mapping_keys = list(mapping.keys())
 
     if not use_adapter:
+        parsed_port_names = {name for _, name, _ in ports}
         for key in controller_signals_non_open_keys:
             if key not in mapping_keys:
                 assign_list.append(
@@ -462,8 +467,15 @@ def generate_instance(
             elif (
                 isinstance(mapping[key], str)
                 and is_identifier(mapping[key])
-                and mapping[key] not in {name for _, name, _ in ports}
+                and mapping[key] not in parsed_port_names
             ):
+                if strict_mapping:
+                    raise ValueError(
+                        f'Strict mapping check failed: wrapper signal {key!r} '
+                        f'is bound to unknown processor port identifier '
+                        f'{mapping[key]!r}, which is not a declared port of '
+                        f'module {module_name!r}.'
+                    )
                 mapping[key] = None
                 assign_list.append(
                     f'assign {key} = {controller_signals_non_open.get(key, 0)};'
