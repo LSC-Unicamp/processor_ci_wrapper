@@ -689,4 +689,12 @@ signature and final tohost writes fails the same oracle at the branch address.
 This is a non-ISA, test-side branch/jump evidence slice; production remains
 smoke-only and the original M1 workload/qualification gates remain open.
 
+Commit `b1bf432` adds a synthetic response-driven arithmetic fixture. Two
+accepted reads supply operands to a 32-bit sum; the computed write and
+readback, then actual signature and final tohost writes, match six exact
+selected-port events and six response completions under real Verilator. A
+`+1` mutation preserves signature/tohost but fails the same oracle at the
+first changed write data. This is test-side ALU-like evidence without RISC-V
+ISA correctness, named production promotion or M1 closure.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
