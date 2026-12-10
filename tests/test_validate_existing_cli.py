@@ -16,7 +16,7 @@ Coverage:
   ``signature_missing`` JSON, same preservation guarantees;
 * one mocked check: generation is never called, the validator receives the
   caller-ordered inputs with a fresh temporary build directory, and a
-  missing wrapper or VHDL wrapper is rejected before any validator/build
+  missing wrapper or unsupported wrapper suffix is rejected before any validator/build
   activity.
 
 The two real runs are the only Verilator builds in this focused test file
@@ -291,18 +291,18 @@ class ValidateRouteMockedTests(unittest.TestCase):
             patched.assert_not_called()
         self.assertIn('existing wrapper file', stderr.getvalue())
 
-        # --- (3) VHDL wrapper: rejected before validator/build activity. ---
-        with tempfile.TemporaryDirectory(prefix='wrapper-validate-vhdl-') as temp:
-            vhdl = Path(temp) / 'wrapper.vhd'
-            vhdl.write_text('entity wrapper is end entity;\n', encoding='utf-8')
+        # --- (3) Unsupported wrapper suffix: rejected before validator/build activity. ---
+        with tempfile.TemporaryDirectory(prefix='wrapper-validate-suffix-') as temp:
+            unsupported = Path(temp) / 'wrapper.txt'
+            unsupported.write_text('unsupported wrapper\n', encoding='utf-8')
             stderr = io.StringIO()
             with ExitStack() as stack:
                 guards = _start_generation_guards(stack)
                 validator = stack.enter_context(
                     mock.patch.object(main, 'validate_wrapper_simulation'))
                 stack.enter_context(mock.patch.object(sys, 'argv', [
-                    'main.py', '--validate', '-p', 'synthetic_vhdl',
-                    '--wrapper-path', str(vhdl),
+                    'main.py', '--validate', '-p', 'synthetic_unsupported',
+                    '--wrapper-path', str(unsupported),
                 ]))
                 with redirect_stderr(stderr):
                     with self.assertRaises(SystemExit) as exit_info:
@@ -311,7 +311,7 @@ class ValidateRouteMockedTests(unittest.TestCase):
             validator.assert_not_called()
             for patched in guards.values():
                 patched.assert_not_called()
-        self.assertIn('VHDL', stderr.getvalue())
+        self.assertIn('requires a .sv, .vhd or .vhdl wrapper', stderr.getvalue())
 
     def test_generation_route_still_requires_processor_path(self) -> None:
         """Legacy behavior: without --validate, -P/--processor-path stays required."""

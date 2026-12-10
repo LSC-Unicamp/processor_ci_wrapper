@@ -661,7 +661,7 @@ def _run_validate_route(
 ) -> None:
     """Deterministic, model-free P0-C validation of an existing wrapper.
 
-    This SystemVerilog-only route hands the existing wrapper straight to the
+    This route hands the existing wrapper straight to the
     structured ``validate_wrapper_simulation`` validator. It never calls
     build_wrapper, source preparation, patching, model inference or
     generation, and it compiles in a fresh TemporaryDirectory instead of the
@@ -675,22 +675,27 @@ def _run_validate_route(
             f'--validate requires an existing wrapper file: {args.wrapper_path}'
         )
     suffix = wrapper.suffix.lower()
-    if suffix in ('.vhd', '.vhdl'):
+    is_vhdl = suffix in ('.vhd', '.vhdl')
+    if suffix != '.sv' and not is_vhdl:
         parser.error(
-            '--validate supports SystemVerilog wrappers only; '
-            f'VHDL wrapper rejected: {wrapper}'
+            f'--validate requires a .sv, .vhd or .vhdl wrapper: {wrapper}'
         )
-    if suffix != '.sv':
-        parser.error(
-            f'--validate requires a .sv SystemVerilog wrapper: {wrapper}'
-        )
+    if is_vhdl and args.simulation_mode == 'strict':
+        parser.error('--simulation-mode strict is not supported for VHDL')
+    if is_vhdl and args.data_memory_file is not None:
+        parser.error('--data-memory-file is not supported for VHDL')
 
     rtl_files = []
     for entry in args.rtl_file or []:
         path = Path(entry)
         if not path.is_file():
             parser.error(f'--rtl-file does not exist or is not a file: {entry}')
-        if path.suffix.lower() in ('.vhd', '.vhdl'):
+        source_is_vhdl = path.suffix.lower() in ('.vhd', '.vhdl')
+        if is_vhdl and not source_is_vhdl:
+            parser.error(
+                f'--validate requires VHDL .vhd/.vhdl --rtl-file sources for a VHDL wrapper: {entry}'
+            )
+        if not is_vhdl and source_is_vhdl:
             parser.error(
                 '--validate supports SystemVerilog sources only; '
                 f'VHDL source rejected: {entry}'
@@ -718,7 +723,7 @@ def _run_validate_route(
         'include_flags': include_flags,
         'extra_flags': list(args.extra_flag or []),
         'wrapper_path': os.path.abspath(str(wrapper)),
-        'is_vhdl': False,
+        'is_vhdl': is_vhdl,
         'second_memory': bool(args.second_memory),
         'simulation_mode': args.simulation_mode,
     }
@@ -857,7 +862,7 @@ def main() -> None:
         help='For reviewed F03x/T02x VHDL runs, forward the authored pipelined intent as a typed wrapper generic',
     )
 
-    # Explicit P0-C validation route for an already-existing SystemVerilog
+    # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
     # route ignores them and keeps its own required/defaults unchanged.
     parser.add_argument(
@@ -870,13 +875,13 @@ def main() -> None:
     parser.add_argument(
         '--wrapper-path',
         type=str,
-        help='(--validate) Existing SystemVerilog .sv wrapper file to validate',
+        help='(--validate) Existing .sv, .vhd or .vhdl wrapper file to validate',
     )
     parser.add_argument(
         '--rtl-file',
         action='append',
         default=None,
-        help='(--validate) SystemVerilog source file; repeatable, used in '
+        help='(--validate) Source file matching the wrapper HDL; repeatable, used in '
              'caller order',
     )
     parser.add_argument(
