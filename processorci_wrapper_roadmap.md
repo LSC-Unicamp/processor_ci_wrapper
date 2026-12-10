@@ -593,6 +593,14 @@ parsed module ports. Strict mapping raises an actionable error at that
 fallback; default generation retains its legacy mutation/default behavior.
 This does not activate typed mapping in `main.py` or close M2.
 
+Commit `8632650` composes fresh real Verilator JSON top-port evidence, the
+internal typed direct-binding preflight and opt-in strict SV instance rendering
+for a single-file fixed-width synthetic top. A complete explicit plan renders
+without implicit assignments or declarations; width mismatch, unknown core
+port and a helper module before the requested top fail closed. Parameterized
+headers and unsupported port declarations remain outside this bridge. There
+is no `main.py` switch, pinned-core binding, adapter or M2 closure.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
