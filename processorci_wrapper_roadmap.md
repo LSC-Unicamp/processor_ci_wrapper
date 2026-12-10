@@ -690,6 +690,16 @@ the first changed `wdata` and returns the wrong readback. Both production
 results stay signature smoke-only with no named directed promotion. This
 advances the final-state evidence slice without ISA or M1 qualification.
 
+Commit `f684625` adds an explicit named split-final-state profile to the
+Wrapper-local directed gate. Each immutable profile now carries selected
+accepted-event and complete response plans plus comparison policy. The split
+profile requires the extra core read response at cycle 12 as well as five
+selected data-memory events: a positive named run passes, a wrong write fails
+the selected oracle, and a core-response-only mutation fails the response
+plan while the selected oracle passes. Unnamed runs remain signature smoke;
+classic and masked-delay results are preserved. This is synthetic-only and
+does not close M1 or qualify VHDL or real cores.
+
 Commit `d67c886` adds a synthetic response-driven control-flow fixture. A
 returned condition word selects the taken address, and a second returned word
 supplies the jump target; the exact five-event plan and response monitor pass
