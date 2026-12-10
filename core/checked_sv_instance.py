@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import re
-from typing import Mapping
+from typing import Mapping, Sequence
 
 from core.interface_plan import ConnectionPlan, InterfaceSpec, validate_direct_plan
 from core.make_wrapper import (
@@ -41,12 +41,14 @@ def render_checked_sv_instance(
     plan: ConnectionPlan,
     parameter_overrides: Mapping[str, int] | None = None,
     expected_source_sha256: str | None = None,
+    support_sources: Sequence[Path] = (),
 ) -> CheckedSVInstance:
-    """Render a fully explicit, fixed-width, one-file direct instance candidate.
+    """Render a fully explicit, fixed-width direct instance candidate.
 
     When ``expected_source_sha256`` is supplied, it must be 64 hexadecimal
-    digits and must match the SHA-256 of the source bytes read at entry;
+    digits and must match the SHA-256 of the top source bytes read at entry;
     malformed or stale pins are rejected before any Verilator observation.
+    Ordered support sources are used only for Verilator observation.
     """
     source = Path(source)
     initial_bytes = source.read_bytes()
@@ -63,15 +65,21 @@ def render_checked_sv_instance(
                 f"Source SHA-256 pin mismatch for {source}: "
                 f"expected {expected}, actual {actual}."
             )
-    digest = hashlib.sha256(initial_bytes).digest()
+    sources = (source, *(Path(path) for path in support_sources))
+    resolved = tuple(path.resolve() for path in sources)
+    if len(set(resolved)) != len(resolved):
+        raise ValueError("Duplicate SystemVerilog source path.")
+    snapshots = (initial_bytes, *(path.read_bytes() for path in sources[1:]))
+    digests = tuple(hashlib.sha256(contents).digest() for contents in snapshots)
     evidence = observe_sv_top(
-        [source], top, protocol="wishbone-classic", roles=roles,
+        sources, top, protocol="wishbone-classic", roles=roles,
         parameter_overrides=parameter_overrides,
     )
+    for path, digest in zip(sources, digests):
+        if hashlib.sha256(path.read_bytes()).digest() != digest:
+            raise ValueError(f"Source changed during port evidence extraction: {path}.")
     if evidence.status != "ok" or evidence.interface is None:
         raise ValueError(f"Port evidence {evidence.status}: {evidence.reason}")
-    if hashlib.sha256(source.read_bytes()).digest() != digest:
-        raise ValueError("Source changed during port evidence extraction.")
 
     code = initial_bytes.decode("utf-8")
     header = _extract_verilog_module_header(code)
