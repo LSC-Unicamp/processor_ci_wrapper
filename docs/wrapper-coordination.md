@@ -128,6 +128,31 @@ via ORCA. Branch `gabcro/wrapper-memory-harness-qwen4` retains `d415ba4`.
 This accepts split-port trace evidence for the SV harness. The remaining
 variable-latency profile, broader M1 and CFG-02 migration gates stay open.
 
+## WRAP-01 / M1 consecutive masked transactions accepted — 2026-12-10
+
+Accepted `dc2751c` adds one test variant of the pinned synthetic T4
+fixture. The existing SV validation entry point compiles the real
+`verification_top.sv` and `Memory` with `ACK_DELAY_CYCLES=2`; only the
+test selects the added masked store and response tracing. The core port
+holds `cyc` and `stb` from cycle 12 through cycle 40, completing five
+requests at cycles 16, 22, 28, 34 and 40. At address `0x20`, a full write
+seeds `0xA1B2C3D4` and an overwrite with mask `0xA` and value
+`0x11223344` yields the read response `0x11B233D4`. The exact accepted
+plan also checks the final signature and tohost writes. The test-side
+response monitor verifies stable stalled fields. The validator's result
+remains signature smoke.
+
+Verilator 5.054 validation: `python -m unittest discover -s tests -p
+test_regression_fixtures.py -k delayed_harness -q` passed in 5.435 s.
+The same command with `-k named_directed_workload` passed in 10.854 s,
+including its existing zero-delay positive and extra-write runs. In a
+disposable copy of the internal SV responder, bypassing the delayed byte
+mask made readback return `0x11223344`. The regression failed at accepted
+event index 2 on `rdata`. The diff check passed. Production sources, the
+ibex fixture and its saved comparison are identical to the prior checkpoint,
+so the reviewed ibex final-job evidence still applies. The remaining M1
+variable-latency and range/alignment gates and CFG-02 remain open.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.
