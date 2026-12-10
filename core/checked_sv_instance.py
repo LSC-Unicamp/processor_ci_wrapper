@@ -1,0 +1,112 @@
+"""Opt-in, direct-only SystemVerilog instance rendering from typed port evidence."""
+
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+import re
+from typing import Mapping
+
+from core.interface_plan import ConnectionPlan, InterfaceSpec, validate_direct_plan
+from core.make_wrapper import (
+    _extract_verilog_module_header,
+    _split_top_level_commas,
+    generate_instance,
+)
+from core.verilator_port_evidence import PortEvidence, observe_sv_top
+
+
+@dataclass(frozen=True)
+class CheckedSVInstance:
+    instance: str
+    assignments: str
+    declarations: str
+    evidence: PortEvidence
+
+
+_PORT_DECLARATION = re.compile(
+    r"(input|output)\s+(?:(?:wire|logic|reg|bit)\s+)?"
+    r"(?:\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*)?"
+    r"([A-Za-z_]\w*)\s*\Z"
+)
+_INSTANCE_PORT = re.compile(r"^(\s*)\.([A-Za-z_]\w*)\s*\([^\n]*\)(,?)$", re.MULTILINE)
+
+
+def render_checked_sv_instance(
+    source: Path,
+    top: str,
+    *,
+    roles: Mapping[str, str],
+    wrapper_spec: InterfaceSpec,
+    plan: ConnectionPlan,
+    parameter_overrides: Mapping[str, int] | None = None,
+) -> CheckedSVInstance:
+    """Render a fully explicit, fixed-width, one-file direct instance candidate."""
+    source = Path(source)
+    initial_bytes = source.read_bytes()
+    digest = hashlib.sha256(initial_bytes).digest()
+    evidence = observe_sv_top(
+        [source], top, protocol="wishbone-classic", roles=roles,
+        parameter_overrides=parameter_overrides,
+    )
+    if evidence.status != "ok" or evidence.interface is None:
+        raise ValueError(f"Port evidence {evidence.status}: {evidence.reason}")
+    if hashlib.sha256(source.read_bytes()).digest() != digest:
+        raise ValueError("Source changed during port evidence extraction.")
+
+    code = initial_bytes.decode("utf-8")
+    header = _extract_verilog_module_header(code)
+    if header is None:
+        raise ValueError(f"Missing parseable module header for requested top {top!r}.")
+    module_name, params_block, ports_block = header
+    if module_name != top:
+        raise ValueError(
+            f"First parsed module {module_name!r} is not requested top {top!r}."
+        )
+    if params_block.strip() or parameter_overrides:
+        raise ValueError("Unsupported parameterized header or parameter override for checked rendering.")
+
+    observed = {port.name: port for port in evidence.interface.ports}
+    parsed: dict[str, tuple[str, int]] = {}
+    for chunk in _split_top_level_commas(ports_block):
+        match = _PORT_DECLARATION.fullmatch(chunk.strip())
+        if match is None:
+            raise ValueError(f"Unsupported fixed-width port declaration: {chunk.strip()!r}.")
+        direction, msb, lsb, name = match.groups()
+        width = abs(int(msb) - int(lsb)) + 1 if msb is not None else 1
+        if name in parsed:
+            raise ValueError(f"Duplicate parsed port {name!r}.")
+        parsed[name] = (direction, width)
+    if set(parsed) != set(observed) or any(
+        parsed[name] != (port.direction, port.width) for name, port in observed.items()
+    ):
+        raise ValueError("Unsupported header: parsed ports differ from Verilator port evidence.")
+
+    issues = validate_direct_plan(evidence.interface, wrapper_spec, plan)
+    if issues:
+        first = issues[0]
+        raise ValueError(f"{first.code} at {first.path}: {first.message}")
+    by_port = {binding.core_port: binding.wrapper_signal for binding in plan.bindings}
+    if set(by_port) != set(observed):
+        missing = sorted(set(observed) - set(by_port))
+        raise ValueError(f"Unbound core ports are unsupported: {missing!r}.")
+
+    mapping = {binding.wrapper_signal: binding.core_port for binding in plan.bindings}
+    instance, assignments, declarations = generate_instance(
+        code, mapping, strict_mapping=True,
+    )
+    if assignments or declarations:
+        raise ValueError("Unsupported implicit assignments or declarations from instance generator.")
+
+    rendered_ports: list[str] = []
+
+    def bind(match: re.Match[str]) -> str:
+        indent, name, comma = match.groups()
+        rendered_ports.append(name)
+        if name not in by_port:
+            raise ValueError(f"Generator emitted undeclared port {name!r}.")
+        return f"{indent}.{name} ({by_port[name]}){comma}"
+
+    instance = _INSTANCE_PORT.sub(bind, instance)
+    if len(rendered_ports) != len(observed) or set(rendered_ports) != set(observed):
+        raise ValueError("Generator port list differs from Verilator port evidence.")
+    return CheckedSVInstance(instance, assignments, declarations, evidence)
