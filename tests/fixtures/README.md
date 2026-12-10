@@ -1,6 +1,6 @@
-# Wrapper regression fixtures — all SYNTHETIC
+# Wrapper regression fixtures and pinned binding input
 
-Every fixture in this directory is **SYNTHETIC**: an explicit, model-free regression fixture. No external core commit, RTL repo, Ollama, or network access is required. Synthetic fixtures cannot count as a real core regression; they are pinned regression cases only.
+The executable wrapper fixture subdirectories in this directory are **SYNTHETIC** model-free regressions. They cannot count as real-core behavior. The root-level `f03x_typed_vhdl_binding.json` is a separate pinned **real-core-derived binding projection** from the selected F03x source and overlay; it is not executable RTL, and its focused equality test requires the pinned local RV-Bench checkout. Neither kind of fixture alone qualifies real-core behavior.
 
 ## Purpose
 These fixtures are used by `tests/test_regression_fixtures.py`. They exercise the **real** validation logic in `core/hdl_process.py` (`validate_wrapper_simulation`): Verilator compilation, simulation execution, `_parse_signature` (full address + data match), and observed BUS trace evidence. The legacy fixtures remain signature-only by default. The new `directed_workload` fixture uses the explicitly named opt-in classic profile and a production response/plan gate; it does not qualify a real core.
