@@ -581,4 +581,10 @@ defines and warning suppressions; explicit caller flags remain visible, and
 VHDL strict requests fail early. This command-construction increment does not
 establish strict runtime behavior or close the frozen strictness item.
 
+Commit `3fa7b19` supplies one real Verilator strict runtime check: an opt-in
+synthetic assertion fails in strict mode and the same named directed workload
+passes under the default compatibility command. Five exact warning classes
+observed in the synthetic harness/fixture are waived for this test only. The
+broader strictness, caller-flag, per-test reporting and M1 criteria remain open.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
