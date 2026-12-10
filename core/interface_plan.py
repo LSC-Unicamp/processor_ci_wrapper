@@ -1,0 +1,150 @@
+"""Typed, direct-only interface connection preflight.
+
+This module validates a proposed mapping without inferring connections or
+rendering HDL. Callers must resolve every required connection explicitly.
+"""
+
+from dataclasses import dataclass
+import re
+
+
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_DIRECTIONS = frozenset({"input", "output"})
+_ROLES = frozenset({"instruction", "data", "unified", "clock", "reset", "other"})
+
+
+@dataclass(frozen=True)
+class PortSpec:
+    name: str
+    direction: str
+    width: int
+    role: str
+    required: bool = True
+
+
+@dataclass(frozen=True)
+class InterfaceSpec:
+    schema_version: str
+    protocol: str
+    ports: tuple[PortSpec, ...]
+
+
+@dataclass(frozen=True)
+class DirectBinding:
+    wrapper_signal: str
+    core_port: str
+    operation: str = "identity"
+
+
+@dataclass(frozen=True)
+class ConnectionPlan:
+    schema_version: str
+    bindings: tuple[DirectBinding, ...]
+
+
+@dataclass(frozen=True)
+class PlanIssue:
+    code: str
+    path: str
+    message: str
+
+
+def validate_direct_plan(
+    core: InterfaceSpec, wrapper: InterfaceSpec, plan: ConnectionPlan
+) -> tuple[PlanIssue, ...]:
+    """Return ordered issues for a classic Wishbone identity mapping."""
+    issues: list[PlanIssue] = []
+
+    def add(code: str, path: str, message: str) -> None:
+        issues.append(PlanIssue(code, path, message))
+
+    def inspect_spec(label: str, spec: InterfaceSpec) -> dict[str, PortSpec]:
+        if spec.schema_version != "interface-spec/v1":
+            add("unsupported_version", f"{label}.schema_version",
+                "Expected interface-spec/v1.")
+        if spec.protocol != "wishbone-classic":
+            add("unsupported_protocol", f"{label}.protocol",
+                "Only wishbone-classic direct bindings are supported.")
+
+        ports: dict[str, PortSpec] = {}
+        for index, port in enumerate(spec.ports):
+            path = f"{label}.ports[{index}]"
+            if not isinstance(port.name, str) or not _IDENTIFIER.fullmatch(port.name):
+                add("invalid_name", f"{path}.name", "Port name must be a nonempty HDL identifier.")
+            elif port.name in ports:
+                add("duplicate_name", f"{path}.name", f"Port {port.name!r} is already declared.")
+            else:
+                ports[port.name] = port
+
+            if port.direction not in _DIRECTIONS:
+                add("invalid_direction", f"{path}.direction", "Direction must be input or output.")
+            if type(port.width) is not int or port.width <= 0:
+                add("invalid_width", f"{path}.width", "Width must be a positive integer.")
+            if port.role not in _ROLES:
+                add("invalid_role", f"{path}.role", "Role must be an explicit supported role.")
+        return ports
+
+    core_ports = inspect_spec("core", core)
+    wrapper_ports = inspect_spec("wrapper", wrapper)
+    if plan.schema_version != "connection-plan/v1":
+        add("unsupported_version", "plan.schema_version", "Expected connection-plan/v1.")
+
+    seen_core: set[str] = set()
+    seen_wrapper: set[str] = set()
+    referenced_core: set[str] = set()
+    referenced_wrapper: set[str] = set()
+    for index, binding in enumerate(plan.bindings):
+        path = f"bindings[{index}]"
+        wrapper_port = wrapper_ports.get(binding.wrapper_signal)
+        core_port = core_ports.get(binding.core_port)
+
+        if wrapper_port is None:
+            add("unknown_wrapper_signal", f"{path}.wrapper_signal",
+                f"Wrapper signal {binding.wrapper_signal!r} is not declared.")
+        else:
+            referenced_wrapper.add(binding.wrapper_signal)
+        if core_port is None:
+            add("unknown_core_port", f"{path}.core_port",
+                f"Core port {binding.core_port!r} is not declared.")
+        else:
+            referenced_core.add(binding.core_port)
+
+        if binding.operation != "identity":
+            add("unsupported_operation", f"{path}.operation",
+                "Only identity direct bindings are supported.")
+
+        if core_port is not None:
+            if binding.core_port in seen_core:
+                add("duplicate_core_port", f"{path}.core_port",
+                    f"Core port {binding.core_port!r} has more than one binding.")
+            else:
+                seen_core.add(binding.core_port)
+        if wrapper_port is not None:
+            if binding.wrapper_signal in seen_wrapper:
+                add("duplicate_wrapper_signal", f"{path}.wrapper_signal",
+                    f"Wrapper signal {binding.wrapper_signal!r} has more than one binding.")
+            else:
+                seen_wrapper.add(binding.wrapper_signal)
+
+        if core_port is None or wrapper_port is None:
+            continue
+        if core_port.direction != wrapper_port.direction:
+            add("direction_mismatch", path,
+                f"{binding.core_port!r} and {binding.wrapper_signal!r} have different directions.")
+        if core_port.width != wrapper_port.width:
+            add("width_mismatch", path,
+                f"{binding.core_port!r} and {binding.wrapper_signal!r} have different widths.")
+        if core_port.role != wrapper_port.role:
+            add("role_mismatch", path,
+                f"{binding.core_port!r} and {binding.wrapper_signal!r} have different roles.")
+
+    for index, port in enumerate(core.ports):
+        if port.required and port.direction == "input" and port.name not in referenced_core:
+            add("unbound_required_core_input", f"core.ports[{index}].name",
+                f"Required core input {port.name!r} has no binding.")
+    for index, port in enumerate(wrapper.ports):
+        if port.required and port.direction == "output" and port.name not in referenced_wrapper:
+            add("unbound_required_wrapper_output", f"wrapper.ports[{index}].name",
+                f"Required wrapper output {port.name!r} has no binding.")
+
+    return tuple(issues)
