@@ -11,6 +11,28 @@ review/integration, and event-driven ORCA completion rules. The shared
 `core-config/v1` revision `1.1.0` is the target standard across ProcessorCI;
 the Wrapper flat-input production path requires a reviewed CFG-02 migration.
 
+The local OpenCode model list exposes that exact Qwen 4 ID with 131,072-token
+context. Its request body was set to `enable_thinking=true`, and an
+authenticated bounded probe returned a visible thinking block and `READY`.
+The dedicated ORCA Run is `run_5433fbe16615`; no active workers were found in
+the previous Wrapper or newly created Run before dispatch. Two separate clean
+children were created from accepted `d41b737`, staying below the five-worker
+cap:
+
+- `task_bbd597200b87` / `ctx_af1d13b18830`: medium-risk WRAP-02/CFG-02
+  read-only neutral effective-job input projection in
+  `core/neutral_input.py` and one synthetic focused test file. It must not
+  switch production `main.py` or claim CFG-02 equality.
+- `task_6a479cd2a16b` / `ctx_73afbc5ea3ad`: high-risk WRAP-01 opt-in
+  deterministic delayed ACK memory responder in `internal/memory.sv` and one
+  real Verilator test file. Default zero-delay behavior must remain intact;
+  harness selection and M1 qualification remain separate.
+
+Both dispatch receipts confirmed `agent=opencode`,
+`model=ic-qwen4/qwen4-35b-a3b`, and `state=ready`. The supervisor will review
+the isolated diffs, run focused validation only where needed, and integrate
+accepted changes serially. No result from either child is accepted yet.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.
