@@ -1,6 +1,7 @@
 // Synthetic WRAP-01-T4 bus workload. This is not a processor ISA test.
 // Store, read back, emit the legacy signature, then write the reserved tohost
 // marker. INJECT_EXTRA adds one wrong accepted write after the signature.
+// TEST_MASKED_STORE inserts a partial overwrite before readback.
 module processorci_top (
     input  logic        sys_clk,
     input  logic        rst_n,
@@ -14,7 +15,7 @@ module processorci_top (
     input  logic        core_ack
 );
     typedef enum logic [2:0] {
-        IDLE, STORE, LOAD, SIGNATURE, EXTRA, TOHOST, DONE
+        IDLE, STORE, LOAD, SIGNATURE, EXTRA, TOHOST, DONE, MASKED_STORE
     } state_t;
     state_t state, next_state;
 
@@ -43,8 +44,25 @@ module processorci_top (
                 core_sel = 4'b1111;
                 core_addr = 32'h0000_0020;
                 core_data_out = 32'hA1B2_C3D4;
+                if (core_ack) begin
+`ifdef TEST_MASKED_STORE
+                    next_state = MASKED_STORE;
+`else
+                    next_state = LOAD;
+`endif
+                end
+            end
+`ifdef TEST_MASKED_STORE
+            MASKED_STORE: begin
+                core_cyc = 1'b1;
+                core_stb = 1'b1;
+                core_we = 1'b1;
+                core_sel = 4'b1010;
+                core_addr = 32'h0000_0020;
+                core_data_out = 32'h1122_3344;
                 if (core_ack) next_state = LOAD;
             end
+`endif
             LOAD: begin
                 core_cyc = 1'b1;
                 core_stb = 1'b1;

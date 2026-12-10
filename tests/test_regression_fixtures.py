@@ -28,12 +28,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.hdl_process import validate_wrapper_simulation  # noqa: E402
 from core.directed_workload import WORKLOAD_ID  # noqa: E402
 from core.transaction_oracle import ExpectedEvent, compare  # noqa: E402
+from core.wishbone_response_monitor import monitor  # noqa: E402
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
@@ -370,6 +372,50 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertEqual((bad['response_count'], bad['accepted_count'],
                           bad['completion_count']), (5, 5, 1))
         self.assertIn('index 3', bad['reason'])
+
+    def test_delayed_harness_preserves_unselected_write_bytes(self) -> None:
+        """Consecutive requests keep both selected and unselected lanes observable."""
+        with (
+            tempfile.TemporaryDirectory(prefix='wrapper-delayed-masked-') as directory,
+            patch.dict('os.environ', {'TRACE_WB_EDGES': '1'}),
+        ):
+            result = validate_wrapper_simulation(
+                'delayed_masked_store', [], [],
+                extra_flags=['-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2', '-DTEST_MASKED_STORE'],
+                wrapper_path=fixture_path('directed_workload'),
+                build_dir=directory, simulation_cycles=46, timeout=120,
+            )
+
+        self.assertEqual((result['status'], result['stage']), ('pass', 'runtime'),
+                         result['reason'])
+        self.assertTrue(result['signature_found'])
+        self.assertTrue(result['smoke_only'])
+
+        expected = [
+            ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 16),
+            ExpectedEvent('core', True, 0x20, 0xA, 0x11223344, 0, 22),
+            ExpectedEvent('core', False, 0x20, 0xF, 0, 0x11B233D4, 28),
+            ExpectedEvent('core', True, 0x3C, 0xF, 0x5, 0, 34),
+            ExpectedEvent('core', True, 0xFC, 0xF, 0xC0DEF00D, 0, 40),
+        ]
+        stdout = result['stdout_tail']
+        accepted = compare(expected, stdout)
+        self.assertEqual(accepted.status, 'pass', accepted.reason)
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 5),))
+        self.assertEqual(response.completions[2].rdata, 0x11B233D4)
+
+        completion_cycles = {event.cycle for event in expected}
+        active_edges = [
+            (int(cycle), int(ack))
+            for ack, cycle in re.findall(
+                r'^WB_EDGE:core,1,1,1,([01]),.+,(\d+)$', stdout, re.MULTILINE,
+            )
+        ]
+        self.assertEqual(active_edges, [
+            (cycle, int(cycle in completion_cycles)) for cycle in range(12, 42, 2)
+        ])
 
 
 if __name__ == "__main__":
