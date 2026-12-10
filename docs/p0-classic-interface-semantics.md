@@ -95,8 +95,9 @@ open (`docs/active-phase0-1-2-4-freeze-ledger.md:3,23`).
   success is smoke-only; the production directed validator reports
   `unsupported` because it lacks equivalent response-edge evidence
   (`core/hdl_process.py:516-538,552-556`). A separate synthetic test-side
-  SV/GHDL store/load response prefix is accepted at `4da30b3`; it does not
-  change that production status. The VHDL Memory model acknowledges
+  SV/GHDL store/load response prefix `4da30b3` and test-only four-event
+  tohost comparison `f3e36b8` are accepted; neither changes that production
+  status. The VHDL Memory model acknowledges
   combinationally, ignores byte enables and has no strict-address or delay
   parameters (`internal/memory.vhd:95-124`;
   `docs/wrapper-coordination.md:229`).
