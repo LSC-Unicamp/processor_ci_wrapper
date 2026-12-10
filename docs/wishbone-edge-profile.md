@@ -21,5 +21,29 @@ address truncation. It suppresses ACK and writes for an invalid request.
 When sampled at a rising edge, a misaligned or out-of-range request ends
 the simulation with an explicit fatal diagnostic and a nonzero exit.
 
-The parameter defaults to zero for the existing SV harness. Seeded per-port
-wait scheduling and VHDL evidence are separate M1 work.
+The parameter defaults to zero for the existing SV harness.
+
+## Seeded SV memory wait states
+
+The SV harness passes `WRAPPER_MEMORY_ACK_DELAY_CYCLES` to each memory
+instance. A zero seed gives the existing fixed delay, including zero for
+combinational ACK. Set `WRAPPER_CORE_MEMORY_ACK_DELAY_SEED` and
+`WRAPPER_DATA_MEMORY_ACK_DELAY_SEED` to configure the two ports independently.
+An enabled seed is a nonzero unsigned 32-bit value and requires a positive
+delay bound `B`.
+
+Each instance starts with its configured seed. The next state is computed
+with xorshift32, using left shift 13, right shift 17 and left shift 5, in
+that order. On first sampling a request at rising edge `N`, the responder
+latches `D = 1 + (next_state % B)`. It presents ACK immediately before
+rising edge `N + D` and completes the transfer there. Only completion
+advances the seed state. Idle edges, stalled edges, and withdrawal before
+completion do not advance it. A new simulation starts each instance at
+its configured seed. The existing fixed-delay response rules apply to
+accepted data and writes.
+
+The synthetic split fixture fixes `B=5`. Core seed 2 gives waits of
+4 and 1, with completions at trace cycles 20 and 24. Data seed 5 gives
+waits of 1 and 5, with completions at cycles 14 and 26. Trace cycles count
+half-period iterations, so consecutive rising edges are two trace cycles
+apart. Both ports hold the request through its individual ACK edge.

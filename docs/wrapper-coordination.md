@@ -186,6 +186,40 @@ harness uses the parameter default. Seeded per-port wait scheduling,
 real-core behavioral qualification, VHDL evidence, M1 and CFG-02 remain
 open.
 
+## WRAP-01 / M1 seeded SV per-port waits accepted — 2026-12-10
+
+Accepted `cb68fa0` adds an optional seed to each SV Memory instance and
+threads independent seeds through the two existing harness ports. The
+responder latches a wait of 1 through the configured positive bound at
+first sample and advances its sequence only on the accepting ACK edge.
+Withdrawal and idle edges preserve the next draw. The no-seed responder
+continues to use the existing fixed or combinational timing.
+
+At bound 5 the exact synthetic split-port plan observes the data write
+and read at trace cycles 14 and 26 with seed 5, and the core write and read
+at trace cycles 20 and 24 with seed 2. Both ports first present a request
+at trace cycle 12. The monitor checks the per-port holds, ACK edges and
+readback values. A direct seed-2 responder test withdraws one request
+before its ACK and waits idle before presenting another. Two runs of the
+same executable observe exactly a write ACK at rising edge 13 and a
+read ACK at edge 18 with data `0x12345678`.
+
+- `python -m unittest discover -s tests -p test_accepted_bus_trace.py -q`
+  passed eight real Verilator cases in 45.973 s, including the fixed-delay
+  split-port and classic trace regressions.
+- `python -m unittest discover -s tests -p test_memory_response_delay.py -q`
+  passed six real Verilator cases in 18.231 s, including combinational,
+  fixed, strict address, and seeded cancellation/repeatability checks.
+- A disposable testbench with seed 2 and delay bound 0 exited at startup
+  with the expected seed/bound diagnostic.
+- The pinned default ibex rerun matched ordered inputs, wrapper digest,
+  normalized preprocess/final commands and directories, return codes
+  and signature-smoke result, using the same committed Discover evidence.
+
+This closes the seeded wait-state acceptance for the synthetic classic
+SV profile. Broader M1 workload/strictness checks, real-core behavior,
+VHDL parity and CFG-02 migration remain open.
+
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
 Accepted production commit `d0b9d48` lets an explicit VHDL `connections` value supply named members of an input record, rendered as a VHDL aggregate, and lets `main.py` forward an explicit `wrapper_generic_map` to the final validation harness. Empty/invalid record member expressions fail before rendering; GHDL checks the aggregate against the actual package record type. No authored neorv32 config or frozen effective-input baseline changed.
