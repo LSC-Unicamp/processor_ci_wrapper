@@ -607,6 +607,13 @@ synthetic classic bus bindings. Separate pure preflight negatives report a
 width mismatch and an unknown required core input. This checks generated SV
 syntax only; runtime, pinned cores, production use and M2 remain open.
 
+Commit `02049f7` adds an optional caller-supplied SHA-256 pin for that bridge's
+single SV source file. A malformed or stale pin fails before Verilator port
+observation; a matching pin renders the same instance as the unpinned path,
+and the existing post-observation source-change guard stays in place. This
+does not check a canonical config digest, a multi-file RTL closure or an
+isolated candidate output, and does not close M2.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
