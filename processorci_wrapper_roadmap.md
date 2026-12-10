@@ -687,6 +687,13 @@ The exact first architecturally differing instruction and response-level trace
 are unavailable. This is partial P0-A/P1-C evidence only; neither the Phase 0
 failure baseline nor M1's two-case gate is closed.
 
+Commit `d4a05bd` adds one bounded response-edge observation to that same
+historical ACT I-addi candidate. At the first store address `0x00008360`,
+request/grant/memory ACK are high before the next rising edge, while the
+historical core-facing response-valid stays low after it. The first
+architectural divergence and a second real case remain open, so P0-A/P1-C
+and M1 are still partial.
+
 Commit `a5cdff9` adds an explicitly named synthetic response-driven arithmetic
 profile with a six-event accepted/response plan. The positive real Verilator
 run clears smoke-only only under its explicit workload ID; the same-ID +1
