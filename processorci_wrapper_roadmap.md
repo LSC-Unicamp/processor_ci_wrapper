@@ -550,4 +550,11 @@ The work below retains WRAP-01/02/03 and Phases 0–7 above. Every implementatio
 | WRAP-02-T2 | Inspect final `main.py` and `core/hdl_process.py` VHDL paths against a generic-bearing fixture: compare `generic_map`, effective GHDL `--work`, library tags, frontend flags and exact command order. Add real GHDL runtime parity only after equivalent expected-event instrumentation exists. | Existing five-case API capture does not prove final argv or VHDL behavior. VHDL libraries apply only to VHDL. |
 | WRAP-01-T5 / WRAP-03-T1 | After CFG-02 shadow comparisons and coordinator report decision, validate typed port/binding maps against elaborated direction/width/role with explicit nulls, then publish an immutable Wrapper integration report tied to input/source/effective-job digests and artifact references. Test an invalid required input, dual-interface conflict and stale digest. | No new local `core-config/v1` or resolver; generated evidence stays outside the authored core JSON. Inspector remains an independent consumer. |
 
+The M1 responder and SV harness accept an explicit fixed ACK delay
+(`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
+and cancellation. The synthetic split-port harness test verifies both ports
+wait two rising edges and complete once, and the pinned default ibex final
+job reproduces its saved signature-smoke evidence. The existing variable
+latency profile and M1 acceptance criteria remain open.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.

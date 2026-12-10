@@ -97,18 +97,36 @@ was warranted. This is a high-risk responder capability increment, not
 selected production behavior or a variable-latency/split-port protocol pass.
 The existing M1 and Phase 1 requirements remain open.
 
-## Active WRAP-01 / M1 harness wiring assignment — 2026-12-10
+## WRAP-01 / M1 SV delayed memory harness accepted — 2026-12-10
 
 Under the dedicated Wrapper Run `run_e105b9c044ae`, Qwen 4 worker
-`task_ce1dc000029f` / `ctx_721c90e55e39` started in isolated child
-`wrapper-memory-harness-qwen4` from accepted `c6b0340`. The high-risk bounded
-ticket edits only `internal/verification_top.sv` and the existing
-`tests/test_accepted_bus_trace.py`: an opt-in HDL delay define is forwarded
-to both Memory instances, and the real-Verilator split-port fixture checks
-one delayed ACK/completion per port. The default harness command stays
-unchanged. Focused validation budget is the new split-port fixture, the
-unchanged direct Memory delay test and diff check. Worker review, integration
-and the broader variable-latency M1 evidence remain pending.
+`task_ce1dc000029f` / `ctx_721c90e55e39` completed at `d415ba4`. Verilator
+reproduced a default-build regression in that commit. The existing no-ACK
+fixture's Memory has no `ACK_DELAY_CYCLES` parameter, and the harness passed
+it unconditionally. Accepted `cf30f3d` passes the parameter to each harness
+Memory instance only when `WRAPPER_MEMORY_ACK_DELAY_CYCLES` is defined.
+The real internal Memory supplies its own zero-delay default. The delayed
+split-port test observes stable requests on cycles 12 and 14 and exactly one
+completion per port on cycle 16, with one selected `data_mem` accepted event.
+
+- `python -m unittest discover -s tests -p test_accepted_bus_trace.py -q`:
+  seven real Verilator fixtures passed, including default and delayed paths.
+- `python -m unittest discover -s tests -p test_memory_response_delay.py -q`:
+  four real Verilator responder tests passed.
+- The pinned real ibex job reproduced the saved config/source/wrapper
+  digests, ordered preprocessing and final inputs, exact normalized argv
+  and cwd, return codes and signature-smoke result. The old Discover
+  evidence checkout was absent, so the probe read its committed comparison
+  blob `df4c5d844a233686e04ae3b6f248be16faa32412` through a disposable root.
+- The live legacy regeneration test's VexRiscv disposition differs because
+  the checkout contains ignored generated `VexRiscv.v`. All five frozen
+  dispositions reproduced with a disposable checkout at the pinned
+  VexRiscv revision. The three neutral v1.1 projection tests also passed.
+
+The worker's terminal was released and its clean child worktree removed
+via ORCA. Branch `gabcro/wrapper-memory-harness-qwen4` retains `d415ba4`.
+This accepts split-port trace evidence for the SV harness. The remaining
+variable-latency profile, broader M1 and CFG-02 migration gates stay open.
 
 ## WRAP-02-T2 typed response prerequisite — 2026-11-27
 
