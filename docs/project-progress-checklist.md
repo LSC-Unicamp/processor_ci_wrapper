@@ -138,6 +138,7 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 
 ### Remaining WRAP-02 gates
 
+- [x] Gate the pinned F03x overlay through an explicit `--f03x-checked-binding` public generation opt-in: pin the config, patch, nine ordered source bytes/revision and overlay; require `PIPELINED_WISHBONE=true`, all 40 source-declared core ports, reviewed ancillary constants/opens and exact overlay mappings before copying or simulating. Missing/swapped/width/default and pin drift fail; a public nine-source GHDL run reaches signature smoke with the original overlay SHA. `0f7fcd3`, [reviewed evidence](f03x-checked-consumer-2026-12-10.md); VHDL electrical semantics, served addi/store/readback, frozen mapped-job equality, M2 and CFG-02 remain open.
 - [ ] Capture actual generated-wrapper `main.py` argv after deterministic source preparation and mapping for representative SV and VHDL configs, then classify every difference from the API baseline. `WRAP-02-T1b`.
 - [ ] Reconcile the frozen effective `--work=work` baseline against the new neorv32 source-library assignment, classify other pinned libraries and prepared-source/frontend flags, obtain reviewed selected CPU generics and typed bus connections, then prove positive/negative pinned-core memory responses and signature/transaction behavior through the final harness. `WRAP-02-T2` and CFG-02 equivalence remain open.
 - [ ] Run real GHDL mapping/runtime parity only after equivalent accepted-event/response evidence exists; retain signature-only status until then.
