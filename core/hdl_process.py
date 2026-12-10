@@ -6,7 +6,12 @@ import logging
 from pathlib import Path
 from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
-from core.directed_workload import WORKLOAD_ID, assess as assess_directed, result as directed_result
+from core.directed_workload import (
+    KNOWN_WORKLOAD_IDS,
+    WORKLOAD_ID,
+    assess as assess_directed,
+    result as directed_result,
+)
 try:
     from jinja2 import Environment, FileSystemLoader
 except ModuleNotFoundError:
@@ -259,7 +264,7 @@ def validate_wrapper_simulation(
         env['TRACE_ALL_WRITES'] = '1'
     if trace_all_transactions:
         env['TRACE_ALL_TRANSACTIONS'] = '1'
-    if directed_workload == WORKLOAD_ID and not is_vhdl:
+    if directed_workload in KNOWN_WORKLOAD_IDS and not is_vhdl:
         env['TRACE_WB_EDGES'] = '1'
     vcd_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -684,17 +689,24 @@ Memory #(
     transaction_validation = _validate_transactions(sim_proc.stdout)
     if directed_workload is None:
         directed_validation = directed_result('unknown', 'no directed workload selected')
-    elif directed_workload != WORKLOAD_ID:
+    elif directed_workload not in KNOWN_WORKLOAD_IDS:
         directed_validation = directed_result(
             'unsupported', 'unknown directed workload', workload_id=directed_workload
         )
     else:
-        directed_validation = assess_directed(sim_proc.stdout, signature_found=signature_found)
+        # The caller explicitly names the workload; never infer one from
+        # HDL flags or simulation content.
+        directed_validation = assess_directed(
+            sim_proc.stdout, signature_found=signature_found,
+            workload_id=directed_workload,
+        )
 
     if directed_validation['status'] == 'passed':
+        profile = 'classic' if directed_workload == WORKLOAD_ID else 'masked-delay'
         return _result(
             cpu_name, wrapper, config_path, 'pass', 'directed',
-            'Named synthetic classic directed workload passed; not real-core qualification.',
+            f'Named synthetic {profile} directed workload passed; '
+            'not real-core qualification.',
             sim_proc.stdout, sim_proc.stderr, [str(sim_executable)], vcd_path,
             smoke_only=False, signature_found=True,
             transaction_validation=transaction_validation,

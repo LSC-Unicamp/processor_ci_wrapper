@@ -7,10 +7,19 @@ Expected accepted transfers, in order: cycle 12 word write `0xA1B2C3D4` to byte 
 With Verilator flag `-DINJECT_EXTRA`, the same stub inserts an accepted write of `0x9` to `0x24` after the signature and moves tohost to cycle 20. The signature still passes, while the directed gate must return `failed` at the first plan divergence. Both variants use the same memory responder and named profile. A passing result establishes this synthetic directed workload only; it does not qualify a real processor, VHDL, or the shared integration report.
 
 The M1 test selects `-DTEST_MASKED_STORE` and
-`-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2` through the SV validator. The full
+`-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2` through the SV validator under the
+named `synthetic_masked_store_load_tohost_ack2_v1` profile. The full
 write at cycle 16 seeds `0xA1B2C3D4`. A write of `0x11223344` with mask
 `0xA` at cycle 22 replaces byte lanes 3 and 1. The read at cycle 28
 returns `0x11B233D4`, followed by the signature at cycle 34 and tohost at
 cycle 40. Each request has two wait edges before ACK, and consecutive
-requests keep `cyc` and `stb` asserted. The test checks the response monitor
-and exact accepted-event plan independently of the signature-smoke result.
+requests keep `cyc` and `stb` asserted. The named profile's response
+monitor, exact accepted-event plan, exact response comparison, and
+exactly-one-final-tohost gate promote the result to a directed pass and
+clear `smoke_only`. Adding `-DINJECT_EXTRA` keeps the signature and monitor
+passing, but the extra accepted write fails the exact plan at index 4 and
+the result stays smoke-only `directed_failed`. Only this explicitly named
+synthetic directed profile clears `smoke_only` when the full gate passes;
+plain signature success, other workload IDs, real cores, VHDL, ALU/branch/
+jump behavior, separate physical memories, and the shared integration
+report remain unqualified.

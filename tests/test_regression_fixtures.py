@@ -28,12 +28,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.hdl_process import validate_wrapper_simulation  # noqa: E402
-from core.directed_workload import WORKLOAD_ID  # noqa: E402
+from core.directed_workload import (  # noqa: E402
+    MASKED_DELAY_WORKLOAD_ID,
+    WORKLOAD_ID,
+)
 from core.transaction_oracle import ExpectedEvent, compare  # noqa: E402
 from core.wishbone_response_monitor import monitor  # noqa: E402
 
@@ -374,22 +376,49 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertIn('index 3', bad['reason'])
 
     def test_delayed_harness_preserves_unselected_write_bytes(self) -> None:
-        """Consecutive requests keep both selected and unselected lanes observable."""
-        with (
-            tempfile.TemporaryDirectory(prefix='wrapper-delayed-masked-') as directory,
-            patch.dict('os.environ', {'TRACE_WB_EDGES': '1'}),
-        ):
-            result = validate_wrapper_simulation(
+        """Consecutive requests keep both selected and unselected lanes observable.
+
+        The delayed harness runs under the explicitly named masked-delay
+        directed profile: only when the full monitor/accepted-event/
+        response/final-tohost gate passes does the result promote to a
+        directed pass with smoke_only cleared. The same fixture with
+        -DINJECT_EXTRA keeps the signature and monitor passing but breaks
+        the exact plan, so the result stays smoke-only directed_failed.
+        """
+        with tempfile.TemporaryDirectory(prefix='wrapper-delayed-masked-') as directory:
+            build_root = Path(directory)
+            positive = validate_wrapper_simulation(
                 'delayed_masked_store', [], [],
                 extra_flags=['-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2', '-DTEST_MASKED_STORE'],
                 wrapper_path=fixture_path('directed_workload'),
-                build_dir=directory, simulation_cycles=46, timeout=120,
+                build_dir=build_root / 'masked', simulation_cycles=46,
+                directed_workload=MASKED_DELAY_WORKLOAD_ID, timeout=120,
+            )
+            # Negative run: the extra accepted write after the signature moves
+            # tohost to cycle 46, so give the run enough cycles for the final
+            # tohost edge.
+            extra = validate_wrapper_simulation(
+                'delayed_masked_store_extra', [], [],
+                extra_flags=['-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2',
+                             '-DTEST_MASKED_STORE', '-DINJECT_EXTRA'],
+                wrapper_path=fixture_path('directed_workload'),
+                build_dir=build_root / 'masked_extra', simulation_cycles=50,
+                directed_workload=MASKED_DELAY_WORKLOAD_ID, timeout=120,
             )
 
-        self.assertEqual((result['status'], result['stage']), ('pass', 'runtime'),
-                         result['reason'])
-        self.assertTrue(result['signature_found'])
-        self.assertTrue(result['smoke_only'])
+        self.assertEqual((positive['status'], positive['stage']), ('pass', 'directed'),
+                         positive['reason'])
+        self.assertTrue(positive['signature_found'])
+        self.assertFalse(positive['smoke_only'])
+        evidence = positive['directed_validation']
+        self.assertEqual(evidence['status'], 'passed')
+        self.assertEqual(evidence['workload_id'], MASKED_DELAY_WORKLOAD_ID)
+        self.assertEqual((evidence['monitor_status'], evidence['oracle_status']),
+                         ('pass', 'pass'))
+        self.assertEqual((evidence['response_count'], evidence['accepted_count'],
+                          evidence['completion_count']), (5, 5, 1))
+        self.assertEqual(evidence['observed_events'][2]['rdata'], 0x11B233D4)
+        self.assertEqual(evidence['response_events'][2]['rdata'], 0x11B233D4)
 
         expected = [
             ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 16),
@@ -398,7 +427,7 @@ class RegressionFixtureTests(unittest.TestCase):
             ExpectedEvent('core', True, 0x3C, 0xF, 0x5, 0, 34),
             ExpectedEvent('core', True, 0xFC, 0xF, 0xC0DEF00D, 0, 40),
         ]
-        stdout = result['stdout_tail']
+        stdout = positive['stdout_tail']
         accepted = compare(expected, stdout)
         self.assertEqual(accepted.status, 'pass', accepted.reason)
         response = monitor(stdout)
@@ -416,6 +445,22 @@ class RegressionFixtureTests(unittest.TestCase):
         self.assertEqual(active_edges, [
             (cycle, int(cycle in completion_cycles)) for cycle in range(12, 42, 2)
         ])
+
+        # Negative run: signature still found and the monitor still passes,
+        # but the extra accepted write diverges from the exact plan at index
+        # 4, so no promotion is earned.
+        self.assertEqual((extra['status'], extra['stage']), ('directed_failed', 'directed'),
+                         extra['reason'])
+        self.assertTrue(extra['signature_found'])
+        self.assertTrue(extra['smoke_only'])
+        bad = extra['directed_validation']
+        self.assertEqual(bad['status'], 'failed')
+        self.assertEqual(bad['workload_id'], MASKED_DELAY_WORKLOAD_ID)
+        self.assertEqual(bad['monitor_status'], 'pass')
+        self.assertEqual(bad['oracle_status'], 'fail')
+        self.assertEqual((bad['response_count'], bad['accepted_count'],
+                          bad['completion_count']), (6, 6, 1))
+        self.assertIn('index 4', bad['reason'])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,10 @@
-"""Wrapper-local evidence gate for the named synthetic classic workload.
+"""Wrapper-local evidence gate for the named synthetic directed workloads.
 
 This is distinct from the future shared immutable integration report. It does
-not qualify a real core, VHDL, or a different bus timing profile.
+not qualify a real core, VHDL, or a different bus timing profile. Exactly
+two explicitly named synthetic profiles exist; the caller must select one by
+workload ID. The validator never infers or auto-selects a workload from HDL
+flags, trace content, or simulation results.
 """
 
 from __future__ import annotations
@@ -13,8 +16,12 @@ from core.wishbone_response_monitor import monitor
 
 
 WORKLOAD_ID = 'synthetic_classic_store_load_tohost_v1'
+MASKED_DELAY_WORKLOAD_ID = 'synthetic_masked_store_load_tohost_ack2_v1'
 TOHOST_ADDR = 0xFC
 TOHOST_DATA = 0xC0DEF00D
+
+# Explicitly named profiles only. Any other ID stays unsupported.
+KNOWN_WORKLOAD_IDS = (WORKLOAD_ID, MASKED_DELAY_WORKLOAD_ID)
 
 EXPECTED_EVENTS = (
     ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 12),
@@ -22,6 +29,23 @@ EXPECTED_EVENTS = (
     ExpectedEvent('core', True, 0x3C, 0xF, 0x5, 0, 16),
     ExpectedEvent('core', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 18),
 )
+
+# TEST_MASKED_STORE + WRAPPER_MEMORY_ACK_DELAY_CYCLES=2 profile: full store,
+# masked partial overwrite, readback, legacy signature, and the same single
+# final tohost write, one delayed transaction every six cycles.
+MASKED_DELAY_EXPECTED_EVENTS = (
+    ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 16),
+    ExpectedEvent('core', True, 0x20, 0xA, 0x11223344, 0, 22),
+    ExpectedEvent('core', False, 0x20, 0xF, 0, 0x11B233D4, 28),
+    ExpectedEvent('core', True, 0x3C, 0xF, 0x5, 0, 34),
+    ExpectedEvent('core', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 40),
+)
+
+# Profile label per workload ID, used for result reasons only.
+_WORKLOAD_PLANS = {
+    WORKLOAD_ID: (EXPECTED_EVENTS, 'classic'),
+    MASKED_DELAY_WORKLOAD_ID: (MASKED_DELAY_EXPECTED_EVENTS, 'masked-delay'),
+}
 
 
 def result(status: str, reason: str, *, workload_id: str | None = None,
@@ -48,16 +72,27 @@ def result(status: str, reason: str, *, workload_id: str | None = None,
     }
 
 
-def assess(stdout: str, *, signature_found: bool) -> dict:
-    """Require response, exact read/write plan, and one final tohost write."""
+def assess(stdout: str, *, signature_found: bool,
+           workload_id: str = WORKLOAD_ID) -> dict:
+    """Require response, exact read/write plan, and one final tohost write.
+
+    ``workload_id`` explicitly names the directed profile; the accepted-event
+    plan is selected by that ID and never inferred from the simulation
+    output. Unknown IDs remain unsupported.
+    """
+    plan = _WORKLOAD_PLANS.get(workload_id)
+    if plan is None:
+        return result('unsupported', 'unknown directed workload',
+                      workload_id=workload_id)
+    expected_events, profile = plan
     response = monitor(stdout)
     observed, malformed = parse_accepted_events(stdout)
     base = {
-        'workload_id': WORKLOAD_ID,
+        'workload_id': workload_id,
         'monitor_status': response.status,
         'response_count': len(response.completions),
         'accepted_count': len(observed),
-        'expected_events': [asdict(event) for event in EXPECTED_EVENTS],
+        'expected_events': [asdict(event) for event in expected_events],
         'observed_events': [asdict(event) for event in observed],
         'response_events': [asdict(event) for event in response.completions],
     }
@@ -76,15 +111,15 @@ def assess(stdout: str, *, signature_found: bool) -> dict:
         return result('failed', 'final tohost write must occur exactly once',
                       completion_count=len(tohost), **base)
 
-    oracle = compare(EXPECTED_EVENTS, stdout)
+    oracle = compare(expected_events, stdout)
     if oracle.status != 'pass':
         return result('failed', oracle.reason, oracle_status=oracle.status,
                       completion_count=1, **base)
 
-    if len(response.completions) != len(EXPECTED_EVENTS):
+    if len(response.completions) != len(expected_events):
         return result('failed', 'response count differs from expected plan',
                       oracle_status=oracle.status, completion_count=1, **base)
-    for index, (actual, expected) in enumerate(zip(response.completions, EXPECTED_EVENTS)):
+    for index, (actual, expected) in enumerate(zip(response.completions, expected_events)):
         for field in ('port', 'we', 'addr', 'sel', 'cycle'):
             if getattr(actual, field) != getattr(expected, field):
                 return result('failed', f'response {index} mismatches {field}',
@@ -93,5 +128,6 @@ def assess(stdout: str, *, signature_found: bool) -> dict:
         if getattr(actual, data_field) != getattr(expected, data_field):
             return result('failed', f'response {index} mismatches {data_field}',
                           oracle_status=oracle.status, completion_count=1, **base)
-    return result('passed', 'named synthetic classic workload completed with exact responses',
+    return result('passed',
+                  f'named synthetic {profile} workload completed with exact responses',
                   oracle_status=oracle.status, completion_count=1, **base)
