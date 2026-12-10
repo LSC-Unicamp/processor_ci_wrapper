@@ -657,4 +657,12 @@ the first changed `wdata` and returns the wrong readback. Both production
 results stay signature smoke-only with no named directed promotion. This
 advances the final-state evidence slice without ISA or M1 qualification.
 
+Commit `d67c886` adds a synthetic response-driven control-flow fixture. A
+returned condition word selects the taken address, and a second returned word
+supplies the jump target; the exact five-event plan and response monitor pass
+under real Verilator. Inverting the branch decision while retaining accepted
+signature and final tohost writes fails the same oracle at the branch address.
+This is a non-ISA, test-side branch/jump evidence slice; production remains
+smoke-only and the original M1 workload/qualification gates remain open.
+
 **Source and contract rules for every ticket:** one authored operational core JSON; `source_sets.files` is ordered RTL, `source_sets.source_files` is independent authored provenance; stage excludes remove exact entries without reordering and includes append in list order; `include_dirs` is a separate preprocessor path list; VHDL library settings apply only to VHDL; selected build values live in `design.selected_values`, with declarations in shared catalogs. Preserve omission, explicit null and empty values through legacy projection. Classify every shadow mismatch before a consumer migration.
