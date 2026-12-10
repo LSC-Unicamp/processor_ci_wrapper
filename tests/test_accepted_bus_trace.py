@@ -134,6 +134,7 @@ def _compile_and_run(
     reset_at_cycle=None,
     reset_rising_edges=0,
     memory_ack_delay_cycles=None,
+    extra_hdl_flags=(),
 ):
     """Compile verification_top.sv + soc_main.cpp + the given processor +
     memory directly with Verilator, run the simulation, return stdout.
@@ -205,7 +206,7 @@ def _compile_and_run(
             verilator_cmd.append(
                 f'-DWRAPPER_MEMORY_ACK_DELAY_CYCLES={memory_ack_delay_cycles}'
             )
-        verilator_cmd.extend(['-CFLAGS', '-std=c++17'])
+        verilator_cmd.extend([*extra_hdl_flags, '-CFLAGS', '-std=c++17'])
         compile_proc = subprocess.run(
             verilator_cmd, cwd=root, capture_output=True, text=True
         )
@@ -689,6 +690,56 @@ endmodule
         ], stdout)
         self.assertEqual(result.status, 'pass', result.reason)
         self.assertRegex(stdout, r'END_OF_SIM,\d+')
+
+    def test_seeded_memory_waits_are_independent_per_port(self):
+        stdout = _compile_and_run(
+            (FIXTURE_DIR / 'processorci_top_split_seeded.sv').read_text(encoding='utf-8'),
+            (INTERNAL_DIR / 'memory.sv').read_text(encoding='utf-8'),
+            trace_wb_edges=True,
+            second_memory=True,
+            memory_ack_delay_cycles=5,
+            extra_hdl_flags=(
+                '-DWRAPPER_CORE_MEMORY_ACK_DELAY_SEED=2',
+                '-DWRAPPER_DATA_MEMORY_ACK_DELAY_SEED=5',
+            ),
+        )
+
+        # Independent fixed vectors for bound 5: seed 2 waits 4, 1;
+        # seed 5 waits 1, 5. Requests first appear at cycle 12 on both ports.
+        expected = [
+            ExpectedEvent('data_mem', True, 0x44, 0xF, 0x55AA3322, 0, 14),
+            ExpectedEvent('core', True, 0x3C, 0xF, 0x5, 0, 20),
+            ExpectedEvent('core', False, 0x3C, 0xF, 0, 0x5, 24),
+            ExpectedEvent('data_mem', False, 0x44, 0xF, 0, 0x55AA3322, 26),
+        ]
+        response = monitor(stdout)
+        self.assertEqual(response.status, 'pass', response.reason)
+        self.assertEqual(response.port_counts, (('core', 2), ('data_mem', 2)))
+        self.assertEqual([
+            ExpectedEvent(item.port, item.we, item.addr, item.sel,
+                          item.wdata if item.we else 0,
+                          item.rdata if not item.we else 0,
+                          item.cycle)
+            for item in response.completions
+        ], expected)
+
+        edges = _parse_wb_edge_lines(stdout)
+        for port, end_cycle, ack_cycles in (
+            ('core', 24, {20, 24}),
+            ('data_mem', 26, {14, 26}),
+        ):
+            with self.subTest(port=port):
+                active = [
+                    (edge['cycle'], edge['ack'])
+                    for edge in edges
+                    if edge['port'] == port and edge['cyc'] and edge['stb']
+                ]
+                self.assertEqual(active, [
+                    (cycle, int(cycle in ack_cycles)) for cycle in range(12, end_cycle + 1, 2)
+                ])
+
+        selected = compare([event for event in expected if event.port == 'data_mem'], stdout)
+        self.assertEqual(selected.status, 'pass', selected.reason)
 
 
 if __name__ == '__main__':

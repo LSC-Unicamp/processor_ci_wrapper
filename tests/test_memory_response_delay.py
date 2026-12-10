@@ -184,6 +184,56 @@ module tb;
 endmodule
 '''
 
+SEEDED_CANCELLATION_TESTBENCH_SV = '''
+module tb;
+    logic clk = 0;
+    always #5 clk = ~clk;
+
+    logic cyc = 0, we = 0, ack;
+    logic [31:0] addr, wdata, rdata;
+    integer cycle = 0;
+
+    Memory #(.ACK_DELAY_CYCLES(5), .ACK_DELAY_SEED(32'd2)) dut (
+        .clk(clk), .cyc_i(cyc), .stb_i(cyc), .we_i(we), .sel_i(4'hF),
+        .addr_i(addr), .data_i(wdata), .data_o(rdata), .ack_o(ack)
+    );
+
+    always @(posedge clk) begin
+        cycle = cycle + 1;
+        if (ack)
+            $display("SEEDED_ACK:%0d,%b,%08h", cycle, we, rdata);
+    end
+
+    initial begin
+        @(negedge clk);
+        // First sample at edge 2. Withdraw in the last wait cycle before edge 6.
+        cyc = 1;
+        we = 1;
+        addr = 32'h24;
+        wdata = 32'hDEADBEEF;
+        repeat (4) @(negedge clk);
+        cyc = 0;
+
+        // The next request at edge 9 still uses the first four-cycle wait.
+        repeat (3) @(negedge clk);
+        cyc = 1;
+        addr = 32'h20;
+        wdata = 32'h12345678;
+        repeat (5) @(negedge clk);
+        cyc = 0;
+
+        // The read at edge 17 draws the second wait of one cycle.
+        repeat (3) @(negedge clk);
+        cyc = 1;
+        we = 0;
+        repeat (2) @(negedge clk);
+        cyc = 0;
+        repeat (3) @(negedge clk);
+        $finish;
+    end
+endmodule
+'''
+
 _EDGE_RE = re.compile(r'EDGE:(d0|d2),(\d+),([01]),([0-9a-fA-F]{8})')
 _READBACK_RE = re.compile(r'READBACK:(\w+),0x([0-9a-fA-F]{8})')
 
@@ -334,6 +384,21 @@ class MemoryResponseDelayTests(unittest.TestCase):
                     self.assertIn(diagnostic, evidence)
                     self.assertNotIn('STRICT_WRITE_ACK', evidence)
                     self.assertNotIn('WATCHDOG_TIMEOUT', evidence)
+
+    def test_seeded_delay_repeats_without_advancing_on_cancellation_or_idle(self):
+        expected = ['SEEDED_ACK:13,1,00000000', 'SEEDED_ACK:18,0,12345678']
+        with tempfile.TemporaryDirectory(prefix='memory-seeded-cancel-') as td:
+            root = Path(td)
+            executable = _compile_testbench(root, SEEDED_CANCELLATION_TESTBENCH_SV)
+            for run_index in range(2):
+                with self.subTest(run=run_index):
+                    simulation = _run_testbench(executable, root)
+                    self.assertEqual(simulation.returncode, 0, simulation.stderr)
+                    acknowledgments = [
+                        line for line in simulation.stdout.splitlines()
+                        if line.startswith('SEEDED_ACK:')
+                    ]
+                    self.assertEqual(acknowledgments, expected)
 
 
 if __name__ == '__main__':

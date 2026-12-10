@@ -8,7 +8,9 @@ module Memory #(
     // classic non-pipelined Wishbone (one outstanding request, request fields
     // held until ACK). Negative values are rejected at elaboration.
     parameter integer ACK_DELAY_CYCLES = 0,
-    parameter bit STRICT_ADDRESS_CHECKS = 1'b0
+    parameter bit STRICT_ADDRESS_CHECKS = 1'b0,
+    // A nonzero seed makes ACK_DELAY_CYCLES the upper bound for wait states.
+    parameter logic [31:0] ACK_DELAY_SEED = 32'd0
 )(
     input  logic        clk,
 
@@ -61,6 +63,9 @@ module Memory #(
     end
 
     if (ACK_DELAY_CYCLES == 0) begin : gen_zero_delay
+        if (ACK_DELAY_SEED != 32'd0)
+            initial $fatal(1, "Memory: ACK_DELAY_SEED requires positive ACK_DELAY_CYCLES");
+
         // Leitura assíncrona
         for (genvar lane = 0; lane < DATA_WIDTH/32; lane++) begin : READ_LANES
             assign data_o[lane*32 +: 32] = (request_active && !we_i)
@@ -88,16 +93,13 @@ module Memory #(
         // Timing contract (classic non-pipelined Wishbone, one outstanding
         // request, fields held until ACK):
         //   * A request first sampled at rising edge N is captured at N.
-        //   * ack_o is high immediately before rising edge N + ACK_DELAY_CYCLES
-        //     and low at every other cycle.
-        //   * Rising edge N + ACK_DELAY_CYCLES is the single completion edge:
-        //     a byte-masked write commits exactly there (never on a stalled
-        //     edge) and the request retires.
+        //   * With D wait cycles selected at capture, ack_o is high immediately
+        //     before rising edge N + D, the single completion edge.
+        //   * A byte-masked write commits at completion and the request retires.
         //   * If cyc_i/stb_i deassert before the response, the pending request
         //     is canceled without write or ACK.
-        //   * A new request may be accepted again after the completed cycle;
-        //     a one-cycle idle bubble is expected under this profile.
-        localparam int CNT_W = $clog2(ACK_DELAY_CYCLES + 1);
+        //   * The next rising edge can capture a new request.
+        localparam int CNT_W = $clog2(33'(ACK_DELAY_CYCLES) + 33'd1);
 
         logic pending;
         logic [CNT_W-1:0] countdown;
@@ -105,6 +107,28 @@ module Memory #(
         logic [31:0]         addr_q;
         logic [DATA_WIDTH/8-1:0] sel_q;
         logic [DATA_WIDTH-1:0]   data_q;
+        logic [CNT_W-1:0] next_wait_cycles;
+
+        if (ACK_DELAY_SEED == 32'd0) begin : gen_fixed_delay
+            assign next_wait_cycles = CNT_W'(ACK_DELAY_CYCLES);
+        end else begin : gen_seeded_delay
+            logic [31:0] state = ACK_DELAY_SEED;
+            logic [31:0] next_state;
+
+            // xorshift32 gives each Memory instance its own reproducible sequence.
+            always_comb begin
+                next_state = state ^ (state << 13);
+                next_state = next_state ^ (next_state >> 17);
+                next_state = next_state ^ (next_state << 5);
+            end
+            assign next_wait_cycles = CNT_W'(32'd1 + next_state % 32'(ACK_DELAY_CYCLES));
+
+            always_ff @(posedge clk) begin
+                // A canceled or idle request leaves the next draw available.
+                if (ack_o)
+                    state <= next_state;
+            end
+        end
 
         always_ff @(posedge clk) begin
             if (pending) begin
@@ -130,7 +154,7 @@ module Memory #(
             end else if (request_active) begin
                 // First sample of a request: capture fields, start countdown.
                 pending   <= 1'b1;
-                countdown <= CNT_W'(ACK_DELAY_CYCLES);
+                countdown <= next_wait_cycles;
                 we_q    <= we_i;
                 addr_q  <= addr_i;
                 sel_q   <= sel_i;
