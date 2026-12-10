@@ -142,6 +142,48 @@ module tb;
 endmodule
 '''
 
+STRICT_ADDRESS_TESTBENCH_SV = '''
+module tb;
+    logic clk = 0;
+    always #5 clk = ~clk;
+
+    logic cyc = 0, we = 0, ack;
+    logic [7:0] sel = 8'hFF;
+    logic [31:0] addr;
+    logic [63:0] rdata;
+
+    Memory #(.MEMORY_SIZE(68), .DATA_WIDTH(64), .ACK_DELAY_CYCLES(2),
+             .STRICT_ADDRESS_CHECKS(1'b1)) dut (
+        .clk(clk), .cyc_i(cyc), .stb_i(cyc), .we_i(we), .sel_i(sel),
+        .addr_i(addr), .data_i(64'h01234567_89ABCDEF), .data_o(rdata), .ack_o(ack)
+    );
+
+    initial begin
+        if (!$value$plusargs("address=%h", addr))
+            $fatal(1, "missing test address");
+        if ($test$plusargs("low_lanes"))
+            sel = 8'h0F;
+
+        @(negedge clk);
+        cyc = 1;
+        we = 1;
+        do @(posedge clk); while (!ack);
+        $display("STRICT_WRITE_ACK");
+
+        @(negedge clk);
+        we = 0;
+        do @(posedge clk); while (!ack);
+        $display("STRICT_READBACK:0x%016h", rdata);
+        $finish;
+    end
+
+    initial begin
+        #200;
+        $fatal(1, "WATCHDOG_TIMEOUT");
+    end
+endmodule
+'''
+
 _EDGE_RE = re.compile(r'EDGE:(d0|d2),(\d+),([01]),([0-9a-fA-F]{8})')
 _READBACK_RE = re.compile(r'READBACK:(\w+),0x([0-9a-fA-F]{8})')
 
@@ -154,10 +196,9 @@ def _parse(stdout):
     return edges, readback
 
 
-def _compile_and_run(root, timeout=120):
-    (root / 'memory.sv').write_text(MEMORY_SV.read_text(encoding='utf-8'),
-                                    encoding='utf-8')
-    (root / 'tb.sv').write_text(TESTBENCH_SV, encoding='utf-8')
+def _compile_testbench(root, source, timeout=120):
+    shutil.copyfile(MEMORY_SV, root / 'memory.sv')
+    (root / 'tb.sv').write_text(source, encoding='utf-8')
     build_dir = root / 'obj_dir'
     build_dir.mkdir(parents=True, exist_ok=True)
     verilator_cmd = [
@@ -176,11 +217,12 @@ def _compile_and_run(root, timeout=120):
             f'STDOUT:\n{compile_proc.stdout}\n'
             f'STDERR:\n{compile_proc.stderr}'
         )
-    run_proc = subprocess.run(
-        [str(build_dir / 'Vtb')], cwd=root, capture_output=True, text=True,
-        timeout=timeout,
-    )
-    return run_proc
+    return build_dir / 'Vtb'
+
+
+def _run_testbench(executable, root, *args):
+    return subprocess.run([str(executable), *args], cwd=root,
+                          capture_output=True, text=True, timeout=120)
 
 
 @unittest.skipUnless(shutil.which('verilator'), 'Verilator unavailable')
@@ -191,7 +233,8 @@ class MemoryResponseDelayTests(unittest.TestCase):
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory(prefix='memory-response-delay-')
         cls.root = Path(cls._tmp.name)
-        cls.sim = _compile_and_run(cls.root)
+        executable = _compile_testbench(cls.root, TESTBENCH_SV)
+        cls.sim = _run_testbench(executable, cls.root)
         cls.edges, cls.readback = _parse(cls.sim.stdout)
 
     @classmethod
@@ -255,34 +298,42 @@ class MemoryResponseDelayTests(unittest.TestCase):
         $fatal; the simulation must not run to completion."""
         with tempfile.TemporaryDirectory(prefix='memory-negative-delay-') as td:
             root = Path(td)
-            (root / 'memory.sv').write_text(
-                MEMORY_SV.read_text(encoding='utf-8'), encoding='utf-8')
-            (root / 'tb.sv').write_text(
-                TESTBENCH_SV.replace(
-                    'Memory #(.ACK_DELAY_CYCLES(2)) dut_d2',
-                    'Memory #(.ACK_DELAY_CYCLES(-1)) dut_d2'),
-                encoding='utf-8')
-            build_dir = root / 'obj_dir'
-            build_dir.mkdir(parents=True, exist_ok=True)
-            compile_proc = subprocess.run(
-                ['verilator', '--cc', '--exe', '--build', '--timing',
-                 '--main', '-Wno-fatal', '-Wno-DECLFILENAME',
-                 '--top-module', 'tb', '--Mdir', str(build_dir),
-                 'tb.sv', 'memory.sv', '-CFLAGS', '-std=c++17'],
-                cwd=root, capture_output=True, text=True, timeout=120,
+            source = TESTBENCH_SV.replace(
+                'Memory #(.ACK_DELAY_CYCLES(2)) dut_d2',
+                'Memory #(.ACK_DELAY_CYCLES(-1)) dut_d2',
             )
-            self.assertEqual(
-                compile_proc.returncode, 0,
-                'negative-delay TB should still elaborate; $fatal fires at run')
-            run_proc = subprocess.run(
-                [str(build_dir / 'Vtb')], cwd=root, capture_output=True,
-                text=True, timeout=120,
-            )
+            executable = _compile_testbench(root, source)
+            run_proc = _run_testbench(executable, root)
             self.assertNotEqual(run_proc.returncode, 0,
                                 'simulation must abort on negative delay')
             combined = run_proc.stdout + run_proc.stderr
             self.assertIn('ACK_DELAY_CYCLES', combined)
             self.assertNotIn('WATCHDOG_TIMEOUT', combined)
+
+    def test_strict_address_checks_cover_the_full_beat(self):
+        with tempfile.TemporaryDirectory(prefix='memory-strict-address-') as td:
+            root = Path(td)
+            executable = _compile_testbench(root, STRICT_ADDRESS_TESTBENCH_SV)
+
+            last_valid = _run_testbench(executable, root, '+address=3c')
+            self.assertEqual(last_valid.returncode, 0, last_valid.stderr)
+            self.assertIn('STRICT_READBACK:0x0123456789abcdef', last_valid.stdout)
+
+            crossing = 'Memory: out-of-range 8-byte access at 0x00000040 (capacity 68 bytes)'
+            overflow = 'Memory: out-of-range 8-byte access at 0xfffffffc (capacity 68 bytes)'
+            misaligned = 'Memory: misaligned byte address 0x00000012'
+            for address, args, diagnostic in (
+                ('40', ('+low_lanes',), crossing),
+                ('fffffffc', (), overflow),
+                ('12', (), misaligned),
+            ):
+                with self.subTest(address=address):
+                    rejected = _run_testbench(executable, root, f'+address={address}', *args)
+                    evidence = rejected.stdout + rejected.stderr
+                    self.assertNotEqual(rejected.returncode, 0, evidence)
+                    self.assertIn(diagnostic, evidence)
+                    self.assertNotIn('STRICT_WRITE_ACK', evidence)
+                    self.assertNotIn('WATCHDOG_TIMEOUT', evidence)
 
 
 if __name__ == '__main__':

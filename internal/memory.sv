@@ -7,7 +7,8 @@ module Memory #(
     // byte; > 0 enables a bounded pending-request/countdown responder for
     // classic non-pipelined Wishbone (one outstanding request, request fields
     // held until ACK). Negative values are rejected at elaboration.
-    parameter integer ACK_DELAY_CYCLES = 0
+    parameter integer ACK_DELAY_CYCLES = 0,
+    parameter bit STRICT_ADDRESS_CHECKS = 1'b0
 )(
     input  logic        clk,
 
@@ -25,6 +26,32 @@ module Memory #(
 
     localparam BIT_INDEX = $clog2(MEMORY_SIZE) - 1'b1;
     logic [31:0] memory [(MEMORY_SIZE/4)-1:0];
+    logic request_active;
+
+    if (STRICT_ADDRESS_CHECKS) begin : gen_address_checks
+        // The backing store is word-addressed. Check the whole bus beat,
+        // including disabled byte lanes, before truncating the byte address.
+        localparam logic [32:0] BEAT_BYTES = 33'(DATA_WIDTH / 8);
+        localparam logic [32:0] CAPACITY_BYTES = 33'(MEMORY_SIZE);
+        logic word_aligned;
+        logic beat_in_range;
+
+        assign word_aligned = addr_i[1:0] == 2'b00;
+        assign beat_in_range = {1'b0, addr_i} + BEAT_BYTES <= CAPACITY_BYTES;
+        assign request_active = cyc_i && stb_i && word_aligned && beat_in_range;
+
+        always @(posedge clk) begin
+            if (cyc_i && stb_i) begin
+                if (!word_aligned)
+                    $fatal(1, "Memory: misaligned byte address 0x%08h", addr_i);
+                else if (!beat_in_range)
+                    $fatal(1, "Memory: out-of-range %0d-byte access at 0x%08h (capacity %0d bytes)",
+                           BEAT_BYTES, addr_i, CAPACITY_BYTES);
+            end
+        end
+    end else begin : gen_legacy_addressing
+        assign request_active = cyc_i && stb_i;
+    end
 
     // Inicialização da memória com arquivo, se fornecido
     initial begin
@@ -36,16 +63,16 @@ module Memory #(
     if (ACK_DELAY_CYCLES == 0) begin : gen_zero_delay
         // Leitura assíncrona
         for (genvar lane = 0; lane < DATA_WIDTH/32; lane++) begin : READ_LANES
-            assign data_o[lane*32 +: 32] = (cyc_i && stb_i && !we_i)
+            assign data_o[lane*32 +: 32] = (request_active && !we_i)
                 ? memory[(addr_i[BIT_INDEX:2] + lane) % (MEMORY_SIZE/4)] : 32'd0;
         end
 
         // Resposta assíncrona de ACK (igual ao antigo `response`)
-        assign ack_o = cyc_i && stb_i;
+        assign ack_o = request_active;
 
         // Escrita síncrona
         always_ff @(posedge clk) begin
-            if (cyc_i && stb_i && we_i) begin
+            if (request_active && we_i) begin
                 for (int lane = 0; lane < DATA_WIDTH/32; lane++) begin
                     for (int byte_index = 0; byte_index < 4; byte_index++) begin
                         if (sel_i[lane*4 + byte_index])
@@ -81,8 +108,8 @@ module Memory #(
 
         always_ff @(posedge clk) begin
             if (pending) begin
-                if (!cyc_i || !stb_i) begin
-                    // Request withdrawn before the response: cancel it.
+                if (!request_active) begin
+                    // An inactive request cannot complete.
                     pending <= 1'b0;
                 end else if (countdown == CNT_W'(1)) begin
                     // Single completion edge: commit the byte-masked write
@@ -100,7 +127,7 @@ module Memory #(
                 end else begin
                     countdown <= countdown - 1'b1;
                 end
-            end else if (cyc_i && stb_i) begin
+            end else if (request_active) begin
                 // First sample of a request: capture fields, start countdown.
                 pending   <= 1'b1;
                 countdown <= CNT_W'(ACK_DELAY_CYCLES);
@@ -120,7 +147,7 @@ module Memory #(
         // ACK high only in the cycle immediately before the completion edge.
         // Withdrawal suppresses ACK immediately, before the next rising edge
         // clears pending. Otherwise the responder can acknowledge an idle bus.
-        assign ack_o = pending && cyc_i && stb_i && (countdown == CNT_W'(1));
+        assign ack_o = pending && request_active && (countdown == CNT_W'(1));
     end else begin : gen_negative_delay
         initial $fatal(1, "Memory: ACK_DELAY_CYCLES must be non-negative, got %0d",
                        ACK_DELAY_CYCLES);
