@@ -672,6 +672,19 @@ unsupported; selected generics and typed connections, native response timing,
 physical backing storage and executable CFG-02 equality remain open. No
 simulator was run for this read-only topology checkpoint, and M2 stays open.
 
+Commit `a5cdff9` adds an explicitly named synthetic response-driven arithmetic
+profile with a six-event accepted/response plan. The positive real Verilator
+run clears smoke-only only under its explicit workload ID; the same-ID +1
+mutation retains signature and tohost but fails at the computed write. Existing
+named profiles pass focused regression, and unnamed arithmetic stays smoke-only.
+This is a P1-C/M1 validator increment, not ISA or real-core qualification.
+
+Commit `e5ab4a5` adds an opt-in scalar VHDL top-port observer. GHDL semantic
+XML checks original IEEE bit types; GHDL synthesis and Verilator JSON supply
+resolved generic-dependent widths with exact name/order/direction agreement.
+The synthetic positive and missing-role/inout/generic negatives pass focused
+real-tool tests. Native records, production typed binding and M2 remain open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
