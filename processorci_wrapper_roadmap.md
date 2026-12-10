@@ -638,6 +638,15 @@ storage, which remains unknown. This is one pinned-core topology fact, not a
 complete typed plan, adapter, runtime qualification, CFG-02 equivalence or M2
 closure.
 
+Commit `0439b62` records the pinned ibex native timing boundary from source:
+data requests enter the assertion-only pending tracker on `req && gnt`, while
+`rvalid` removes the oldest pending response; payload/error/integrity and
+reset handling have separate source constraints. Instruction and data role
+groups remain distinct, but latency, same-cycle grant/response, complete
+outstanding behavior and physical storage are not proven by this read-only
+analysis. Direct classic Wishbone binding remains unsupported pending a
+protocol adapter and directed positive/negative timing evidence; M2 stays open.
+
 The M1 responder and SV harness accept an explicit fixed ACK delay
 (`a760879`, `bb23992`, `cf30f3d`). Direct memory tests cover masked readback
 and cancellation. The synthetic split-port harness test verifies both ports
