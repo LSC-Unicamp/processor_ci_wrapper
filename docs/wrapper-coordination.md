@@ -2,6 +2,22 @@
 
 ## Resumption and model routing — 2026-12-10
 
+**Supervisor ownership correction (2026-12-10).** The user assigned a
+three-level hierarchy: main `gpt-6-sol` High coordinator → dedicated Wrapper
+`gpt-6-sol` High supervisor → bounded implementation workers. This Wrapper
+supervisor owns source investigation, exact ticket design, worker dispatch,
+diff review, focused validation, serial integration, and Wrapper-local
+roadmap/checklist evidence. The main coordinator owns shared ProcessorCI
+contract decisions and cross-tool coordination. The two Qwen 4 dispatches
+below were launched by the main coordinator before this correction. Their
+results remain isolated in their existing child worktrees; the Wrapper
+supervisor will review and either integrate or reject them, without duplicate
+assignments. Their ORCA Run `run_5433fbe16615` is root-owned, so the main
+coordinator forwards completion mail if this supervisor cannot access it.
+Future Wrapper workers use a separate Wrapper-supervisor-owned Run and remain
+within the five-active-Qwen-worker cap across both Runs. Production continues
+to use legacy flat input pending the frozen CFG-02 comparison gate.
+
 The user resumed the frozen Wrapper roadmap and selected OpenCode
 `ic-qwen4/qwen4-35b-a3b` for bounded implementation, with at most five Qwen 4
 workers active concurrently. This supersedes earlier Gemma and Nemotron
