@@ -12,7 +12,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4lite_to_wishbone.sv"
-ADAPTER_SHA256 = "0e890b1a3fa3211b8075834c4b85b132c8d59c4d680b7f471f31131ffff5522b"
+# The default-off generate branch retains the historical edge behavior after
+# the opt-in adapter was added; pin the complete current source bytes.
+ADAPTER_SHA256 = "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a"
 
 BENCH = r"""
 module tb;
