@@ -22,6 +22,10 @@ from core.hdl_process import (
 from core.interface_resolve import (
     extract_interface_and_memory_ports,
     connect_interfaces,
+    # Accepted strict prompt-selection preflight (929bba9). main.py already
+    # reuses private core helpers (_order_sv_files/_order_vhdl_files), so the
+    # guard reuses the validator instead of duplicating its predicate.
+    _validate_strict_prompt_selection,
 )
 from core.make_wrapper import generate_instance, generate_instance_vhdl, generate_wrapper
 from core.order_files import _order_sv_files, _order_vhdl_files
@@ -371,6 +375,45 @@ def run_config_pre_script(config_data: dict, processor_path: Path,
         )
 
 
+def _strict_preflight_output_is_vhdl(config_data: dict,
+                                     override_hdl_type: bool) -> bool:
+    """Mirror the deterministic HDL-type selection of ``_build_wrapper``.
+
+    Used only by the opt-in strict-bus-type preflight in ``build_wrapper``;
+    the generation route itself keeps its original detection path. Mirrors:
+    ``override_hdl_type`` forces SystemVerilog, otherwise the selected
+    sources decide with ``detect_hdl_type``.
+    """
+    if override_hdl_type:
+        return False
+    selected_entries = (config_data.get('files') or config_data.get('sim_files')
+                        or [])
+    files = [_legacy_source_entry(entry)[0] for entry in selected_entries]
+    return detect_hdl_type(files) == 'vhdl'
+
+
+def _preflight_strict_bus_authored_interface(config_data: dict,
+                                             override_hdl_type: bool) -> None:
+    """Reject unsupported authored interface metadata before any staging.
+
+    Opt-in strict prompt-selection preflight for the generation route. When
+    the flat config authors interface metadata under the same
+    ``interface``/``interface_sv`` selection ``_build_wrapper`` would make,
+    validate it before source preparation, staging, model prompts and wrapper
+    generation. Missing or empty metadata still routes to model extraction;
+    a partial or malformed authored value fails here rather than silently
+    replacing the authored selection with model output.
+    """
+    is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+    interface_info = (
+        config_data.get('interface_sv', config_data.get('interface'))
+        if not is_vhdl else config_data.get('interface')
+    )
+    if interface_info is None or interface_info == {}:
+        return
+    _validate_strict_prompt_selection(interface_info)
+
+
 def build_wrapper(
     config: str,
     processor: str,
@@ -388,8 +431,19 @@ def build_wrapper(
     f03x_checked_binding: bool = False,
     typed_vhdl_binding: str | None = None,
     neutral_core_config: str | None = None,
+    strict_bus_type: bool = False,
 ) -> None:
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
+    if strict_bus_type and (typed_route or vhdl_overlay is not None or
+                            sv_overlay is not None or f03x_checked_binding):
+        # Fail closed: the strict guard classifies prompt-selected model
+        # routes only. Pinned overlay and typed checked routes render
+        # selected artifacts without any interface prompt, so they are not
+        # prompt-selected and the combined flag is rejected instead.
+        raise ValueError(
+            '--strict-bus-type guards the model-generated route only; pinned '
+            'overlay and typed checked routes are not prompt-selected'
+        )
     if typed_route and (not typed_vhdl_binding or not neutral_core_config or not vhdl_overlay):
         raise ValueError('Typed VHDL binding requires manifest, neutral core config and --vhdl-overlay')
     if typed_route and (f03x_checked_binding or ghdl_pipelined_wishbone_generic or
@@ -399,6 +453,13 @@ def build_wrapper(
     config_path = config_dir / f'{processor}.json'
     with open(config_path, 'r', encoding='utf-8') as file:
         config_data = json.load(file)
+
+    if strict_bus_type:
+        # Deterministic authored interface metadata can be rejected before
+        # any staging, source preparation, model prompt or wrapper
+        # generation. Model-extracted metadata is checked right after
+        # extraction inside _build_wrapper.
+        _preflight_strict_bus_authored_interface(config_data, override_hdl_type)
 
     resolved_processor_path = Path(processor_path).resolve()
     output_dir = Path(output).resolve()
@@ -492,6 +553,7 @@ def build_wrapper(
                     ghdl_omit_verilator_latches=ghdl_omit_verilator_latches,
                     ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
                     f03x_checked_binding=f03x_checked_binding,
+                    strict_bus_type=strict_bus_type,
                     typed_receipt=receipt,
                     preparation_output=Path(staging) if needs_preparation else None,
                 )
@@ -530,6 +592,7 @@ def _build_wrapper(
     f03x_checked_binding: bool = False,
     preparation_output: Path | None = None,
     typed_receipt: TypedBindingReceipt | None = None,
+    strict_bus_type: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -767,6 +830,16 @@ def _build_wrapper(
 
     logging.info(f'Detected interface: {interface_and_ports}')
 
+    if strict_bus_type:
+        # Opt-in strict prompt-selection preflight at the generation-route
+        # boundary. Authored metadata was already preflighted before staging
+        # in build_wrapper; this check also covers interface metadata
+        # obtained from the model, which is rejected here immediately after
+        # extraction and before the connection prompt. Authored connections
+        # cannot bypass it. Prompt-selection preflight only; not a protocol
+        # qualification and not final P2-B/P4-A closure.
+        _validate_strict_prompt_selection(interface_and_ports)
+
     logging.info('Connecting interfaces...')
 
     tentativas = 0
@@ -780,7 +853,13 @@ def _build_wrapper(
     while connections is None and tentativas < 3:
         tentativas += 1
         logging.debug(f'Attempt {tentativas} of 3...')
-        connections = connect_interfaces(interface_and_ports, header, model, is_vhdl=is_vhdl)
+        # strict_bus_type is forwarded to the accepted core preflight so the
+        # connection prompt itself is guarded too; the route-level check
+        # above already rejected unsupported metadata before this loop.
+        connections = connect_interfaces(
+            interface_and_ports, header, model, is_vhdl=is_vhdl,
+            strict_bus_type=strict_bus_type,
+        )
 
     if tentativas == 3 and connections is None:
         logging.error('Error parsing JSON')
@@ -1128,6 +1207,15 @@ def main() -> None:
         action='store_true',
         help='Require complete source-pinned F03x core binding before selected overlay simulation',
     )
+    parser.add_argument(
+        '--strict-bus-type',
+        action='store_true',
+        help='Generation route only: reject unsupported or malformed bus_type '
+             'with the strict prompt-selection preflight before interface-connection '
+             'prompts or wrapper generation (authored connections cannot bypass it; '
+             'prompt-selection guard only, not protocol qualification; not '
+             'applicable to --validate)',
+    )
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -1241,6 +1329,15 @@ def main() -> None:
     if args.validate:
         # Validation route: --processor-path, config, model and generation
         # arguments are not required and never run here.
+        if args.strict_bus_type:
+            # Explicit inapplicability choice: the strict guard classifies
+            # prompt-selected generation routes, and --validate is
+            # model-free and preparation-free, so the combination is
+            # rejected instead of silently ignored.
+            parser.error(
+                '--strict-bus-type is a generation-route guard and does not '
+                'apply to the model-free, preparation-free --validate route'
+            )
         if not args.wrapper_path:
             parser.error(
                 'the following arguments are required for --validate: '
@@ -1272,6 +1369,7 @@ def main() -> None:
         f03x_checked_binding=args.f03x_checked_binding,
         typed_vhdl_binding=args.typed_vhdl_binding,
         neutral_core_config=args.neutral_core_config,
+        strict_bus_type=args.strict_bus_type,
     )
 
 
