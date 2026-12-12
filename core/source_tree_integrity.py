@@ -11,6 +11,89 @@ MAX_BYTES = 128 * 1024 * 1024
 MAX_ENTRIES = 4096
 
 
+def selected_source_tree_paths(config_data: dict) -> tuple[str, ...]:
+    """Bound the opt-in route to in-tree authored inputs and include dirs."""
+    if config_data.get("extra_flags") or config_data.get("simulation_extra_flags"):
+        raise RuntimeError("Source-tree integrity rejects unreviewed path-bearing flags")
+    entries = config_data.get("files") or config_data.get("sim_files") or []
+    if not isinstance(entries, list) or not entries:
+        raise RuntimeError("Source-tree integrity requires selected source files")
+    directories = config_data.get("include_dirs", [])
+    if not isinstance(directories, list):
+        raise RuntimeError("Source-tree integrity requires an include_dirs list")
+    include_files = config_data.get("include_files", [])
+    if not isinstance(include_files, list):
+        raise RuntimeError("Source-tree integrity requires an include_files list")
+
+    def relative(name: object) -> str:
+        if (not isinstance(name, str) or not name or "\\" in name or "\x00" in name or
+                name.startswith("/") or any(part in ("", ".", "..") for part in name.split("/"))):
+            raise RuntimeError(f"Source-tree integrity rejects out-of-tree path: {name!r}")
+        return name
+
+    for entry in entries:
+        relative(entry if isinstance(entry, str) else entry.get("file")
+                 if isinstance(entry, dict) else entry)
+    for name in include_files:
+        relative(name)
+    return tuple(relative(name) for name in directories)
+
+
+def copy_verified_source_tree(root: Path, destination: Path,
+                              expected: dict[str, str], include_dirs: tuple[str, ...]) -> None:
+    """Copy only hashed regular files through no-follow directory descriptors."""
+    root = Path(root)
+    destination = Path(destination)
+    destination.mkdir()
+    total_bytes = 0
+    if len(expected) > MAX_FILES:
+        raise RuntimeError("Source-tree integrity file-count cap exceeded")
+    try:
+        root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as error:
+        raise RuntimeError(f"Source-tree integrity cannot open root: {root}") from error
+    try:
+        for name, digest in sorted(expected.items()):
+            parts = name.split("/")
+            if not parts or any(part in ("", ".", "..") for part in parts):
+                raise RuntimeError(f"Source-tree integrity rejects out-of-tree path: {name!r}")
+            directory_fd = os.dup(root_fd)
+            try:
+                for part in parts[:-1]:
+                    next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                      dir_fd=directory_fd)
+                    os.close(directory_fd)
+                    directory_fd = next_fd
+                file_fd = os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW,
+                                  dir_fd=directory_fd)
+                with os.fdopen(file_fd, "rb") as source:
+                    info = os.fstat(source.fileno())
+                    if not stat.S_ISREG(info.st_mode):
+                        raise RuntimeError(f"Source-tree integrity rejects nonregular file: {name}")
+                    data = source.read(MAX_BYTES - total_bytes + 1)
+            except OSError as error:
+                raise RuntimeError(f"Source-tree integrity cannot copy regular file: {name}") from error
+            finally:
+                os.close(directory_fd)
+            total_bytes += len(data)
+            if total_bytes > MAX_BYTES:
+                raise RuntimeError("Source-tree integrity byte cap exceeded")
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise RuntimeError(f"Source-tree integrity changed during private copy: {name}")
+            target = destination.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+    finally:
+        os.close(root_fd)
+    for name in include_dirs:
+        source = root / name
+        if not source.is_dir() or source.is_symlink():
+            raise RuntimeError(f"Source-tree integrity rejects include directory: {name}")
+        (destination / name).mkdir(parents=True, exist_ok=True)
+    assert_source_tree(root, expected)
+    assert_source_tree(destination, expected)
+
+
 def snapshot_source_tree(root: Path) -> dict[str, str]:
     """Hash a confined regular-file tree; ignore only root Git metadata."""
     root = Path(root)

@@ -39,7 +39,8 @@ from core.neutral_input import resolve_wrapper_inputs
 from core.typed_vhdl_binding_manifest import load_typed_vhdl_binding_manifest
 from core.typed_vhdl_binding_consumer import consume_typed_vhdl_binding, TypedBindingReceipt
 from core.cv32e40s_overlay_profile import check_cv32e40s_overlay_profile
-from core.source_tree_integrity import snapshot_source_tree, assert_source_tree
+from core.source_tree_integrity import (snapshot_source_tree, assert_source_tree,
+                                        selected_source_tree_paths, copy_verified_source_tree)
 
 DEFAULT_CONFIG_PATH = '/eda/processor_ci/config'
 PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
@@ -680,6 +681,8 @@ def build_wrapper(
     output_dir = Path(output).resolve()
     if source_tree_integrity and output_dir.is_relative_to(resolved_processor_path):
         raise ValueError('source_tree_integrity requires output outside selected source root')
+    source_tree_include_dirs = (selected_source_tree_paths(config_data)
+                                if source_tree_integrity else ())
     source_tree_hashes = (snapshot_source_tree(Path(processor_path))
                           if source_tree_integrity else None)
     if not typed_route:
@@ -759,12 +762,16 @@ def build_wrapper(
         resolved_source_hashes: dict[Path, str] = {}
         generated_validation_sources: set[Path] = set()
         candidate_validation_hashes: dict[Path, str] = {}
-        if needs_preparation:
+        if needs_preparation or source_tree_hashes is not None:
             source_temp = preparation_scope.enter_context(
                 tempfile.TemporaryDirectory(prefix='wrapper-source-', dir='/var/tmp')
             )
             source_root = Path(source_temp) / 'source'
-            shutil.copytree(resolved_processor_path, source_root, symlinks=True)
+            if source_tree_hashes is not None:
+                copy_verified_source_tree(resolved_processor_path, source_root,
+                                          source_tree_hashes, source_tree_include_dirs)
+            else:
+                shutil.copytree(resolved_processor_path, source_root, symlinks=True)
         try:
             # Keep the disposable source's patch applied until promotion; a
             # restored source would otherwise differ from its validation bytes.
@@ -803,6 +810,7 @@ def build_wrapper(
             assert_input_hashes(canonical_hashes)
             if source_tree_hashes is not None:
                 assert_source_tree(resolved_processor_path, source_tree_hashes)
+                assert_source_tree(source_root, source_tree_hashes)
 
         candidates = [Path(staging) / f'{processor}.{extension}' for extension in ('sv', 'vhd')]
         candidates = [candidate for candidate in candidates if candidate.is_file()]
@@ -816,6 +824,7 @@ def build_wrapper(
         assert_input_hashes(canonical_hashes)
         if source_tree_hashes is not None:
             assert_source_tree(resolved_processor_path, source_tree_hashes)
+            assert_source_tree(source_root, source_tree_hashes)
         if receipt is not None:
             if hashlib.sha256(candidates[0].read_bytes()).hexdigest() != receipt.wrapper_sha256:
                 raise ValueError('Typed VHDL binding candidate wrapper SHA-256 drift')
@@ -850,6 +859,7 @@ def build_wrapper(
             if _regular_candidate_digest(promotion_candidate) != final_candidate_digest:
                 raise RuntimeError('Staged wrapper candidate changed while sealing promotion')
             assert_source_tree(resolved_processor_path, source_tree_hashes)
+            assert_source_tree(source_root, source_tree_hashes)
             if _regular_candidate_digest(promotion_candidate) != final_candidate_digest:
                 raise RuntimeError('Staged wrapper candidate changed before sealed promotion')
         os.replace(promotion_candidate, output_dir / candidates[0].name)

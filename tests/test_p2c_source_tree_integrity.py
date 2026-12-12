@@ -60,21 +60,80 @@ class SourceTreeIntegrityTest(unittest.TestCase):
             self.build(config, source, output, enabled=True, mutate=False)
             self.assertEqual(destination.read_bytes(), b"validated-candidate")
 
+    def test_validation_reads_private_copy_and_original_mutation_blocks_promotion(self):
+        for mutate in (False, True):
+            with self.subTest(mutate=mutate), tempfile.TemporaryDirectory() as directory:
+                config, source, output, nested, destination = self.fixture(directory)
+                config_path = config / "chip.json"
+                data = json.loads(config_path.read_text())
+                data["interface"] = {"bus_type": "Wishbone", "memory_interface": "Single"}
+                data["connections"] = {}
+                config_path.write_text(json.dumps(data))
+                private_roots = []
+
+                def process(_processor, _top, files, include_dirs, _flags,
+                            processor_path, **_kwargs):
+                    private = Path(processor_path)
+                    private_roots.append(private)
+                    self.assertNotEqual(private, source)
+                    self.assertEqual(files, ["top.sv"])
+                    self.assertEqual(include_dirs, ["headers"])
+                    copied = private / "headers/nested.vh"
+                    self.assertEqual(copied.read_bytes(), b'`define WIDTH 1\n')
+                    return ((private / "top.sv").read_text(), [],
+                            [f'-I{private / "headers"}'], [str(private / "top.sv")])
+
+                def render(_processor, _instance, _bus, _second_memory, output,
+                           _assign_list, _create_signals, **_kwargs):
+                    (Path(output) / "chip.sv").write_bytes(b'`define WIDTH 1\n')
+
+                def validate(_processor, files, include_flags, _output, **_kwargs):
+                    private = private_roots[0]
+                    self.assertEqual(files, [str(private / "top.sv")])
+                    self.assertEqual(include_flags, [f'-I{private / "headers"}'])
+                    copied = private / "headers/nested.vh"
+                    self.assertEqual(copied.read_bytes(), b'`define WIDTH 1\n')
+                    if mutate:
+                        nested.write_bytes(b'`define WIDTH 2\n')
+                        self.assertEqual(copied.read_bytes(), b'`define WIDTH 1\n')
+
+                with mock.patch.object(main, "process_verilog", side_effect=process), \
+                     mock.patch.object(main, "generate_instance", return_value=(
+                         "Processor u_processor ();", "", "")), \
+                     mock.patch.object(main, "generate_wrapper", side_effect=render), \
+                     mock.patch.object(main, "simulate_to_check", side_effect=validate):
+                    def run():
+                        main.build_wrapper(str(config), "chip", 0, "unused",
+                                           str(source), str(output), False, False,
+                                           source_tree_integrity=True)
+                    if mutate:
+                        with self.assertRaisesRegex(RuntimeError,
+                                                    "Source-tree integrity changed"):
+                            run()
+                    else:
+                        run()
+                self.assertEqual(len(private_roots), 1)
+                self.assertFalse(private_roots[0].exists())
+                self.assertEqual(destination.read_bytes(),
+                                 b"known-good" if mutate else b'`define WIDTH 1\n')
+
     def test_sealed_candidate_drift_preserves_known_good(self):
         with tempfile.TemporaryDirectory() as directory:
             config, source, output, _, destination = self.fixture(directory)
             checks = 0
+            changed = False
             original = main.assert_source_tree
 
             def mutate_during_last_source_check(root, expected):
-                nonlocal checks
+                nonlocal checks, changed
                 checks += 1
-                if checks == 3:
+                sealed = list(Path(directory).glob('.wrapper-promotion-*/chip.sv'))
+                if sealed and not changed:
                     staged = list(Path(directory).glob('.wrapper-candidate-*/chip.sv'))
                     self.assertEqual(staged, [])
-                    sealed = list(Path(directory).glob('.wrapper-promotion-*/chip.sv'))
                     self.assertEqual(len(sealed), 1)
                     sealed[0].write_bytes(b"changed after sealing")
+                    changed = True
                 return original(root, expected)
 
             with mock.patch.object(main, "assert_source_tree",
@@ -82,7 +141,8 @@ class SourceTreeIntegrityTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,
                                             "candidate changed before sealed promotion"):
                     self.build(config, source, output, enabled=True, mutate=False)
-            self.assertEqual(checks, 3)
+            self.assertTrue(changed)
+            self.assertGreaterEqual(checks, 3)
             self.assertEqual(destination.read_bytes(), b"known-good")
             self.assertEqual(list(Path(directory).glob('.wrapper-promotion-*')), [])
 
@@ -128,6 +188,24 @@ class SourceTreeIntegrityTest(unittest.TestCase):
                 main.build_wrapper(str(config), "chip", 0, "unused", str(source),
                                    str(source / "generated"), False, False,
                                    source_tree_integrity=True)
+
+    def test_out_of_tree_selection_rejects_before_private_copy(self):
+        for field, value in (("files", ["../elsewhere.sv"]),
+                             ("include_dirs", ["../elsewhere"]),
+                             ("extra_flags", ["-I/elsewhere"])):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as directory:
+                config, source, output, _, destination = self.fixture(directory)
+                config_path = config / "chip.json"
+                data = json.loads(config_path.read_text())
+                data[field] = value
+                config_path.write_text(json.dumps(data))
+                with mock.patch.object(main, "_build_wrapper") as render:
+                    with self.assertRaisesRegex(RuntimeError, "Source-tree integrity"):
+                        main.build_wrapper(str(config), "chip", 0, "unused",
+                                           str(source), str(output), False, False,
+                                           source_tree_integrity=True)
+                    render.assert_not_called()
+                self.assertEqual(destination.read_bytes(), b"known-good")
 
     def test_cli_forwards_only_explicit_opt_in(self):
         for selected in (False, True):
