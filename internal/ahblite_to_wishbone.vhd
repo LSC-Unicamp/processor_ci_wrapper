@@ -131,7 +131,7 @@ begin
       if (ahb_access = '1') and (ahb_active = '0') then
 
         -- Start transaction
-        wb_adr <= std_logic_vector(unsigned(HADDR) and unsigned(not x"00000003"));
+        wb_adr <= std_logic_vector(unsigned(HADDR) and not to_unsigned(3, ADDR_WIDTH));
         wb_we  <= HWRITE;
         wb_wstrb <= wstrb;
 
