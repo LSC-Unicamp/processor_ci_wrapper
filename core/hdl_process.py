@@ -489,6 +489,11 @@ def validate_wrapper_simulation(
         raise ValueError('t02x_bundled_sink_contract must be a Boolean')
     if type(sv_dual_bundled_sink_contract) is not bool:
         raise ValueError('sv_dual_bundled_sink_contract must be a Boolean')
+    for source_name, caller_flags in (
+        ('extra_flags', extra_flags), ('include_flags', include_flags),
+    ):
+        if any('WRAPPER_SV_DUAL_CANCEL_SINK' in flag for flag in caller_flags or ()):
+            raise ValueError(f'{source_name} must not select the pinned SV dual sink macro')
     if sv_dual_bundled_sink_contract and (is_vhdl or not second_memory or
                                            data_memory_width != 32):
         raise ValueError('SV dual bundled sink requires 32-bit SV Dual validation')
@@ -590,8 +595,37 @@ def validate_wrapper_simulation(
             f'Wrapper file does not exist: {wrapper}',
             vcd_path=vcd_path,
         )
+    selected_wrapper_text = wrapper.read_text(encoding='utf-8') if not is_vhdl else ''
+    if (selected_wrapper_text.count('.DECOUPLED_WRITE_OPT_IN (1)') == 2 or
+            sv_dual_bundled_sink_contract):
+        for source_name, caller_flags in (
+            ('extra_flags', extra_flags), ('include_flags', include_flags),
+        ):
+            if any(flag == '-f' or flag == '-F' or
+                   flag.startswith(('-f', '-F')) for flag in caller_flags or ()):
+                raise ValueError(f'{source_name} response file could hide the pinned SV dual sink macro')
     bundled_sink_sources = {}
     if sv_dual_bundled_sink_contract:
+        # This macro controls the checked harness's cancellation wiring. SV
+        # compilation shares preprocessor definitions across input files, so
+        # caller source and headers must not be able to select it themselves.
+        if include_flags:
+            raise ValueError('SV dual bundled sink does not accept caller include flags')
+        if any(not re.fullmatch(r'-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=[1-9][0-9]*', flag)
+               for flag in extra_flags or ()):
+            raise ValueError('SV dual bundled sink accepts only a positive ACK delay flag')
+        for source_path in [*(Path(path) for path in files_list), wrapper]:
+            source_text = source_path.read_text(encoding='utf-8')
+            if 'WRAPPER_SV_DUAL_CANCEL_SINK' in source_text:
+                raise ValueError(f'SV dual bundled sink macro occurs in selected source: {source_path}')
+            if source_path == wrapper:
+                # This generated compatibility include is inactive under the
+                # validator's built-in -DSIMULATION. Keep all other includes
+                # outside this finite bundled-sink contract.
+                source_text = source_text.replace(
+                    '`ifndef SIMULATION\n`include "processor_ci_defines.vh"\n`endif', '', 1)
+            if re.search(r'^\s*`include\b', source_text, re.M):
+                raise ValueError(f'SV dual bundled sink cannot audit an included header: {source_path}')
         selected = wrapper.read_text(encoding='utf-8')
         for instance, ack, error in (
             ('u_AXI4Lite_to_Wishbone', 'core_ack', 'core_err'),
