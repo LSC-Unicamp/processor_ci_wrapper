@@ -1,0 +1,66 @@
+=== call-01.stderr ===
+
+=== call-01.stdout ===
+
+=== call-02.stderr ===
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:81:12:warning: declaration of "MTVEC" hides port "MTVEC" [-Whide]
+    signal MTVEC                     : in    std_logic_vector(31 downto 0);
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:82:12:warning: declaration of "instr_gnt_i" hides port "instr_gnt_i" [-Whide]
+    signal instr_gnt_i, taken_branch : in    std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:82:25:warning: declaration of "taken_branch" hides port "taken_branch" [-Whide]
+    signal instr_gnt_i, taken_branch : in    std_logic;
+                        ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:83:12:warning: declaration of "wfi_condition_pending" hides signal "wfi_condition_pending" [-Whide]
+    signal wfi_condition_pending     : inout std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:84:12:warning: declaration of "set_wfi_condition" hides port "set_wfi_condition" [-Whide]
+    signal set_wfi_condition         : in    std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:85:12:warning: declaration of "taken_branch_pending" hides port "taken_branch_pending" [-Whide]
+    signal taken_branch_pending      : inout std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:86:12:warning: declaration of "irq_pending" hides port "irq_pending" [-Whide]
+    signal irq_pending               : in    std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:87:12:warning: declaration of "set_except_condition" hides port "set_except_condition" [-Whide]
+    signal set_except_condition      : in    std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:88:12:warning: declaration of "set_mret_condition" hides port "set_mret_condition" [-Whide]
+    signal set_mret_condition        : in    std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:89:12:warning: declaration of "pc" hides signal "pc" [-Whide]
+    signal pc                        : inout std_logic_vector(31 downto 0);
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:90:12:warning: declaration of "taken_branch_pc_lat" hides port "taken_branch_pc_lat" [-Whide]
+    signal taken_branch_pc_lat       : in    std_logic_vector(31 downto 0);
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:91:12:warning: declaration of "incremented_pc" hides port "incremented_pc" [-Whide]
+    signal incremented_pc            : in    std_logic_vector(31 downto 0);
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:92:12:warning: declaration of "boot_pc" hides signal "boot_pc" [-Whide]
+    signal boot_pc                   : in    std_logic_vector(31 downto 0);
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:93:12:warning: declaration of "pc_update_enable" hides signal "pc_update_enable" [-Whide]
+    signal pc_update_enable          : in    std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:94:12:warning: declaration of "served_except_condition" hides port "served_except_condition" [-Whide]
+    signal served_except_condition   : out   std_logic;
+           ^
+/var/tmp/wrapper-source-l1x7yxwi/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd:95:12:warning: declaration of "served_mret_condition" hides port "served_mret_condition" [-Whide]
+    signal served_mret_condition     : out   std_logic) is
+           ^
+/tmp/t02x-public-held-d8_q0vfb/internal/memory.vhd:89:10:warning: declaration of "memory" hides entity "Memory" [-Whide]
+  signal memory : memory_array_t := init_memory;
+         ^
+
+=== call-02.stdout ===
+
+=== call-03.stderr ===
+
+=== call-03.stdout ===
+../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0
+../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0
+/tmp/t02x-public-held-d8_q0vfb/build/verification_tb.vhd:67:9:@2035ns:(report note): Expected output reached at cycle 204
+simulation stopped @2075ns

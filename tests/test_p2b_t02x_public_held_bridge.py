@@ -32,7 +32,7 @@ from test_p2b_t02x_delayed_read import (
 
 ROOT = Path(__file__).resolve().parents[1]
 RV_BENCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
-PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+PUBLIC_WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
 
 
 def _without_leading_comment(value: str) -> str:
@@ -40,11 +40,19 @@ def _without_leading_comment(value: str) -> str:
                      if "-- Test-only" not in line and "-- One outstanding" not in line)
 
 
+def _without_ack_low_rearm(logic: str, request: str, ack: str) -> str:
+    grant = rf"{request} = '1' and {ack} = '0' and\n +rst_core"
+    capture = f"if {request} = '1' and {ack} = '0' then"
+    assert len(re.findall(grant, logic)) == 1 and logic.count(capture) == 1
+    logic = re.sub(grant, f"{request} = '1' and rst_core", logic, count=1)
+    return logic.replace(capture, f"if {request} = '1' then", 1)
+
+
 def test_production_bridge_matches_measured_candidate_source():
     assert _without_leading_comment(INSTRUCTION_DECLARATIONS) == _without_leading_comment(BRIDGE_DECLARATIONS)
-    assert INSTRUCTION_LOGIC == BRIDGE_LOGIC
+    assert _without_ack_low_rearm(INSTRUCTION_LOGIC, 't02x_req', 'core_ack') == BRIDGE_LOGIC
     assert _without_leading_comment(DATA_DECLARATIONS) == _without_leading_comment(CANDIDATE_DATA_DECLARATIONS)
-    assert DATA_LOGIC == CANDIDATE_DATA_LOGIC
+    assert _without_ack_low_rearm(DATA_LOGIC, 't02x_data_req', 'data_mem_ack') == CANDIDATE_DATA_LOGIC
     assert len(T02X_PORTS) == 13 and len(set(T02X_PORTS.values())) == 13
     assert sha(RV_BENCH / "config/cores/T02x.json") == SELECTED_SHA
     assert (RV_BENCH / "config/cores/T02x.json").read_bytes() == SELECTED.read_bytes()

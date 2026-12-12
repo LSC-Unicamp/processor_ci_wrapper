@@ -29,7 +29,8 @@ INSTRUCTION_DECLARATIONS = """  -- One outstanding pinned T02x instruction fetch
 """
 
 INSTRUCTION_LOGIC = """  t02x_grant <= '1' when t02x_fetch_state = fetch_idle and
-                            t02x_req = '1' and rst_core = '0' else '0';
+                            t02x_req = '1' and core_ack = '0' and
+                            rst_core = '0' else '0';
   core_cyc <= '1' when t02x_fetch_state = fetch_wait_ack else '0';
   core_addr <= t02x_held_addr;
   t02x_valid <= '1' when t02x_fetch_state = fetch_response else '0';
@@ -43,7 +44,7 @@ INSTRUCTION_LOGIC = """  t02x_grant <= '1' when t02x_fetch_state = fetch_idle an
     elsif rising_edge(clk_core) then
       case t02x_fetch_state is
         when fetch_idle =>
-          if t02x_req = '1' then
+          if t02x_req = '1' and core_ack = '0' then
             t02x_held_addr <= t02x_addr;
             t02x_fetch_state <= fetch_wait_ack;
           end if;
@@ -71,7 +72,8 @@ DATA_DECLARATIONS = """  -- One outstanding pinned T02x data request.
 """
 
 DATA_LOGIC = """  t02x_data_grant <= '1' when t02x_data_state = data_idle and
-                                 t02x_data_req = '1' and rst_core = '0' else '0';
+                                 t02x_data_req = '1' and data_mem_ack = '0' and
+                                 rst_core = '0' else '0';
   data_mem_cyc <= '1' when t02x_data_state = data_wait_ack else '0';
   data_mem_we <= t02x_held_we;
   data_mem_sel <= t02x_held_be;
@@ -91,7 +93,7 @@ DATA_LOGIC = """  t02x_data_grant <= '1' when t02x_data_state = data_idle and
     elsif rising_edge(clk_core) then
       case t02x_data_state is
         when data_idle =>
-          if t02x_data_req = '1' then
+          if t02x_data_req = '1' and data_mem_ack = '0' then
             t02x_held_we <= t02x_data_we;
             t02x_held_be <= t02x_data_be;
             t02x_held_data_addr <= t02x_data_addr;

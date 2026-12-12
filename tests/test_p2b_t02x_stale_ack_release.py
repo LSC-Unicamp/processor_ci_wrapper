@@ -1,6 +1,7 @@
 """Pinned selected T02x bridge reset-release stale-ACK negative oracle."""
 
 import hashlib
+import gzip
 import json
 import re
 import shutil
@@ -8,15 +9,15 @@ import subprocess
 from pathlib import Path
 
 import main
-from core.t02x_held_bridge import (DATA_DECLARATIONS, DATA_LOGIC,
-                                   INSTRUCTION_DECLARATIONS, INSTRUCTION_LOGIC)
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/T02x')
 CONFIG = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/T02x.json')
 CONFIG_SHA256 = 'e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843'
-BRIDGE_SHA256 = 'e35fb86cb9a09aaa21dbf3ef5702e907f3c7d5b29f0873bb3ca78a25698091e6'
+BRIDGE_SHA256 = 'f084c12f78524caede3c09b8f2363146ede0dae674cb3770b7e585b83b4ae560'
+HISTORICAL_FIXTURE = ROOT / 'tests/fixtures/t02x_stale_ack_pre_rearm.vhd.gz'
+HISTORICAL_FIXTURE_SHA256 = '8e18e704ba4187d474187206fef9fd5dd81b20e7f32d8180d71ddd9764ce9f41'
 
 BENCH = r"""library ieee;
 use ieee.std_logic_1164.all;
@@ -101,6 +102,9 @@ end architecture;
 def test_exact_selected_preflight_and_source():
     assert hashlib.sha256(CONFIG.read_bytes()).hexdigest() == CONFIG_SHA256
     assert hashlib.sha256((ROOT / 'core/t02x_held_bridge.py').read_bytes()).hexdigest() == BRIDGE_SHA256
+    assert hashlib.sha256(HISTORICAL_FIXTURE.read_bytes()).hexdigest() == HISTORICAL_FIXTURE_SHA256
+    assert hashlib.sha256(gzip.decompress(HISTORICAL_FIXTURE.read_bytes())).hexdigest() == \
+        '8a61aa97c692df96c9c6850b88752a0b18c2be78013e438d46b687a084124263'
     selected = json.loads(CONFIG.read_text())
     assert main._preflight_t02x_readonly_instruction_opt_in(selected, 'T02x',
                                                             str(SOURCE), False, True)
@@ -116,8 +120,7 @@ def test_stale_ack_release_negative_once(tmp_path: Path):
     ghdl = shutil.which('ghdl')
     assert ghdl
     source = tmp_path / 'tb.vhd'
-    source.write_text(BENCH.replace('__DECLARATIONS__', INSTRUCTION_DECLARATIONS + DATA_DECLARATIONS)
-                           .replace('__LOGIC__', INSTRUCTION_LOGIC + DATA_LOGIC))
+    source.write_bytes(gzip.decompress(HISTORICAL_FIXTURE.read_bytes()))
     calls = []
     for argv in ([ghdl, '-a', '--std=08', str(source)],
                  [ghdl, '-e', '--std=08', 'tb'],
