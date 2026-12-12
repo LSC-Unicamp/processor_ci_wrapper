@@ -1,0 +1,47 @@
+{
+  "source_sha256": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
+  "commands": [
+    [
+      "/usr/bin/ghdl",
+      "-a",
+      "--std=08",
+      "/tmp/wrapper-p4a-simple-vhdl-accepted-handshake/internal/axi4_to_wishbone.vhd",
+      "/tmp/pytest-of-gabcro/pytest-286/test_simple_vhdl_axi4_accepted0/tb.vhd"
+    ],
+    [
+      "/usr/bin/ghdl",
+      "-e",
+      "--std=08",
+      "tb"
+    ],
+    [
+      "/usr/bin/ghdl",
+      "-r",
+      "--std=08",
+      "tb",
+      "--assert-level=error",
+      "--stop-time=200ns"
+    ]
+  ],
+  "results": [
+    {
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7268",
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=8752",
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "returncode": 0,
+      "time": "elapsed_s=0.03 peak_rss_kib=11988",
+      "stdout": "/tmp/pytest-of-gabcro/pytest-286/test_simple_vhdl_axi4_accepted0/tb.vhd:160:5:@120ns:(report note): VHDL_SIMPLE_AXI_ACCEPTED legacy_early=1 aw=1 w=1 ar=1 wb=2 ack=2 b=1 r=1\nsimulation finished @120ns\n",
+      "stderr": ""
+    }
+  ],
+  "scratch_bytes": 8696
+}
