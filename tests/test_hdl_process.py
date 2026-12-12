@@ -433,6 +433,49 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             self.assertIn("-DUSER_OPTION=1", strict_cmd)
             self.assertNotIn("--no-assert", strict_cmd)
 
+    def test_strict_rejects_caller_response_files_before_build(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            response_file = root / "disable-assertions.f"
+            response_file.write_text("--no-assert\n")
+            failure = subprocess.CompletedProcess(
+                ["verilator"], 1, "", "simulated compile failure"
+            )
+            for switch in ("-f", "-F"):
+                for source in ("extra_flags", "include_flags"):
+                    with self.subTest(switch=switch, source=source):
+                        flags = [switch, str(response_file)]
+                        include = ["-Iprobe-inc"]
+                        extra = None
+                        if source == "extra_flags":
+                            extra = flags
+                        else:
+                            include.extend(flags)
+                        build = root / f"strict-{source}-{switch[1]}"
+                        with mock.patch(
+                            "core.hdl_process._run_capture", return_value=failure
+                        ) as run:
+                            with self.assertRaises(ValueError) as ctx:
+                                validate_wrapper_simulation(
+                                    "probe", files_list=[str(paths["source"])],
+                                    include_flags=include, extra_flags=extra,
+                                    wrapper_path=paths["wrapper"], build_dir=build,
+                                    memory_file=paths["memory"], simulation_mode="strict",
+                                )
+                        run.assert_not_called()
+                        self.assertFalse(build.exists())
+                        self.assertIn(source, str(ctx.exception))
+                        self.assertIn(switch, str(ctx.exception))
+
+                        compat_result, compat_run = self._capture(
+                            paths, **{source: flags}
+                        )
+                        command = compat_run.call_args.args[0]
+                        self.assertEqual(compat_result["status"], "compile_error")
+                        self.assertEqual(command[command.index(switch) + 1],
+                                         str(response_file))
+
     def test_invalid_simulation_mode_fails_before_build_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

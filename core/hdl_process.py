@@ -66,15 +66,19 @@ _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
 )
 
 # Strict-mode caller-token guard. These exact Verilator switches disable
-# assertions, blackbox unsupported features, or change assertion-failure
-# handling. Other caller flags (including reviewed fixture -Wno-* waivers,
-# -Wno-fatal and unrelated defines) still append unchanged. Response files
-# and arbitrary macro source effects are not parsed.
+# assertions, blackbox unsupported features, change assertion-failure
+# handling, or load unchecked arguments. Other caller flags (including
+# reviewed fixture -Wno-* waivers, -Wno-fatal and unrelated defines) still
+# append unchanged. Strict mode rejects response-file switches instead of
+# interpreting their contents;
+# arbitrary macro source effects are not parsed.
 _STRICT_FORBIDDEN_CALLER_TOKENS = {
     '--no-assert': 'it disables Verilator assertions',
     '--no-assert-case': 'it disables Verilator case assertions',
     '--bbox-unsup': 'it blackboxes unsupported language features',
     '--no-stop-fail': 'it changes assertion-failure handling',
+    '-f': 'it loads unreviewed Verilator arguments from a file',
+    '-F': 'it loads unreviewed Verilator arguments from a file',
 }
 _STRICT_FORBIDDEN_CALLER_DEFINES = frozenset(
     {'SYNTHESIS', 'SYNTH', 'EN_EXCEPT', 'EN_RVZICSR'}
@@ -402,12 +406,13 @@ def validate_wrapper_simulation(
     ``_STRICT_OMITTED_BUILTIN_CONTROLS``, retaining only ``-DSIMULATION`` and
     ``-Wall`` of the built-in defines/warning controls. Caller ``extra_flags``
     and the second-memory harness defines append unchanged in both modes, with
-    strict-mode exceptions for four exact caller switches (``--no-assert``,
-    ``--no-assert-case``, ``--bbox-unsup``, ``--no-stop-fail``) and caller
-    ``-D``/``+define+`` tokens defining ``SYNTHESIS``, ``SYNTH``,
+    strict-mode exceptions for exact caller switches (``--no-assert``,
+    ``--no-assert-case``, ``--bbox-unsup``, ``--no-stop-fail``, ``-f``,
+    ``-F``) and caller ``-D``/``+define+`` tokens defining ``SYNTHESIS``, ``SYNTH``,
     ``EN_EXCEPT`` or ``EN_RVZICSR``. Both caller flag lists are checked before
     build directory work or subprocess. Response files and other macros are
-    not interpreted.
+    not interpreted; caller ``-f`` and ``-F`` response-file switches are
+    rejected in strict mode before build work.
     """
     current_dir = Path.cwd()
     if simulation_mode not in ('compatibility', 'strict'):
