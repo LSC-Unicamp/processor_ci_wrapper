@@ -5,7 +5,8 @@ use ieee.numeric_std.all;
 entity ahb_to_wishbone is
   generic (
     ADDR_WIDTH : natural := 32;
-    DATA_WIDTH : natural := 32
+    DATA_WIDTH : natural := 32;
+    HOLD_SINGLE_REQUEST : boolean := false
   );
   port (
     HCLK      : in  std_logic;
@@ -125,8 +126,13 @@ begin
 
       -- Default deassertions
       ready  <= '0';
-      wb_cyc <= '0';
-      wb_stb <= '0';
+      if HOLD_SINGLE_REQUEST and ahb_active = '1' and burst_en = '0' and wb_ack = '0' then
+        wb_cyc <= '1';
+        wb_stb <= '1';
+      else
+        wb_cyc <= '0';
+        wb_stb <= '0';
+      end if;
 
       if (ahb_access = '1') and (ahb_active = '0') then
 
