@@ -21,7 +21,8 @@ use std.env.all;
 entity tb_ahb_stalled_single is
   generic (
     WRITE_CASE : boolean := false;
-    HOLD_CASE : boolean := false
+    HOLD_CASE : boolean := false;
+    NO_ACK_CASE : boolean := false
   );
 end entity;
 
@@ -75,7 +76,7 @@ begin
           assert wb_we = '0' report "WB read direction mismatch" severity failure;
         end if;
         request_samples <= request_samples + 1;
-        if request_samples = 1 then wb_ack <= '1'; end if;
+        if request_samples = 1 and not NO_ACK_CASE then wb_ack <= '1'; end if;
       elsif request_samples = 1 then
         early_withdrawal <= '1';
         wb_ack <= '0';
@@ -107,26 +108,43 @@ begin
       report "first request or wait phase mismatch" severity failure;
     tick; -- second slave sample, or early withdrawal
     if HOLD_CASE then
-      assert request_samples = 2 and early_withdrawal = '0' and
-             wb_cyc = '1' and wb_stb = '1' and wb_ack = '1' and
-             ack_count = 0 and hreadyout = '0'
-        report "held request or delayed ACK phase mismatch" severity failure;
-      tick; -- ACK consumed once
-      assert request_samples = 2 and ack_count = 1 and
-             wb_cyc = '0' and wb_stb = '0' and wb_ack = '0' and
-             hreadyout = '1' and hresp = "00"
-        report "held request completion mismatch" severity failure;
-      if not WRITE_CASE then
-        assert hrdata = x"C0FFEE12"
-          report "held read data mismatch" severity failure;
-      end if;
-      for i in 1 to 2 loop tick; end loop;
-      assert request_samples = 2 and ack_count = 1 and wb_cyc = '0'
-        report "extra request or ACK after completion" severity failure;
-      if WRITE_CASE then
-        report "VHDL_AHB_HELD_SINGLE_WRITE samples=2 ack=1 completion=1" severity note;
+      if NO_ACK_CASE then
+        assert request_samples = 2 and early_withdrawal = '0' and
+               wb_cyc = '1' and wb_stb = '1' and wb_ack = '0' and
+               ack_count = 0 and hreadyout = '0'
+          report "held no-ACK second sample mismatch" severity failure;
+        for i in 1 to 4 loop tick; end loop;
+        assert request_samples = 6 and early_withdrawal = '0' and
+               wb_cyc = '1' and wb_stb = '1' and wb_ack = '0' and
+               ack_count = 0 and hreadyout = '0' and hresp = "00"
+          report "held no-ACK request withdrew or completed" severity failure;
+        if WRITE_CASE then
+          report "VHDL_AHB_HELD_NO_ACK_WRITE samples=6 ack=0 completion=0" severity note;
+        else
+          report "VHDL_AHB_HELD_NO_ACK_READ samples=6 ack=0 completion=0" severity note;
+        end if;
       else
-        report "VHDL_AHB_HELD_SINGLE_READ samples=2 ack=1 completion=1 data=C0FFEE12" severity note;
+        assert request_samples = 2 and early_withdrawal = '0' and
+               wb_cyc = '1' and wb_stb = '1' and wb_ack = '1' and
+               ack_count = 0 and hreadyout = '0'
+          report "held request or delayed ACK phase mismatch" severity failure;
+        tick; -- ACK consumed once
+        assert request_samples = 2 and ack_count = 1 and
+               wb_cyc = '0' and wb_stb = '0' and wb_ack = '0' and
+               hreadyout = '1' and hresp = "00"
+          report "held request completion mismatch" severity failure;
+        if not WRITE_CASE then
+          assert hrdata = x"C0FFEE12"
+            report "held read data mismatch" severity failure;
+        end if;
+        for i in 1 to 2 loop tick; end loop;
+        assert request_samples = 2 and ack_count = 1 and wb_cyc = '0'
+          report "extra request or ACK after completion" severity failure;
+        if WRITE_CASE then
+          report "VHDL_AHB_HELD_SINGLE_WRITE samples=2 ack=1 completion=1" severity note;
+        else
+          report "VHDL_AHB_HELD_SINGLE_READ samples=2 ack=1 completion=1 data=C0FFEE12" severity note;
+        end if;
       end if;
     else
       assert request_samples = 1 and early_withdrawal = '1' and
@@ -170,14 +188,17 @@ def test_vhdl_ahb_single_default_withdrawal_and_optin_hold():
         ):
             result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=30)
             assert result.returncode == 0, f"{command!r}\n{result.stdout}\n{result.stderr}"
-        for write_case, hold_case, marker in (
-            ("false", "false", "VHDL_AHB_STALLED_SINGLE_READ withdrawn=1 samples=1 ack=0 completion=0"),
-            ("true", "false", "VHDL_AHB_STALLED_SINGLE_WRITE withdrawn=1 samples=1 ack=0 completion=0"),
-            ("false", "true", "VHDL_AHB_HELD_SINGLE_READ samples=2 ack=1 completion=1 data=C0FFEE12"),
-            ("true", "true", "VHDL_AHB_HELD_SINGLE_WRITE samples=2 ack=1 completion=1"),
+        for write_case, hold_case, no_ack_case, marker in (
+            ("false", "false", "false", "VHDL_AHB_STALLED_SINGLE_READ withdrawn=1 samples=1 ack=0 completion=0"),
+            ("true", "false", "false", "VHDL_AHB_STALLED_SINGLE_WRITE withdrawn=1 samples=1 ack=0 completion=0"),
+            ("false", "true", "false", "VHDL_AHB_HELD_SINGLE_READ samples=2 ack=1 completion=1 data=C0FFEE12"),
+            ("true", "true", "false", "VHDL_AHB_HELD_SINGLE_WRITE samples=2 ack=1 completion=1"),
+            ("false", "true", "true", "VHDL_AHB_HELD_NO_ACK_READ samples=6 ack=0 completion=0"),
+            ("true", "true", "true", "VHDL_AHB_HELD_NO_ACK_WRITE samples=6 ack=0 completion=0"),
         ):
             command = [ghdl, "-r", "--std=08", "tb_ahb_stalled_single",
                        f"-gWRITE_CASE={write_case}", f"-gHOLD_CASE={hold_case}",
+                       f"-gNO_ACK_CASE={no_ack_case}",
                        "--assert-level=error", "--stop-time=100ns"]
             result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=30)
             assert result.returncode == 0, f"{command!r}\n{result.stdout}\n{result.stderr}"
