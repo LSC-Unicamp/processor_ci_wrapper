@@ -16,11 +16,11 @@ from test_p4a_axi4lite_generated_vhdl_core_smoke import PORTS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "2160643b2e105e878f3c70162b3e9f3933e9d4c5c21ef819708909e9c1b32b77",
-    "core/make_wrapper.py": "7740a203d23383675c6f0a95dc23d8459394c4d141696890b3833dded1812d6c",
+    "main.py": "7180a9b29a834dbb8ad4e3568aad40fd305e2fff6db1929d0fe2f35252657a52",
+    "core/make_wrapper.py": "08453d2ad1d3738f0c703fdf8875d4a1c191ecad60817f73e6cc85e138cd6be8",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4lite_to_wishbone.vhd": "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b",
-    "templates/wrapper_vhdl.j2": "2aeb33a8d5ff876fd3536b00b2e70e9e28d5ae3740aee299933b5f3d4f9d4ea9",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
 }
 
 CORE = r"""library ieee;

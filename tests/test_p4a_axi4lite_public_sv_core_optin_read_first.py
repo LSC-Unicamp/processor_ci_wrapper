@@ -18,10 +18,10 @@ from core.make_wrapper import generate_instance
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "2160643b2e105e878f3c70162b3e9f3933e9d4c5c21ef819708909e9c1b32b77",
-    "core/make_wrapper.py": "7740a203d23383675c6f0a95dc23d8459394c4d141696890b3833dded1812d6c",
+    "main.py": "7180a9b29a834dbb8ad4e3568aad40fd305e2fff6db1929d0fe2f35252657a52",
+    "core/make_wrapper.py": "08453d2ad1d3738f0c703fdf8875d4a1c191ecad60817f73e6cc85e138cd6be8",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
-    "templates/wrapper_sv.j2": "4313cbbd271491b618e3a62e37f9976835ed99ea4142c192a2475ea49548f9c3",
+    "templates/wrapper_sv.j2": "24adb04934e9a4371d361797e46bbbe5adedb7c0c5da3733eb2a84a03d498b90",
     "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
 }
 CHANNELS = (
