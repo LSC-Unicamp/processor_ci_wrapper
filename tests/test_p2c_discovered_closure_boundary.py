@@ -17,7 +17,7 @@ from core.preparation_isolation import selected_input_hashes  # noqa: E402
 
 
 class DiscoveredClosureBoundaryTests(unittest.TestCase):
-    def test_legacy_public_route_promotes_after_discovered_dependency_drifts(self) -> None:
+    def test_legacy_public_route_rejects_discovered_dependency_drift(self) -> None:
         control_candidate = None
         for drift in (False, True):
             with self.subTest(drift=drift), tempfile.TemporaryDirectory() as root_name:
@@ -71,26 +71,34 @@ class DiscoveredClosureBoundaryTests(unittest.TestCase):
 
                 with mock.patch.object(main, 'process_verilog', side_effect=process_hdl), \
                         mock.patch.object(main, 'simulate_to_check', side_effect=validate):
-                    main.build_wrapper(
-                        config=str(config_dir), processor='chip', context=10,
-                        model='unused', processor_path=str(source_dir), output=str(output_dir),
-                        convert=False, format=False,
-                    )
+                    def build() -> None:
+                        main.build_wrapper(
+                            config=str(config_dir), processor='chip', context=10,
+                            model='unused', processor_path=str(source_dir), output=str(output_dir),
+                            convert=False, format=False,
+                        )
+
+                    if drift:
+                        with self.assertRaisesRegex(RuntimeError, 'Resolved validation RTL source changed'):
+                            build()
+                    else:
+                        build()
 
                 self.assertEqual(len(validation_calls), 1)
                 self.assertEqual(len(candidate_at_validation), 1)
                 self.assertEqual(config.read_bytes(), original_config)
                 self.assertEqual(selected.read_bytes(), original_selected)
-                self.assertEqual(destination.read_bytes(), candidate_at_validation[0])
-                self.assertNotEqual(destination.read_bytes(), known_good)
+                if drift:
+                    self.assertEqual(destination.read_bytes(), known_good)
+                else:
+                    self.assertEqual(destination.read_bytes(), candidate_at_validation[0])
+                    self.assertNotEqual(destination.read_bytes(), known_good)
                 self.assertEqual(list(output_dir.iterdir()), [destination])
                 self.assertEqual(list(root.glob('.wrapper-candidate-*')), [])
                 actual_discovered_hash = hashlib.sha256(discovered.read_bytes()).hexdigest()
                 if drift:
-                    # Negative finding: successful return and replacement even though
-                    # a validation input changed after discovery.
                     self.assertNotEqual(actual_discovered_hash, original_discovered_hash)
-                    self.assertEqual(destination.read_bytes(), control_candidate)
+                    self.assertNotEqual(destination.read_bytes(), control_candidate)
                 else:
                     self.assertEqual(actual_discovered_hash, original_discovered_hash)
                     control_candidate = destination.read_bytes()
