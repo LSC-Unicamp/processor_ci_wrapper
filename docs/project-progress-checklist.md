@@ -46,6 +46,8 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 
 - [x] Add a Wrapper-local opt-in JSON v1 projection for `InterfaceSpec`, `ConnectionPlan`, and `ValidationReport`. `c843828`, [schema and compatibility checkpoint](p0b-local-json-contract-v1.md). The pure codec passes but shared approval, electrical semantics and old-config acceptance remain open; P0-B stays In progress.
 
+- [x] Isolate one CV32E40S bounded stall with a one-line fence-ACK control. `40cd421`, [pinned D-versus-B/C result](p0a-cv32e40s-fence-control-2026-12-12.md). D restores reference retirement, bus events and stored tohost 1; B still times out, and P0-A/P1-C completed-final-state and representative scope remain open.
+
 ## Phase 1 / WRAP-01 — behavioral qualification (in progress; M1 open)
 
 ### Accepted trace and smoke foundations
@@ -163,6 +165,9 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 - [x] Guard the selected public VHDL AXI-Lite core feedback input widths and direction, add public SV dual true selection with 16 checked feedback inputs, and add a source-pinned T02x generated read-only opt-in. `628cddb`, `75ff39d`, `85c5dfd`; [VHDL feedback](p2b-vhdl-axi4lite-core-feedback-guard-2026-12-12.md), [dual opt-in](p4a-axi4lite-public-sv-dual-optin-2026-12-12.md), [T02x checkpoint](p2b-t02x-readonly-instruction-optin-2026-12-12.md). The T02x selected GHDL job reaches signature smoke with zero directed transactions. These are selected bindings; general P2-B and M2 remain open.
 - [x] Add regular resolved-RTL preflight, staged candidate byte rechecks, and an optional expected generated-wrapper digest before promotion. `feb5ecd`, `df5e89b`, `41663a2`; [source regularity](p2c-resolved-validation-source-regular-2026-12-12.md), [candidate bytes](p2c-candidate-byte-integrity-2026-12-12.md), [expected digest](p2c-expected-wrapper-sha256-2026-12-12.md). Consumed-header closure, remaining races and P2-C/M2 remain open.
+
+- [x] Observe the first real T02x generated-wrapper bus acceptances under the explicit read-only opt-in. `1783ba6`, [independent GHDL VCD edge oracle](p2b-t02x-first-transaction-checkpoint-2026-12-12.md), matches one instruction fetch and one data write; the validator remains signature-only with no directed response-consumption proof. P2-B/M2 remain open.
+- [x] List 47 explicit NEORV32 generic actual candidates and separate native instruction/data record bridge decisions against pinned source. `5a9fbbd`, [source-only typed candidate](p2a-neorv32-explicit-typed-candidate-2026-12-12.md). The selected config still omits these values, so no real generated-wrapper job or P2-A/P2-B/P4-B closure follows.
 
 ## Phase 3 — optional agent-driven creation and repair (open; M3 open)
 
