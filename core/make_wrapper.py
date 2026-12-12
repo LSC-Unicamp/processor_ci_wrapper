@@ -1052,6 +1052,7 @@ def generate_wrapper(
     logger.info(f'Bus type: {bus_type}, Second memory: {second_memory}, HDL: {"VHDL" if is_vhdl else "SystemVerilog"}')
 
     adapter = ''
+    adapter_declarations = ''
 
     if is_vhdl:
         # Select VHDL adapters
@@ -1067,6 +1068,11 @@ def generate_wrapper(
             adapter = axi4_lite_adapter_vhd
             if second_memory:
                 adapter += '\n' + axi4_lite_data_adapter_vhd
+            else:
+                adapter_declarations, instance_marker, instance_body = adapter.partition(
+                    'u_AXI4Lite_to_Wishbone :'
+                )
+                adapter = instance_marker + instance_body
     else:
         # Select Verilog adapters
         if bus_type == 'AHB':
@@ -1101,6 +1107,7 @@ def generate_wrapper(
             'bus_type': bus_type,
             'second_memory': second_memory,
             'bus_adapter': adapter,
+            'bus_adapter_declarations': adapter_declarations,
             'signal_mappings': signal_mappings,
             'create_signals': create_signals,
             'component_declarations': component_declarations,

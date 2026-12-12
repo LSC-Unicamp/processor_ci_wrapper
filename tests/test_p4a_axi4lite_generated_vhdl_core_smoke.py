@@ -18,9 +18,9 @@ import main
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
     "main.py": "f191fed397ab2dfbc42d2d11f439cd996f4dc772253eb488850bcb69f6153d13",
-    "core/make_wrapper.py": "88798a8002072cb3d03bd2ca440225ffff215f2191b87880c275ef8542117d4f",
+    "core/make_wrapper.py": "f33b60709199e9c34adbdccc642695a6474e025e35114fa0c0ca354e14e2bbbb",
     "core/bus_defines.py": "8c373efb37667bb374631585dfe73664f83e71fc146bf787fd2a5300f4bb2e67",
-    "templates/wrapper_vhdl.j2": "06df156adbbcf3bb85d25f4dc7c8d34a437b50a872914f8e223d752fbd7e84cf",
+    "templates/wrapper_vhdl.j2": "2aeb33a8d5ff876fd3536b00b2e70e9e28d5ae3740aee299933b5f3d4f9d4ea9",
     "internal/axi4lite_to_wishbone.vhd": "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b",
 }
 PORTS = (
@@ -128,6 +128,18 @@ def test_generated_vhdl_core_only_smoke():
         built_in_validation.assert_called_once()
         wrapper_file = output / "fixture.vhd"
         wrapper = wrapper_file.read_text()
+        declarations, concurrent = wrapper.split("\nbegin\n", 1)
+        adapter_source = (ROOT / "core/bus_defines.py").read_text()
+        adapter_declarations = adapter_source.split('axi4_lite_adapter_vhd = """', 1)[1].split(
+            'u_AXI4Lite_to_Wishbone :', 1
+        )[0]
+        adapter_signals = re.findall(r"(?m)^signal\s+(\w+)\s*:", adapter_declarations)
+        assert len(adapter_signals) == 19
+        for signal_name in adapter_signals:
+            assert re.search(rf"(?m)^\s*signal\s+{signal_name}\s*:", declarations)
+            assert not re.search(rf"(?m)^\s*signal\s+{signal_name}\s*:", concurrent)
+        assert "u_AXI4Lite_to_Wishbone : entity work.AXI4Lite_to_Wishbone" not in declarations
+        assert "u_AXI4Lite_to_Wishbone : entity work.AXI4Lite_to_Wishbone" in concurrent
         assert wrapper.count("u_AXI4Lite_to_Wishbone : entity work.AXI4Lite_to_Wishbone") == 1
         instance = wrapper.split("u_AXI4Lite_to_Wishbone : entity work.AXI4Lite_to_Wishbone", 1)[1]
         generic_map = instance.split("port map (", 1)[0]
