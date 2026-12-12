@@ -512,6 +512,35 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
     return value
 
 
+def _preflight_accepted_handshake_opt_in(config_data: dict,
+                                         override_hdl_type: bool,
+                                         generated_route: bool) -> bool:
+    """Select the bounded generated SV AXI core-only adapter explicitly."""
+    key = 'accepted_handshake_opt_in'
+    if key in config_data:
+        raise ValueError(f'{key} must be inside the selected interface')
+    is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+    selected_key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
+    other_key = 'interface_sv' if selected_key == 'interface' else 'interface'
+    other = config_data.get(other_key)
+    if isinstance(other, dict) and key in other:
+        raise ValueError(f'{key} in unselected {other_key} is ambiguous')
+    selected = config_data.get(selected_key)
+    if not isinstance(selected, dict) or key not in selected:
+        return False
+    value = selected[key]
+    if type(value) is not bool:
+        raise ValueError(f'{key} must be a JSON Boolean')
+    if not {'bus_type', 'memory_interface'}.issubset(selected):
+        raise ValueError(f'{key} requires complete authored interface metadata')
+    if (selected['bus_type'] != 'AXI' or selected['memory_interface'] != 'Single'
+            or is_vhdl or override_hdl_type):
+        raise ValueError(f'{key} requires SV AXI Single')
+    if not generated_route:
+        raise ValueError(f'{key} is unsupported for overlay or typed routes')
+    return value
+
+
 def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
                                                  processor: str,
                                                  processor_path: str,
@@ -660,6 +689,11 @@ def build_wrapper(
         check_cv32e40s_overlay_profile(config_path, Path(processor_path).resolve(), selected)
 
     decoupled_write_opt_in = _preflight_decoupled_write_opt_in(
+        config_data, override_hdl_type,
+        not (typed_route or vhdl_overlay is not None or sv_overlay is not None
+             or f03x_checked_binding),
+    )
+    accepted_handshake_opt_in = _preflight_accepted_handshake_opt_in(
         config_data, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
@@ -813,6 +847,7 @@ def build_wrapper(
                 generated_validation_sources=generated_validation_sources,
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
+                accepted_handshake_opt_in=accepted_handshake_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
                 **({'t02x_bundled_sink_contract': True}
                    if t02x_bundled_sink_contract else {}),
@@ -900,6 +935,7 @@ def _build_wrapper(
     generated_validation_sources: set[Path] | None = None,
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
+    accepted_handshake_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
     t02x_bundled_sink_contract: bool = False,
     neorv32_record_binding_opt_in: bool = False,
@@ -1238,7 +1274,9 @@ def _build_wrapper(
         )
     else:
         feedback_options = ({'axi4lite_core_feedback': True}
-                            if decoupled_write_opt_in else {})
+                            if decoupled_write_opt_in else
+                            {'axi4_core_feedback': True}
+                            if accepted_handshake_opt_in else {})
         instance, assign_list, create_signals = generate_instance(
             header,
             connections,
@@ -1252,7 +1290,9 @@ def _build_wrapper(
     logging.info('Generating wrapper...')
 
     wrapper_options = ({'decoupled_write_opt_in': True}
-                       if decoupled_write_opt_in else {})
+                       if decoupled_write_opt_in else
+                       {'accepted_handshake_opt_in': True}
+                       if accepted_handshake_opt_in else {})
     generate_wrapper(
         processor,
         (instance, assign_list, create_signals, component_declarations, use_clauses) if is_vhdl else instance,

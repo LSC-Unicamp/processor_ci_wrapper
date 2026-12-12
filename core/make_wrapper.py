@@ -62,6 +62,12 @@ AXI4LITE_CORE_FEEDBACK_WIDTHS = {
 AXI4LITE_DATA_FEEDBACK_WIDTHS = {
     'DATA_' + name: width for name, width in AXI4LITE_CORE_FEEDBACK_WIDTHS.items()
 }
+AXI4_CORE_FEEDBACK_WIDTHS = {
+    'AXI_AWREADY': 1, 'AXI_WREADY': 1,
+    'AXI_BID': 4, 'AXI_BRESP': 2, 'AXI_BVALID': 1,
+    'AXI_ARREADY': 1, 'AXI_RID': 4, 'AXI_RDATA': 32,
+    'AXI_RRESP': 2, 'AXI_RVALID': 1,
+}
 AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS = {
     'AWADDR': 32, 'AWPROT': 3, 'AWVALID': 1,
     'WDATA': 32, 'WSTRB': 4, 'WVALID': 1, 'BREADY': 1,
@@ -375,6 +381,7 @@ def generate_instance(
     use_adapter: bool = False,
     strict_mapping: bool = False,
     axi4lite_core_feedback: bool = False,
+    axi4_core_feedback: bool = False,
 ):
     """
     Gera uma instância Verilog/SystemVerilog a partir de um `module` (com suporte a parâmetros).
@@ -454,7 +461,9 @@ def generate_instance(
                 width *= abs(msb - lsb) + 1
             else:
                 resolved_width = False
-        if name in AXI4LITE_CORE_FEEDBACK_WIDTHS or name in AXI4LITE_DATA_FEEDBACK_WIDTHS:
+        if (name in AXI4LITE_CORE_FEEDBACK_WIDTHS or
+                name in AXI4LITE_DATA_FEEDBACK_WIDTHS or
+                name in AXI4_CORE_FEEDBACK_WIDTHS):
             # An unpacked dimension after the port name is not a flat bus.
             # Unknown packed bounds must not silently become width one.
             name_end = re.search(rf'\b{re.escape(name)}\b', rest).end()
@@ -467,14 +476,18 @@ def generate_instance(
     # The selected SV AXI-Lite opt-in needs each adapter's outputs
     # connected to Processor inputs. Require the exact authored wire names so
     # this exception cannot turn an arbitrary identifier into a wrapper net.
-    feedback_widths = dict(AXI4LITE_CORE_FEEDBACK_WIDTHS)
-    if second_memory:
+    feedback_widths = (dict(AXI4_CORE_FEEDBACK_WIDTHS) if axi4_core_feedback
+                       else dict(AXI4LITE_CORE_FEEDBACK_WIDTHS))
+    if second_memory and not axi4_core_feedback:
         feedback_widths.update(AXI4LITE_DATA_FEEDBACK_WIDTHS)
     feedback_ports = tuple(feedback_widths)
-    if axi4lite_core_feedback:
+    if axi4lite_core_feedback or axi4_core_feedback:
+        feedback_label = 'simple AXI4' if axi4_core_feedback else 'AXI-Lite core'
         if not use_adapter:
-            raise ValueError('AXI-Lite feedback requires an adapter')
-        if second_memory:
+            raise ValueError('selected AXI feedback requires an adapter')
+        if axi4_core_feedback and second_memory:
+            raise ValueError('simple AXI4 feedback supports core-only')
+        if second_memory and axi4lite_core_feedback:
             for reserved in ('core_err', 'data_mem_err'):
                 if (any(name == reserved for _, name, _ in ports)
                         or reserved in mapping
@@ -484,18 +497,18 @@ def generate_instance(
                     raise ValueError(f'AXI-Lite dual reserves {reserved} for a one-bit error input')
         for signal in feedback_ports:
             if mapping.get(signal) != signal:
-                raise ValueError(f'AXI-Lite core feedback requires {signal} mapped to itself')
+                raise ValueError(f'{feedback_label} feedback requires {signal} mapped to itself')
             matches = [direction for direction, name, _ in ports if name == signal]
             if matches != ['input']:
-                raise ValueError(f'AXI-Lite core feedback requires one input port {signal}')
+                raise ValueError(f'{feedback_label} feedback requires one input port {signal}')
             actual_widths = feedback_declaration_widths.get(signal)
             expected_width = feedback_widths[signal]
             if actual_widths != [expected_width]:
                 raise ValueError(
-                    f'AXI-Lite core feedback requires {signal} width '
+                    f'{feedback_label} feedback requires {signal} width '
                     f'{expected_width}, got {actual_widths}')
             if sum(value == signal for value in mapping.values()) != 1:
-                raise ValueError(f'AXI-Lite core feedback has ambiguous mapping for {signal}')
+                raise ValueError(f'{feedback_label} feedback has ambiguous mapping for {signal}')
 
     # -----------------------
     # lógica de sinais não mapeados
@@ -692,7 +705,7 @@ def generate_instance(
             conn = 'rst_core'
         elif port in reverse_map:
             mapped_wrapper = reverse_map[port][0]
-            if axi4lite_core_feedback and port in feedback_ports:
+            if (axi4lite_core_feedback or axi4_core_feedback) and port in feedback_ports:
                 conn = port
             elif (
                 direction == 'input'
@@ -1240,11 +1253,15 @@ def generate_wrapper(
     create_signals: str = '',
     is_vhdl: bool = False,
     decoupled_write_opt_in: bool = False,
+    accepted_handshake_opt_in: bool = False,
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
     if decoupled_write_opt_in and bus_type != 'AXI-Lite':
         raise ValueError('decoupled_write_opt_in requires AXI-Lite')
+    if type(accepted_handshake_opt_in) is not bool or (
+            accepted_handshake_opt_in and (bus_type != 'AXI' or is_vhdl or second_memory)):
+        raise ValueError('accepted_handshake_opt_in requires SV AXI core-only')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1323,6 +1340,15 @@ def generate_wrapper(
             adapter = axi4_adapter
             if second_memory:
                 adapter += '\n' + axi4_data_adapter
+            if accepted_handshake_opt_in:
+                old = '    .ID_WIDTH             (4)\n) u_axi4_to_wishbone_simple ('
+                new = ('    .ID_WIDTH             (4),\n'
+                       '    .ACCEPTED_HANDSHAKE_OPT_IN (1)\n'
+                       ') u_axi4_to_wishbone_simple (')
+                if adapter.count(old) != 1 or adapter.count('.WB_ACK               (core_ack),') != 1:
+                    raise ValueError('simple SV AXI4 selected instance boundary changed')
+                adapter = adapter.replace(old, new, 1).replace(
+                    '.WB_ACK               (core_ack),', '.WB_ACK               (core_ack)', 1)
         elif bus_type == 'AXI-Lite':
             adapter = axi4_lite_adapter
             if second_memory:
