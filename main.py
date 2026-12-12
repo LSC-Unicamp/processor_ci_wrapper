@@ -38,6 +38,7 @@ from core.f03x_checked_binding import check_identity as check_f03x_identity, che
 from core.neutral_input import resolve_wrapper_inputs
 from core.typed_vhdl_binding_manifest import load_typed_vhdl_binding_manifest
 from core.typed_vhdl_binding_consumer import consume_typed_vhdl_binding, TypedBindingReceipt
+from core.cv32e40s_overlay_profile import check_cv32e40s_overlay_profile
 
 DEFAULT_CONFIG_PATH = '/eda/processor_ci/config'
 PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
@@ -51,6 +52,7 @@ PINNED_VHDL_OVERLAYS = {
 }
 PINNED_SV_OVERLAYS = {
     'ibex': ('ibex_top', '795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021'),
+    'cv32e40s': ('cv32e40s_core', 'e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2'),
 }
 GHDL_LATCHES_COMPAT_TOPS = {
     'F03x': 'klessydra_f0_3th_core',
@@ -612,6 +614,10 @@ def build_wrapper(
     config_path = config_dir / f'{processor}.json'
     with open(config_path, 'r', encoding='utf-8') as file:
         config_data = json.load(file)
+
+    if sv_overlay is not None and processor == 'cv32e40s':
+        selected = _checked_sv_overlay(sv_overlay, processor, config_data.get('top_module'))
+        check_cv32e40s_overlay_profile(config_path, Path(processor_path).resolve(), selected)
 
     decoupled_write_opt_in = _preflight_decoupled_write_opt_in(
         config_data, override_hdl_type,
@@ -1438,7 +1444,7 @@ def main() -> None:
     parser.add_argument(
         '--sv-overlay',
         type=str,
-        help='Explicit pinned ibex dual-bus wrapper artifact for this run',
+        help='Explicit pinned ibex or CV32E40S dual-bus wrapper artifact for this run',
     )
     parser.add_argument(
         '--ghdl-omit-verilator-latches',
