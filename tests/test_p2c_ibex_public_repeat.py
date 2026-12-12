@@ -53,6 +53,18 @@ def pins():
             'selected_sources': source_hashes}
 
 
+def test_saved_repeat_checkpoint_matches_current_selected_bytes():
+    saved = json.loads((ROOT / 'docs/p2c-ibex-public-repeat-checkpoint.json').read_text())
+    assert pins() == saved['source_pins']
+    assert len(saved['source_pins']['selected_sources']) == 58
+    assert saved['equal'] is True and len(saved['jobs']) == 2
+    for job in saved['jobs']:
+        assert job['candidate_sha256'] == OVERLAY_SHA256
+        assert job['validator']['status'] == 'pass'
+        assert job['validator']['stage'] == 'runtime'
+        assert job['validator']['signature_found'] is True
+
+
 def normalized_argv(argv, root):
     return [re.sub(r'\.wrapper-candidate-[^/]+', '.wrapper-candidate-{ID}',
                    str(arg).replace(str(root), '{JOB}')) for arg in argv]
