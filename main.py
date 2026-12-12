@@ -499,8 +499,16 @@ def build_wrapper(
     neutral_core_config: str | None = None,
     strict_bus_type: bool = False,
     strict_mapping: bool = False,
+    expected_wrapper_sha256: str | None = None,
 ) -> None:
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
+    if expected_wrapper_sha256 is not None:
+        if (not isinstance(expected_wrapper_sha256, str) or
+                re.fullmatch(r'[0-9a-f]{64}', expected_wrapper_sha256) is None):
+            raise ValueError('expected_wrapper_sha256 requires exactly 64 lowercase hexadecimal characters')
+        if (typed_route or vhdl_overlay is not None or sv_overlay is not None or
+                f03x_checked_binding):
+            raise ValueError('expected_wrapper_sha256 applies only to legacy generated candidates')
     if strict_mapping and (typed_route or vhdl_overlay is not None or
                            sv_overlay is not None or f03x_checked_binding):
         raise ValueError(
@@ -679,9 +687,15 @@ def build_wrapper(
             current_digest = _regular_validation_source_digest(source)
             if current_digest != digest:
                 raise RuntimeError(f'Resolved validation RTL source changed: {source}')
+        final_candidate_digest = (_regular_candidate_digest(candidates[0])
+                                  if candidate_validation_hashes or expected_wrapper_sha256 is not None
+                                  else None)
         if (candidate_validation_hashes and
-                _regular_candidate_digest(candidates[0]) != candidate_validation_hashes[candidates[0]]):
+                final_candidate_digest != candidate_validation_hashes[candidates[0]]):
             raise RuntimeError(f'Staged wrapper candidate changed before promotion: {candidates[0]}')
+        if (expected_wrapper_sha256 is not None and
+                final_candidate_digest != expected_wrapper_sha256):
+            raise ValueError(f'Expected wrapper SHA-256 mismatch: {candidates[0]}')
         os.replace(candidates[0], output_dir / candidates[0].name)
 
 
@@ -1098,6 +1112,12 @@ def _positive_int(value: str) -> int:
     return parsed
 
 
+def _lower_sha256_arg(value: str) -> str:
+    if re.fullmatch(r'[0-9a-f]{64}', value) is None:
+        raise argparse.ArgumentTypeError('expected exactly 64 lowercase hexadecimal characters')
+    return value
+
+
 def _run_validate_route(
     parser: argparse.ArgumentParser, args: argparse.Namespace,
 ) -> None:
@@ -1369,6 +1389,9 @@ def main() -> None:
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
                         help='Authored core-config/v1 1.2 config for --typed-vhdl-binding')
+    parser.add_argument('--expected-wrapper-sha256', type=_lower_sha256_arg,
+                        help='(generation only) Require exact staged wrapper SHA-256 before promotion; '
+                             'legacy generated candidates only')
 
     # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
@@ -1489,6 +1512,8 @@ def main() -> None:
             )
         if args.strict_mapping:
             parser.error('--strict-mapping applies to generation, not --validate')
+        if args.expected_wrapper_sha256 is not None:
+            parser.error('--expected-wrapper-sha256 applies to generation, not --validate')
         if not args.wrapper_path:
             parser.error(
                 'the following arguments are required for --validate: '
@@ -1522,6 +1547,7 @@ def main() -> None:
         neutral_core_config=args.neutral_core_config,
         strict_bus_type=args.strict_bus_type,
         strict_mapping=args.strict_mapping,
+        expected_wrapper_sha256=args.expected_wrapper_sha256,
     )
 
 
