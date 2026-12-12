@@ -39,6 +39,7 @@ from core.neutral_input import resolve_wrapper_inputs
 from core.typed_vhdl_binding_manifest import load_typed_vhdl_binding_manifest
 from core.typed_vhdl_binding_consumer import consume_typed_vhdl_binding, TypedBindingReceipt
 from core.cv32e40s_overlay_profile import check_cv32e40s_overlay_profile
+from core.source_tree_integrity import snapshot_source_tree, assert_source_tree
 
 DEFAULT_CONFIG_PATH = '/eda/processor_ci/config'
 PROCESSOR_CI_PATH = os.getenv('PROCESSOR_CI_PATH', '/eda/processor_ci')
@@ -596,6 +597,7 @@ def build_wrapper(
     strict_bus_type: bool = False,
     strict_mapping: bool = False,
     expected_wrapper_sha256: str | None = None,
+    source_tree_integrity: bool = False,
 ) -> None:
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
     if expected_wrapper_sha256 is not None:
@@ -631,6 +633,15 @@ def build_wrapper(
     with open(config_path, 'r', encoding='utf-8') as file:
         config_data = json.load(file)
 
+    if type(source_tree_integrity) is not bool:
+        raise ValueError('source_tree_integrity must be a Boolean')
+    if source_tree_integrity and (typed_route or vhdl_overlay is not None or
+            sv_overlay is not None or f03x_checked_binding or
+            override_hdl_type or
+            _strict_preflight_output_is_vhdl(config_data, override_hdl_type) or
+            config_data.get('patch') or config_data.get('pre_script')):
+        raise ValueError('source_tree_integrity supports only unprepared generated SV sources')
+
     if sv_overlay is not None and processor == 'cv32e40s':
         selected = _checked_sv_overlay(sv_overlay, processor, config_data.get('top_module'))
         check_cv32e40s_overlay_profile(config_path, Path(processor_path).resolve(), selected)
@@ -663,6 +674,10 @@ def build_wrapper(
 
     resolved_processor_path = Path(processor_path).resolve()
     output_dir = Path(output).resolve()
+    if source_tree_integrity and output_dir.is_relative_to(resolved_processor_path):
+        raise ValueError('source_tree_integrity requires output outside selected source root')
+    source_tree_hashes = (snapshot_source_tree(Path(processor_path))
+                          if source_tree_integrity else None)
     if not typed_route:
         output_dir.parent.mkdir(parents=True, exist_ok=True)
     patch_file = str(config_data.get('patch', '')).strip()
@@ -780,6 +795,8 @@ def build_wrapper(
             )
         finally:
             assert_input_hashes(canonical_hashes)
+            if source_tree_hashes is not None:
+                assert_source_tree(resolved_processor_path, source_tree_hashes)
 
         candidates = [Path(staging) / f'{processor}.{extension}' for extension in ('sv', 'vhd')]
         candidates = [candidate for candidate in candidates if candidate.is_file()]
@@ -791,6 +808,8 @@ def build_wrapper(
         if candidate_validation_hashes and set(candidate_validation_hashes) != {candidates[0]}:
             raise RuntimeError('Expected exactly one validated wrapper candidate snapshot')
         assert_input_hashes(canonical_hashes)
+        if source_tree_hashes is not None:
+            assert_source_tree(resolved_processor_path, source_tree_hashes)
         if receipt is not None:
             if hashlib.sha256(candidates[0].read_bytes()).hexdigest() != receipt.wrapper_sha256:
                 raise ValueError('Typed VHDL binding candidate wrapper SHA-256 drift')
@@ -810,6 +829,8 @@ def build_wrapper(
         if (expected_wrapper_sha256 is not None and
                 final_candidate_digest != expected_wrapper_sha256):
             raise ValueError(f'Expected wrapper SHA-256 mismatch: {candidates[0]}')
+        if source_tree_hashes is not None:
+            assert_source_tree(resolved_processor_path, source_tree_hashes)
         os.replace(candidates[0], output_dir / candidates[0].name)
 
 
@@ -1490,6 +1511,10 @@ def main() -> None:
         help='Explicit pinned ibex or CV32E40S dual-bus wrapper artifact for this run',
     )
     parser.add_argument(
+        '--source-tree-integrity', action='store_true',
+        help='For an explicit generated SV source root, fail promotion if any regular source-tree file changes',
+    )
+    parser.add_argument(
         '--ghdl-omit-verilator-latches',
         action='store_true',
         help='For reviewed F03x/T02x runs, omit the Verilator-only --latches token from GHDL',
@@ -1647,6 +1672,8 @@ def main() -> None:
             parser.error('--strict-mapping applies to generation, not --validate')
         if args.expected_wrapper_sha256 is not None:
             parser.error('--expected-wrapper-sha256 applies to generation, not --validate')
+        if args.source_tree_integrity:
+            parser.error('--source-tree-integrity applies to generation, not --validate')
         if not args.wrapper_path:
             parser.error(
                 'the following arguments are required for --validate: '
@@ -1681,6 +1708,7 @@ def main() -> None:
         strict_bus_type=args.strict_bus_type,
         strict_mapping=args.strict_mapping,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
+        source_tree_integrity=args.source_tree_integrity,
     )
 
 
