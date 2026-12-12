@@ -24,7 +24,7 @@ PINS = {
     'internal/soc_main.cpp': '335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d',
     'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
     'tests/test_p4a_axi4lite_public_sv_dual_active.py':
-        '166865ec10f1641f7ae7afb245b9851d4def2bd816d5a49193bb1df90247b727',
+        'b1e2c0b1f0927ea7b71525dc057cb8663b4fe3a7c1ccadce0126067410e1b1e1',
 }
 
 

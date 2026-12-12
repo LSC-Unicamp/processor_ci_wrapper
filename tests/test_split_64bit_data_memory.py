@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = ROOT / "tests/fixtures/separate_memory_64bit/processorci_top.sv"
 PINS = {
     WRAPPER: "44207bbfa1038bbf92c7bdc0ea350c9e879258d42778081366f288aa140aa285",
-    ROOT / "internal/memory.sv": "efaef60fbe06a7ebc9cb642fa9b5442d8cd83943fd27add9dbc091d709d19a5a",
-    ROOT / "internal/verification_top.sv": "372699011fc583c7966d0aca6b2a0c1b3fddf387998e5ed43d56db6848290081",
+    ROOT / "internal/memory.sv": "eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a",
+    ROOT / "internal/verification_top.sv": "3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb",
 }
 
 

@@ -17,7 +17,7 @@ import main
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "2830592c32529a1edd4cf3cb6aa3267f4e5a47df2a559341006c12be8988f3d2",
+    "main.py": "8851b66e2fb9ce1a1723a41c63e297e88a513e61f7b4c5fafe4f3d903077a295",
     "core/make_wrapper.py": "c26570612315180c5f3c227f7b796c0c8146738278c1679e9c7b5134e1208be2",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",

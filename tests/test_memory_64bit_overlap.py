@@ -59,7 +59,7 @@ from test_memory_response_delay import MEMORY_SV, _compile_testbench, _run_testb
 # Pinned SHA-256 of the frozen internal/memory.sv this evidence describes
 # (same pin as the accepted lanes test, tests/test_memory_64bit_lanes.py).
 # The test refuses to compile if it drifted.
-MEMORY_SHA256 = 'efaef60fbe06a7ebc9cb642fa9b5442d8cd83943fd27add9dbc091d709d19a5a'
+MEMORY_SHA256 = 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a'
 
 # Synthetic single-instance testbench, 64-bit data, no initialized image.
 #
