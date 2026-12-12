@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "connection-plan-v1.schema.json",
+  "title": "Wrapper-local ConnectionPlan v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "bindings"],
+  "properties": {
+    "schema_version": {"const": "connection-plan/v1"},
+    "bindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["wrapper_signal", "core_port"],
+        "properties": {
+          "wrapper_signal": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+          "core_port": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+          "operation": {"type": "string", "minLength": 1, "default": "identity"}
+        }
+      }
+    }
+  }
+}

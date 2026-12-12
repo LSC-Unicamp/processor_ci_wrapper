@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "interface-spec-v1.schema.json",
+  "title": "Wrapper-local InterfaceSpec v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "protocol", "ports"],
+  "properties": {
+    "schema_version": {"const": "interface-spec/v1"},
+    "protocol": {"type": "string", "minLength": 1},
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "direction", "width", "role"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+          "direction": {"enum": ["input", "output"]},
+          "width": {"type": "integer", "minimum": 1},
+          "role": {"enum": ["instruction", "data", "unified", "clock", "reset", "other"]},
+          "required": {"type": "boolean", "default": true}
+        }
+      }
+    }
+  }
+}

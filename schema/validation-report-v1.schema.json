@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "validation-report-v1.schema.json",
+  "title": "Wrapper-local ValidationReport v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "status_level", "legacy_status", "stage", "reason",
+    "processor", "wrapper_path", "config_path", "stdout_tail", "stderr_tail",
+    "command", "vcd_path", "smoke_only", "signature_found", "directed_status",
+    "transaction_validation", "directed_validation", "seed", "tool_version",
+    "per_test_results", "issues"
+  ],
+  "properties": {
+    "schema_version": {"const": "validation-report/v1"},
+    "status_level": {"enum": ["unknown", "failed", "smoke", "directed"]},
+    "legacy_status": {"type": ["string", "null"]},
+    "stage": {"type": ["string", "null"]},
+    "reason": {"type": ["string", "null"]},
+    "processor": {"type": ["string", "null"]},
+    "wrapper_path": {"type": ["string", "null"]},
+    "config_path": {"type": ["string", "null"]},
+    "stdout_tail": {"type": ["string", "null"]},
+    "stderr_tail": {"type": ["string", "null"]},
+    "command": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"type": "string"}}]},
+    "vcd_path": {"type": ["string", "null"]},
+    "smoke_only": {"type": ["boolean", "null"]},
+    "signature_found": {"type": ["boolean", "null"]},
+    "directed_status": {"enum": ["passed", "failed", "unknown", "unsupported", null]},
+    "transaction_validation": {"type": ["object", "null"]},
+    "directed_validation": {"type": ["object", "null"]},
+    "seed": {"type": ["integer", "null"]},
+    "tool_version": {"type": ["string", "null"]},
+    "per_test_results": {"oneOf": [{"type": "null"}, {"type": "array", "items": {}}]},
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "path", "message"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "minLength": 1},
+          "message": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status_level": {"const": "smoke"}}},
+      "then": {"properties": {
+        "legacy_status": {"const": "pass"},
+        "signature_found": {"const": true},
+        "smoke_only": {"const": true},
+        "directed_status": {"enum": [null, "unknown", "unsupported"]},
+        "issues": {"maxItems": 0}
+      }}
+    },
+    {
+      "if": {"properties": {"status_level": {"const": "directed"}}},
+      "then": {"properties": {
+        "legacy_status": {"const": "pass"},
+        "stage": {"const": "directed"},
+        "signature_found": {"const": true},
+        "smoke_only": {"const": false},
+        "directed_status": {"const": "passed"},
+        "issues": {"maxItems": 0}
+      }}
+    },
+    {
+      "if": {"properties": {"status_level": {"const": "failed"}}},
+      "then": {"properties": {
+        "legacy_status": {"enum": [
+          "missing_wrapper", "missing_memory_file", "compile_error", "build_error",
+          "runtime_error", "timeout", "signature_missing", "directed_failed"
+        ]},
+        "issues": {"maxItems": 0}
+      }}
+    }
+  ]
+}
