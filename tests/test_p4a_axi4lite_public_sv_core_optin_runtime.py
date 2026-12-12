@@ -29,6 +29,10 @@ CHANNELS = (
     "ARPROT", "ARVALID", "ARREADY", "RDATA", "RRESP", "RVALID",
     "RREADY",
 )
+ADAPTER_TO_CORE = (
+    "AWREADY", "WREADY", "BRESP", "BVALID", "ARREADY",
+    "RDATA", "RRESP", "RVALID",
+)
 CORE = r"""
 module fixture_core (
   input logic clk_i, input logic rst_ni,
@@ -93,14 +97,12 @@ module tb;
     cycle++;
     if (dut.AWVALID && dut.AWREADY) begin
       aw_count++;
-      $display("DIAG_AW cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
       if (aw_count != 1 || w_count != 0 || core_cyc || core_stb)
         $fatal(1, "AW acceptance or pre-W request mismatch");
       aw_cycle = cycle;
     end
     if (dut.WVALID && dut.WREADY) begin
       w_count++;
-      $display("DIAG_W cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
       if (w_count != 1 || aw_count != 1 || core_cyc || core_stb)
         $fatal(1, "W acceptance or premature WB request mismatch");
       w_cycle = cycle;
@@ -109,7 +111,6 @@ module tb;
       if (!(core_cyc && core_stb) || aw_count != 1 || w_count != 1)
         $fatal(1, "WB request before both channel acceptances");
       if (!wb_prev) begin
-        $display("DIAG_WB cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
         request_count++;
         if (request_count != 1) $fatal(1, "duplicate WB request");
         request_cycle = cycle;
@@ -132,7 +133,6 @@ module tb;
       if (ack_count != 1 || dut.BRESP != 2'b00 || core_cyc || core_stb)
         $fatal(1, "invalid B response");
       if (b_first_cycle < 0) begin
-        $display("DIAG_B cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
         b_first_cycle = cycle;
         b_count++;
       end
@@ -221,6 +221,14 @@ def test_public_generated_sv_core_optin_runtime():
                                str(output), False, False)
         built_in_validation.assert_called_once()
         wrapper = (output / "fixture.sv").read_text()
+        processor = re.search(r"fixture_core\s+Processor\s*\((.*?)\);", wrapper, re.S)
+        assert processor, "generated processor instance absent"
+        for port, signal in {"clk_i": "clk_core", "rst_ni": "~rst_core"}.items():
+            assert re.search(rf"\.{port}\s*\({re.escape(signal)}\)", processor[1])
+        for port in ADAPTER_TO_CORE:
+            assert re.search(rf"\.{port}\s*\({port}\)", processor[1]), (
+                f"generated processor input {port} is not bound to adapter {port}"
+            )
         assert wrapper.count("u_AXI4Lite_to_Wishbone (") == 1
         instance = re.search(r"AXI4Lite_to_Wishbone\s*#\((.*?)\)\s*"
                              r"u_AXI4Lite_to_Wishbone\s*\((.*?)\);", wrapper, re.S)
