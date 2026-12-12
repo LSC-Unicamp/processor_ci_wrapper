@@ -60,6 +60,32 @@ class SourceTreeIntegrityTest(unittest.TestCase):
             self.build(config, source, output, enabled=True, mutate=False)
             self.assertEqual(destination.read_bytes(), b"validated-candidate")
 
+    def test_sealed_candidate_drift_preserves_known_good(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config, source, output, _, destination = self.fixture(directory)
+            checks = 0
+            original = main.assert_source_tree
+
+            def mutate_during_last_source_check(root, expected):
+                nonlocal checks
+                checks += 1
+                if checks == 3:
+                    staged = list(Path(directory).glob('.wrapper-candidate-*/chip.sv'))
+                    self.assertEqual(staged, [])
+                    sealed = list(Path(directory).glob('.wrapper-promotion-*/chip.sv'))
+                    self.assertEqual(len(sealed), 1)
+                    sealed[0].write_bytes(b"changed after sealing")
+                return original(root, expected)
+
+            with mock.patch.object(main, "assert_source_tree",
+                                   side_effect=mutate_during_last_source_check):
+                with self.assertRaisesRegex(RuntimeError,
+                                            "candidate changed before sealed promotion"):
+                    self.build(config, source, output, enabled=True, mutate=False)
+            self.assertEqual(checks, 3)
+            self.assertEqual(destination.read_bytes(), b"known-good")
+            self.assertEqual(list(Path(directory).glob('.wrapper-promotion-*')), [])
+
     def test_omitted_mode_retains_legacy_behavior(self):
         with tempfile.TemporaryDirectory() as directory:
             config, source, output, nested, destination = self.fixture(directory)

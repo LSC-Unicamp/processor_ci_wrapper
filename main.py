@@ -821,6 +821,7 @@ def build_wrapper(
                 raise RuntimeError(f'Resolved validation RTL source changed: {source}')
         final_candidate_digest = (_regular_candidate_digest(candidates[0])
                                   if candidate_validation_hashes or expected_wrapper_sha256 is not None
+                                  or source_tree_hashes is not None
                                   else None)
         if (candidate_validation_hashes and
                 final_candidate_digest != candidate_validation_hashes[candidates[0]]):
@@ -828,9 +829,23 @@ def build_wrapper(
         if (expected_wrapper_sha256 is not None and
                 final_candidate_digest != expected_wrapper_sha256):
             raise ValueError(f'Expected wrapper SHA-256 mismatch: {candidates[0]}')
+        promotion_candidate = candidates[0]
         if source_tree_hashes is not None:
+            # The validator knew the original staging path. Move the checked
+            # inode to a separate private directory before the last checks;
+            # later writes through the old path cannot alter promoted bytes.
+            promotion_dir = preparation_scope.enter_context(
+                tempfile.TemporaryDirectory(prefix='.wrapper-promotion-',
+                                            dir=output_dir.parent)
+            )
+            promotion_candidate = Path(promotion_dir) / candidates[0].name
+            os.replace(candidates[0], promotion_candidate)
+            if _regular_candidate_digest(promotion_candidate) != final_candidate_digest:
+                raise RuntimeError('Staged wrapper candidate changed while sealing promotion')
             assert_source_tree(resolved_processor_path, source_tree_hashes)
-        os.replace(candidates[0], output_dir / candidates[0].name)
+            if _regular_candidate_digest(promotion_candidate) != final_candidate_digest:
+                raise RuntimeError('Staged wrapper candidate changed before sealed promotion')
+        os.replace(promotion_candidate, output_dir / candidates[0].name)
 
 
 def _build_wrapper(
