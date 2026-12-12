@@ -20,7 +20,7 @@ PINS = {
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4lite_to_wishbone.vhd': '5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
-    'tests/test_p4a_axi4lite_public_vhdl_dual_optin.py': 'cd3b2e049760b0dd03d3952385b503fa9024887c28e57619017149748fedacaf',
+    'tests/test_p4a_axi4lite_public_vhdl_dual_optin.py': 'c0b5d1ba3d4f3fd3c24119c652996778fe0507b7e3546d01c5d92f48d34ad1ac',
 }
 
 
