@@ -1,0 +1,47 @@
+{
+  "fixture_sha256": "ae909a29781735607415aeb633979435c60cc0b5815d65042a76b1c59992258c",
+  "main_image_sha256": "90e1f137af9321e43d91ea94472d8a83ebc5467d72093eaecef65e1043f17801",
+  "data_image_sha256": "281dde438613ddd14234ec2beb484d25cdd232e0b990db8fc7ac4ce0ee940038",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "/tmp/wrapper-t02x-bundled-sink-reset/internal/memory.vhd",
+        "/tmp/wrapper-t02x-bundled-sink-evidence/test_actual_bundled_memory_can0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7216",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-t02x-bundled-sink-reset/internal/memory.vhd:88:10:warning: declaration of \"memory\" hides entity \"Memory\" [-Whide]\n  signal memory : memory_array_t := init_memory;\n         ^\n"
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=10676",
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "tb",
+        "--assert-level=error",
+        "--stop-time=80ns",
+        "--vcd=/tmp/wrapper-t02x-bundled-sink-evidence/test_actual_bundled_memory_can0/bundled_reset.vcd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.03 peak_rss_kib=35512",
+      "stdout": "/tmp/wrapper-t02x-bundled-sink-evidence/test_actual_bundled_memory_can0/tb.vhd:153:5:@56ns:(report note): T02X_BUNDLED_MEMORY_RESET_CONTRACT_PASS\nsimulation stopped @56ns\n",
+      "stderr": ""
+    }
+  ]
+}
