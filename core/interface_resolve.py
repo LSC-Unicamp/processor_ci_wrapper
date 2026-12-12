@@ -90,9 +90,80 @@ def filter_connections_from_response(response):
     return connections
 
 
+# Prompt families recognized by connect_interfaces. This is a prompt
+# selection preflight only: it does not qualify the bus protocol, and the
+# prompt texts themselves are not validated here.
+_RECOGNIZED_PROMPT_FAMILIES = ('Wishbone', 'AHB', 'AXI')
+
+
+def _validate_strict_prompt_selection(interface_info):
+    """Preflight check for connect_interfaces(strict_bus_type=True).
+
+    Requires an exact recognized prompt family (Wishbone, AHB, AXI) and the
+    interface_info shape the prompts consume, so unsupported bus types fail
+    loudly instead of being silently routed to the Wishbone prompt. This is
+    not a protocol qualification of the prompt families.
+    """
+    if not isinstance(interface_info, dict):
+        raise ValueError(
+            'strict_bus_type: interface_info must be a dict with '
+            f"'bus_type' and 'memory_interface'; got "
+            f'{type(interface_info).__name__}: {interface_info!r}'
+        )
+    if 'bus_type' not in interface_info:
+        raise ValueError(
+            "strict_bus_type: interface_info is missing 'bus_type'; cannot "
+            'preflight prompt selection without a recognized prompt family '
+            '(Wishbone, AHB, AXI).'
+        )
+    bus_type = interface_info['bus_type']
+    if not isinstance(bus_type, str):
+        raise ValueError(
+            'strict_bus_type: bus_type must be a string naming one of the '
+            'recognized prompt families (Wishbone, AHB, AXI); got '
+            f'{type(bus_type).__name__}: {bus_type!r}; the legacy routing '
+            'would silently map it to the Wishbone prompt.'
+        )
+    if bus_type not in _RECOGNIZED_PROMPT_FAMILIES:
+        raise ValueError(
+            f'strict_bus_type: unsupported bus_type {bus_type!r}; the legacy '
+            'routing would silently map it to the Wishbone prompt. '
+            'Recognized prompt families are exactly Wishbone, AHB, AXI '
+            '(prompt-selection preflight only, not protocol qualification).'
+        )
+    if 'memory_interface' not in interface_info:
+        raise ValueError(
+            "strict_bus_type: interface_info is missing 'memory_interface'; "
+            'the recognized prompt families need it to build the prompt.'
+        )
+
+
 def connect_interfaces(
-    interface_info, processor_interface, model='qwen2.5:32b', is_vhdl=False
+    interface_info,
+    processor_interface,
+    model='qwen2.5:32b',
+    is_vhdl=False,
+    *,
+    strict_bus_type: bool = False,
 ):
+    """Resolve processor/memory connections by consulting the model.
+
+    Args:
+        interface_info: Mapping with 'bus_type' and 'memory_interface'.
+        processor_interface: Processor interface declaration text.
+        model: Ollama model name.
+        is_vhdl: Select VHDL prompts instead of Verilog prompts.
+        strict_bus_type: When True, fail with ValueError before any prompt
+            is sent unless bus_type is exactly one of the recognized prompt
+            families (Wishbone, AHB, AXI) and interface_info has the shape
+            the prompts consume. Prompt-selection preflight only; not a
+            protocol qualification. When omitted (default False), routing
+            behavior is unchanged: any unrecognized bus_type silently
+            defaults to the Wishbone prompt.
+    """
+    if strict_bus_type:
+        _validate_strict_prompt_selection(interface_info)
+
     # Select prompts based on HDL type
     if is_vhdl:
         wishbone_prompt = wishbone_prompt_vhdl
