@@ -1010,6 +1010,8 @@ def _build_wrapper(
     logging.info('Generating instance...')
 
     if is_vhdl:
+        feedback_options = ({'axi4lite_core_feedback': True}
+                            if decoupled_write_opt_in else {})
         instance, assign_list, create_signals, component_declarations, use_clauses = generate_instance_vhdl(
             header,
             connections,
@@ -1018,6 +1020,7 @@ def _build_wrapper(
             use_adapter=use_adapter,
             generic_overrides=config_data.get('generic_map', {}),
             source_library=config_data.get('work_library'),
+            **feedback_options,
         )
     else:
         feedback_options = ({'axi4lite_core_feedback': True}

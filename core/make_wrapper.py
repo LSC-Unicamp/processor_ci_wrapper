@@ -736,6 +736,7 @@ def generate_instance_vhdl(
     use_adapter: bool = False,
     generic_overrides: dict | None = None,
     source_library: str | None = None,
+    axi4lite_core_feedback: bool = False,
 ):
     """
     Generates a VHDL core instantiation from an entity declaration.
@@ -845,6 +846,35 @@ def generate_instance_vhdl(
             # A declaration may contain multiple names: clk, reset : in ...
             for name in (part.strip() for part in port_match.group(1).split(',')):
                 ports.append((direction, name, width, type_str))
+
+    if axi4lite_core_feedback:
+        if not use_adapter or second_memory or not isinstance(mapping, dict):
+            raise ValueError('VHDL AXI-Lite core feedback requires one adapter and a mapping')
+        for signal, expected_width in AXI4LITE_CORE_FEEDBACK_WIDTHS.items():
+            if mapping.get(signal) != signal:
+                raise ValueError(f'VHDL AXI-Lite core feedback requires {signal} mapped to itself')
+            if sum(isinstance(value, str) and value.casefold() == signal.casefold()
+                   for value in mapping.values()) != 1:
+                raise ValueError(f'VHDL AXI-Lite core feedback has ambiguous mapping for {signal}')
+            matches = [(direction, name, type_str) for direction, name, _, type_str in ports
+                       if name.casefold() == signal.casefold()]
+            if len(matches) != 1 or matches[0][:2] != ('in', signal):
+                raise ValueError(f'VHDL AXI-Lite core feedback requires one input port {signal}')
+            type_str = matches[0][2].strip()
+            if expected_width == 1:
+                width_ok = re.fullmatch(r'std_logic', type_str, re.IGNORECASE) is not None
+            else:
+                bounds = re.fullmatch(
+                    r'std_logic_vector\s*\(\s*(\d+)\s+downto\s*(\d+)\s*\)',
+                    type_str, re.IGNORECASE,
+                )
+                width_ok = bool(bounds and int(bounds.group(1)) == expected_width - 1
+                                and int(bounds.group(2)) == 0)
+            if not width_ok:
+                raise ValueError(
+                    f'VHDL AXI-Lite core feedback requires {signal} width {expected_width} '
+                    'with a resolved std_logic type'
+                )
     
     # Apply same signal mapping logic as Verilog
     controller_signals_non_open = dict(CONTROLLER_SIGNALS_NON_OPEN)
