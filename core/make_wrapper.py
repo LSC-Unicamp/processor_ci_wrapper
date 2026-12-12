@@ -48,6 +48,17 @@ VHDL_WRAPPER_SIGNAL_WIDTHS = {
     'data_mem_ack': 1,
 }
 
+AXI4LITE_CORE_FEEDBACK_WIDTHS = {
+    'AWREADY': 1,
+    'WREADY': 1,
+    'BRESP': 2,
+    'BVALID': 1,
+    'ARREADY': 1,
+    'RDATA': 32,
+    'RRESP': 2,
+    'RVALID': 1,
+}
+
 
 def _vhdl_literal(expression) -> str:
     """Translate simple Verilog/JSON constants into legal VHDL."""
@@ -395,6 +406,7 @@ def generate_instance(
     chunks = _split_top_level_commas(ports_block)
     ports = []
     current_dir = None
+    feedback_declaration_widths = {}
 
     for chunk in chunks:
         s = chunk.strip()
@@ -424,21 +436,29 @@ def generate_instance(
             continue
         name = identifiers[-1]
         width = 1
+        resolved_width = True
         for range_str in ranges:
             width_match = re.fullmatch(r'\[\s*(\d+)\s*:\s*(\d+)\s*\]', range_str)
             if width_match:
                 msb = int(width_match.group(1))
                 lsb = int(width_match.group(2))
                 width *= abs(msb - lsb) + 1
+            else:
+                resolved_width = False
+        if name in AXI4LITE_CORE_FEEDBACK_WIDTHS:
+            # An unpacked dimension after the port name is not a flat bus.
+            # Unknown packed bounds must not silently become width one.
+            name_end = re.search(rf'\b{re.escape(name)}\b', rest).end()
+            if '[' in rest[name_end:]:
+                resolved_width = False
+            feedback_declaration_widths.setdefault(name, []).append(
+                width if resolved_width else None)
         ports.append((current_dir, name, width))
 
     # The public single-core SV AXI-Lite opt-in needs these adapter outputs
     # connected to Processor inputs. Require the exact authored wire names so
     # this exception cannot turn an arbitrary identifier into a wrapper net.
-    feedback_ports = (
-        'AWREADY', 'WREADY', 'BRESP', 'BVALID',
-        'ARREADY', 'RDATA', 'RRESP', 'RVALID',
-    )
+    feedback_ports = tuple(AXI4LITE_CORE_FEEDBACK_WIDTHS)
     if axi4lite_core_feedback:
         if not use_adapter or second_memory:
             raise ValueError('AXI-Lite core feedback requires one adapter')
@@ -448,6 +468,12 @@ def generate_instance(
             matches = [direction for direction, name, _ in ports if name == signal]
             if matches != ['input']:
                 raise ValueError(f'AXI-Lite core feedback requires one input port {signal}')
+            actual_widths = feedback_declaration_widths.get(signal)
+            expected_width = AXI4LITE_CORE_FEEDBACK_WIDTHS[signal]
+            if actual_widths != [expected_width]:
+                raise ValueError(
+                    f'AXI-Lite core feedback requires {signal} width '
+                    f'{expected_width}, got {actual_widths}')
             if sum(value == signal for value in mapping.values()) != 1:
                 raise ValueError(f'AXI-Lite core feedback has ambiguous mapping for {signal}')
 
