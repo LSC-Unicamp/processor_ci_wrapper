@@ -37,3 +37,24 @@ idle 32-bit core fixture. Standalone adapter timing is covered by separate
 bounded tests; this generated-wrapper run does not qualify a write/read
 transaction, dual-memory selection, other widths, broader AXI4-Lite behavior,
 or a phase/milestone closure.
+
+## Serial integration requalification
+
+The production slice was integrated on clean foundation
+`799d55d428bdc6b832bb4443e4aebbd9aa5c7b48` after the separate P2-B
+feedback-width and P2-C regular-source guards changed `core/make_wrapper.py`
+and `main.py`. Only the two stale test pins were updated to their integrated
+SHA-256 values: `main.py`
+`2af8e4e6430487a697cd24b79aa2559c418a4565218326f83c7325c3fd3263e4`,
+and `core/make_wrapper.py`
+`60b73c7aef0254479c8f63a497cbdf5aaebd2427982d56c33c4a7feaaaf1dcc0`.
+The other three pinned production files did not change. The generated
+omitted, false and true byte lengths and hashes above remained identical.
+
+The focused pure SV/VHDL public-route checks passed 35 cases with the HDL
+case deselected. At launch, MemAvailable was 23.29 GiB and `/tmp` free space
+was 15.00 GiB. One fresh, isolated GHDL analysis, elaboration and idle run
+passed `GENERATED_VHDL_CORE_SMOKE_PASS`; analysis peak process RSS was
+7,620 KiB and final scratch usage was 8,959 bytes. This requalifies the same
+one-fixture syntax and selection boundary without extending its protocol
+or milestone claim.

@@ -18,8 +18,8 @@ from test_p4a_axi4lite_generated_vhdl_core_smoke import BENCH, CORE, PORTS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "6536e5a56918ae860e0e8e5613d7161a9b4d87ac1bf5402bfeed2112fca66784",
-    "core/make_wrapper.py": "c9b58059c98eabf23b9107ca43aca4ed768796951951b975aaeb1a69e432929d",
+    "main.py": "2af8e4e6430487a697cd24b79aa2559c418a4565218326f83c7325c3fd3263e4",
+    "core/make_wrapper.py": "60b73c7aef0254479c8f63a497cbdf5aaebd2427982d56c33c4a7feaaaf1dcc0",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4lite_to_wishbone.vhd": "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b",
     "templates/wrapper_vhdl.j2": "2aeb33a8d5ff876fd3536b00b2e70e9e28d5ae3740aee299933b5f3d4f9d4ea9",
