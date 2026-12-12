@@ -93,12 +93,14 @@ module tb;
     cycle++;
     if (dut.AWVALID && dut.AWREADY) begin
       aw_count++;
+      $display("DIAG_AW cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
       if (aw_count != 1 || w_count != 0 || core_cyc || core_stb)
         $fatal(1, "AW acceptance or pre-W request mismatch");
       aw_cycle = cycle;
     end
     if (dut.WVALID && dut.WREADY) begin
       w_count++;
+      $display("DIAG_W cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
       if (w_count != 1 || aw_count != 1 || core_cyc || core_stb)
         $fatal(1, "W acceptance or premature WB request mismatch");
       w_cycle = cycle;
@@ -107,6 +109,7 @@ module tb;
       if (!(core_cyc && core_stb) || aw_count != 1 || w_count != 1)
         $fatal(1, "WB request before both channel acceptances");
       if (!wb_prev) begin
+        $display("DIAG_WB cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
         request_count++;
         if (request_count != 1) $fatal(1, "duplicate WB request");
         request_cycle = cycle;
@@ -129,6 +132,7 @@ module tb;
       if (ack_count != 1 || dut.BRESP != 2'b00 || core_cyc || core_stb)
         $fatal(1, "invalid B response");
       if (b_first_cycle < 0) begin
+        $display("DIAG_B cycle=%0d aw_count=%0d w_count=%0d AWVALID=%0b AWREADY=%0b WVALID=%0b WREADY=%0b core_cyc=%0b core_stb=%0b BVALID=%0b BREADY=%0b aw_done=%0b core_cycles=%0d", cycle, aw_count, w_count, dut.AWVALID, dut.AWREADY, dut.WVALID, dut.WREADY, core_cyc, core_stb, dut.BVALID, dut.BREADY, dut.Processor.aw_done, dut.Processor.cycles);
         b_first_cycle = cycle;
         b_count++;
       end
