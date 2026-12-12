@@ -649,12 +649,7 @@ def build_wrapper(
         if typed_input_hashes is not None:
             assert_input_hashes(typed_input_hashes)
         for source, digest in resolved_source_hashes.items():
-            if source in generated_validation_sources:
-                current_digest = _regular_validation_source_digest(source)
-            elif source.is_file():
-                current_digest = hashlib.sha256(source.read_bytes()).hexdigest()
-            else:
-                current_digest = None
+            current_digest = _regular_validation_source_digest(source)
             if current_digest != digest:
                 raise RuntimeError(f'Resolved validation RTL source changed: {source}')
         os.replace(candidates[0], output_dir / candidates[0].name)
@@ -850,17 +845,12 @@ def _build_wrapper(
 
     if resolved_source_hashes is not None:
         # Authored selections keep their separate canonical checks, including
-        # an expected absence before preparation. The generated compilation
-        # unit must already exist after preprocessing, before validation.
-        # Other missing paths may be generated later as before.
+        # an expected absence before preparation. Every resolved validation
+        # unit must exist as a regular file after preprocessing and before
+        # validation; otherwise it cannot be bound to the later promotion.
         for path in simulation_files:
             source = Path(path)
-            if source == preprocessed_validation_source:
-                resolved_source_hashes[source] = _regular_validation_source_digest(source)
-            elif source.is_file():
-                resolved_source_hashes[source] = hashlib.sha256(source.read_bytes()).hexdigest()
-            elif source.exists():
-                raise RuntimeError(f'Resolved validation RTL source is not a regular file: {source}')
+            resolved_source_hashes[source] = _regular_validation_source_digest(source)
 
     # The authored input config is never mutated or written here, on either a
     # successful or a failed build; ``files`` is used only for this run.
