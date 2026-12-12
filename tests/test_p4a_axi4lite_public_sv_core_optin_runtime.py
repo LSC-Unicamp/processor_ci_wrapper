@@ -18,8 +18,8 @@ from core.make_wrapper import generate_instance
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "6fbf107ed99d9195bbba95a94539158a311624aeb1b81598e336a20770e0a981",
-    "core/make_wrapper.py": "fb970c0fa4120f4ff566a4242be41fb38ec5603bece943e83c2c610b54e54b96",
+    "main.py": "ae951d7ae575cd7105962b00149f6b6f46c1e8fefda372e9b551a17c692aead0",
+    "core/make_wrapper.py": "075ef7a4041bdbd9184d67d78b7be4460ec26c7b6d88df3ad27d6cd67766d883",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_sv.j2": "4313cbbd271491b618e3a62e37f9976835ed99ea4142c192a2475ea49548f9c3",
     "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
