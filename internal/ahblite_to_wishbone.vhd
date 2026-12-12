@@ -6,7 +6,8 @@ entity ahb_to_wishbone is
   generic (
     ADDR_WIDTH : natural := 32;
     DATA_WIDTH : natural := 32;
-    HOLD_SINGLE_REQUEST : boolean := false
+    HOLD_SINGLE_REQUEST : boolean := false;
+    REQUIRE_VALID_HTRANS : boolean := false
   );
   port (
     HCLK      : in  std_logic;
@@ -91,7 +92,8 @@ begin
   --------------------------------------------------------------------------
   -- Combinational assignments
   --------------------------------------------------------------------------
-  ahb_access <= (HTRANS(1) or HWRITE) and HREADY;
+  ahb_access <= (HTRANS(1) and HREADY) when REQUIRE_VALID_HTRANS else
+                ((HTRANS(1) or HWRITE) and HREADY);
 
   is_burst <= '1' when HBURST /= "000" else '0';
 
