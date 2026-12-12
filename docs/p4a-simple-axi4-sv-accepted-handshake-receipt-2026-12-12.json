@@ -1,0 +1,27 @@
+{
+  "source_sha256": "2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6",
+  "argv": [
+    "/usr/bin/verilator",
+    "--binary",
+    "--timing",
+    "-j",
+    "1",
+    "--top-module",
+    "tb",
+    "--Wno-fatal",
+    "--Mdir",
+    "/tmp/pytest-of-gabcro/pytest-284/test_simple_sv_axi4_accepted_h0/obj",
+    "/tmp/pytest-of-gabcro/pytest-284/test_simple_sv_axi4_accepted_h0/tb.sv",
+    "/tmp/wrapper-p4a-simple-sv-accepted-handshake/internal/axi4_to_wishbone.sv"
+  ],
+  "build_returncode": 0,
+  "build_time": "elapsed_s=5.02 peak_rss_kib=401648",
+  "build_stderr_tail": "%Warning-CASEINCOMPLETE: /tmp/wrapper-p4a-simple-sv-accepted-handshake/internal/axi4_to_wishbone.sv:101:9: Case values incompletely covered (example pattern 0x5)\n  101 |         case (state)\n      |         ^~~~\n                         ... For warning description see https://verilator.org/warn/CASEINCOMPLETE?v=5.054\n                         ... Use \"/* verilator lint_off CASEINCOMPLETE */\" and lint_on around source to disable this message.\n",
+  "run_argv": [
+    "/tmp/pytest-of-gabcro/pytest-284/test_simple_sv_axi4_accepted_h0/obj/Vtb"
+  ],
+  "run_returncode": 0,
+  "run_stdout": "LEGACY_EARLY requests=1 aw=0 w=0\nSELECTED_ACCEPTED aw=1 w=1 ar=1 wb=2 ack=2 b=1 r=1\nSV_SIMPLE_AXI_ACCEPTED_HANDSHAKE_PASS\n- /tmp/pytest-of-gabcro/pytest-284/test_simple_sv_axi4_accepted_h0/tb.sv:162: Verilog $finish\n- S i m u l a t i o n   R e p o r t: Verilator 5.054 2026-11-01\n- Verilator: $finish at 132ps; walltime 0.000 s; speed 3.282 us/s\n- Verilator: cpu 0.000 s on 1 threads; allocated 4 MB\n",
+  "run_stderr": "",
+  "scratch_bytes": 987912
+}
