@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -9,6 +10,34 @@ from pathlib import Path
 MAX_FILES = 2048
 MAX_BYTES = 128 * 1024 * 1024
 MAX_ENTRIES = 4096
+_INCLUDE_TOKEN = re.compile(rb'`include\b')
+_LITERAL_INCLUDE = re.compile(rb'^[ \t]*`include[ \t]+"([^"\r\n]+)"[ \t]*$')
+
+
+def assert_literal_includes(root: Path, expected: dict[str, str],
+                            include_dirs: tuple[str, ...]) -> None:
+    """Reject include forms outside a bounded in-tree literal subset."""
+    available = set(expected)
+    for relative in sorted(available):
+        source = root / relative
+        for line in source.read_bytes().splitlines():
+            if not _INCLUDE_TOKEN.search(line):
+                continue
+            match = _LITERAL_INCLUDE.fullmatch(line)
+            if match is None:
+                raise RuntimeError(f"Source-tree integrity rejects nonliteral include: {relative}")
+            try:
+                name = match.group(1).decode("utf-8")
+            except UnicodeDecodeError as error:
+                raise RuntimeError(f"Source-tree integrity rejects include path: {relative}") from error
+            if (not name or "\\" in name or "\x00" in name or name.startswith("/") or
+                    any(part in ("", ".", "..") for part in name.split("/"))):
+                raise RuntimeError(f"Source-tree integrity rejects include path: {name!r}")
+            parent = Path(relative).parent
+            candidates = [parent / name, *(Path(directory) / name for directory in include_dirs),
+                          Path(name)]
+            if not any(candidate.as_posix() in available for candidate in candidates):
+                raise RuntimeError(f"Source-tree integrity rejects unresolved include: {name!r}")
 
 
 def selected_source_tree_paths(config_data: dict) -> tuple[str, ...]:
@@ -92,6 +121,7 @@ def copy_verified_source_tree(root: Path, destination: Path,
         (destination / name).mkdir(parents=True, exist_ok=True)
     assert_source_tree(root, expected)
     assert_source_tree(destination, expected)
+    assert_literal_includes(destination, expected, include_dirs)
 
 
 def snapshot_source_tree(root: Path) -> dict[str, str]:

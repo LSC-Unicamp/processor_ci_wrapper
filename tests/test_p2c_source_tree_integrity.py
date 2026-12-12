@@ -207,6 +207,34 @@ class SourceTreeIntegrityTest(unittest.TestCase):
                     render.assert_not_called()
                 self.assertEqual(destination.read_bytes(), b"known-good")
 
+    def test_nonliteral_or_unresolved_includes_reject_before_preprocessing(self):
+        cases = (
+            ('absolute', '`include "/tmp/external.vh"\nmodule chip; endmodule\n'),
+            ('parent', '`include "../external.vh"\nmodule chip; endmodule\n'),
+            ('macro', '`define HEADER "width.vh"\n`include `HEADER\nmodule chip; endmodule\n'),
+            ('angle', '`include <width.vh>\nmodule chip; endmodule\n'),
+            ('missing', '`include "missing.vh"\nmodule chip; endmodule\n'),
+        )
+        for label, text in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                config, source, output, _, destination = self.fixture(directory)
+                (source / "top.sv").write_text(text)
+                with mock.patch.object(main, "_build_wrapper") as render:
+                    with self.assertRaisesRegex(RuntimeError,
+                                                "Source-tree integrity rejects .*include"):
+                        main.build_wrapper(str(config), "chip", 0, "unused",
+                                           str(source), str(output), False, False,
+                                           source_tree_integrity=True)
+                    render.assert_not_called()
+                self.assertEqual(destination.read_bytes(), b"known-good")
+
+    def test_literal_include_guard_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config, source, output, _, destination = self.fixture(directory)
+            (source / "top.sv").write_text('`include "../external.vh"\nmodule chip; endmodule\n')
+            self.build(config, source, output, enabled=False, mutate=False)
+            self.assertEqual(destination.read_bytes(), b"validated-candidate")
+
     def test_cli_forwards_only_explicit_opt_in(self):
         for selected in (False, True):
             with self.subTest(selected=selected):
