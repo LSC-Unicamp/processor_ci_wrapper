@@ -87,12 +87,63 @@ def test_selected_config_migrates_only_reviewed_public_bytes(tmp_path):
     assert restored == old_bytes
 
 
-def test_direct_rvbench_config_patch_path_is_currently_unresolved():
+def test_direct_rvbench_config_patch_path_resolves_authored_overlay():
     _, selected = inputs()
     config_dir = Path("/home/gabcro/Code/Processor_CI/RV-Bench/config/cores")
     assert PATCH.is_file()
+    assert main._resolve_patch_path(config_dir, selected["patch"]) == PATCH.resolve()
+
+
+def test_direct_rvbench_patch_lookup_rejects_missing_and_escape(tmp_path):
+    cores = tmp_path / "bench/config/cores"
+    cores.mkdir(parents=True)
     with pytest.raises(RuntimeError, match="Configured patch not found"):
-        main._resolve_patch_path(config_dir, selected["patch"])
+        main._resolve_patch_path(cores, "overlay/_repos/T02x/patches/missing.patch")
+    with pytest.raises(ValueError, match="escapes its roots"):
+        main._resolve_patch_path(cores, "../overlay/_repos/T02x/patches/T02x.patch")
+    outside = tmp_path / "outside.patch"
+    outside.write_text("external")
+    linked = tmp_path / "bench/overlay/_repos/T02x/patches/T02x.patch"
+    linked.parent.mkdir(parents=True)
+    linked.symlink_to(outside)
+    with pytest.raises(ValueError, match="escapes RV-Bench overlay"):
+        main._resolve_patch_path(cores, "overlay/_repos/T02x/patches/T02x.patch")
+
+
+def test_patch_lookup_preserves_legacy_priority_and_absolute_path(tmp_path):
+    cores = tmp_path / "bench/config/cores"
+    cores.mkdir(parents=True)
+    relative = Path("overlay/_repos/T02x/patches/T02x.patch")
+    prior = tmp_path / "bench/config/comments" / relative
+    fallback = tmp_path / "bench" / relative
+    for path in (prior, fallback):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(path))
+    assert main._resolve_patch_path(cores, str(relative)) == prior.resolve()
+    assert main._resolve_patch_path(cores, str(fallback)) == fallback.resolve()
+
+
+def test_direct_selected_config_public_route_uses_authored_patch(tmp_path):
+    _, selected = inputs()
+    bench = tmp_path / "bench"
+    config_dir = bench / "config/cores"
+    config_dir.mkdir(parents=True)
+    (config_dir / "T02x.json").write_bytes(SELECTED.read_bytes())
+    patch = bench / selected["patch"]
+    patch.parent.mkdir(parents=True)
+    patch.write_bytes(PATCH.read_bytes())
+    assert sha(patch) == PATCH_SHA
+    output = tmp_path / "output"
+    with mock.patch.object(main, "simulate_to_check") as validation:
+        main.build_wrapper(
+            config=str(config_dir), processor="T02x", context=10, model="unused",
+            processor_path=str(SOURCE), output=str(output), convert=False,
+            format=False, ghdl_omit_verilator_latches=True,
+            ghdl_pipelined_wishbone_generic=True,
+            expected_wrapper_sha256=WRAPPER_SHA,
+        )
+    validation.assert_called_once()
+    assert sha(output / "T02x.vhd") == WRAPPER_SHA
 
 
 def test_selected_config_is_not_the_current_sealed_edition_input():

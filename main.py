@@ -248,6 +248,8 @@ def _check_typed_overlay_port_map(wrapper: Path, expected: Mapping[str, str]) ->
 
 def _resolve_patch_path(config_dir: Path, patch_file: str) -> Path:
     requested = Path(patch_file)
+    if not requested.is_absolute() and '..' in requested.parts:
+        raise ValueError(f'Configured relative patch path escapes its roots: {patch_file}')
     candidates = [requested] if requested.is_absolute() else [
         config_dir.parent / 'comments' / requested,
         config_dir.parent / requested,
@@ -256,6 +258,20 @@ def _resolve_patch_path(config_dir: Path, patch_file: str) -> Path:
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve()
+    # RV-Bench flat configs live in <bench>/config/cores while their authored
+    # overlay patches are rooted at <bench>/overlay. Keep this fallback narrow
+    # so unrelated config directories retain their existing lookup behavior.
+    if (not requested.is_absolute() and config_dir.name == 'cores' and
+            config_dir.parent.name == 'config' and
+            requested.parts[:2] == ('overlay', '_repos')):
+        bench_root = config_dir.parent.parent.resolve()
+        candidate = bench_root / requested
+        candidates.append(candidate)
+        if candidate.is_file():
+            resolved = candidate.resolve()
+            if not resolved.is_relative_to(bench_root / 'overlay'):
+                raise ValueError(f'Configured patch path escapes RV-Bench overlay: {patch_file}')
+            return resolved
     searched = ', '.join(str(candidate) for candidate in candidates)
     raise RuntimeError(f'Configured patch not found: {patch_file} (searched: {searched})')
 
