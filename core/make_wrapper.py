@@ -1,6 +1,7 @@
 import os
 import re
 import logging
+import hashlib
 from core import TEMPLATES_DIR
 from core.defines import (
     CONTROLLER_SIGNALS_NON_OPEN,
@@ -743,6 +744,7 @@ def generate_instance_vhdl(
     generic_overrides: dict | None = None,
     source_library: str | None = None,
     axi4lite_core_feedback: bool = False,
+    t02x_readonly_instruction_opt_in: bool = False,
 ):
     """
     Generates a VHDL core instantiation from an entity declaration.
@@ -781,6 +783,22 @@ def generate_instance_vhdl(
         raise ValueError(
             'Unable to locate VHDL entity declaration (entity ... port (...) ...)'
         )
+
+    if type(t02x_readonly_instruction_opt_in) is not bool:
+        raise ValueError('T02x read-only instruction opt-in must be Boolean')
+    if t02x_readonly_instruction_opt_in:
+        if (entity_name != 'klessydra_t0_2th_core' or not second_memory or
+                use_adapter or hashlib.sha256(code.encode()).hexdigest() !=
+                'df976a89dbe81d1ef3aed9efd1e64430e59bc047c52bf80b084bca50b0a0ef92'):
+            raise ValueError('T02x read-only instruction opt-in requires pinned VHDL entity shape')
+        if not isinstance(mapping, dict) or any(
+                name not in mapping or mapping[name] is not None
+                for name in ('core_we', 'core_sel', 'core_data_out')):
+            raise ValueError('T02x read-only instruction opt-in requires present-null outputs')
+        if mapping.get('clock_en_i') != "1'b1":
+            raise ValueError('T02x read-only instruction opt-in requires authored clock_en_i')
+        if mapping.get('fetch_enable_i') != "1'b1":
+            raise ValueError('T02x read-only instruction opt-in requires authored fetch_enable_i')
 
     ports_block = ports_block or ''
     
@@ -941,6 +959,16 @@ def generate_instance_vhdl(
         primary = wrapper_signals[0]
         for alias in wrapper_signals[1:]:
             assign_list.append(f'{alias} <= {primary};')
+
+    if t02x_readonly_instruction_opt_in:
+        # Deliberate public output policy for the reviewed instruction-read
+        # path. The latter two values are opt-in tie-offs, not source-derived
+        # requirements of the selected verification memory.
+        assign_list.extend((
+            "core_we <= '0';",
+            "core_sel <= (others => '1');",
+            "core_data_out <= (others => '0');",
+        ))
     
     # Build component declaration using exact type strings from entity
     comp_lines = []
@@ -988,7 +1016,9 @@ def generate_instance_vhdl(
             return "'0'"
         
         # Clock detection
-        if direction == 'in' and ('clk' in port.lower() or 'clock' in port.lower()):
+        if t02x_readonly_instruction_opt_in and port in ('clock_en_i', 'fetch_enable_i'):
+            conn = "'1'"
+        elif direction == 'in' and ('clk' in port.lower() or 'clock' in port.lower()):
             conn = 'clk_core'
         # Reset detection
         elif direction == 'in' and (

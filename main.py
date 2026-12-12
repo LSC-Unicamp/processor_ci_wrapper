@@ -482,6 +482,82 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
     return value
 
 
+def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
+                                                 processor: str,
+                                                 processor_path: str,
+                                                 override_hdl_type: bool,
+                                                 generated_route: bool) -> bool:
+    """Select the pinned T02x read-only instruction output policy explicitly."""
+    key = 't02x_readonly_instruction_opt_in'
+    if key in config_data:
+        raise ValueError(f'{key} must be inside the selected interface')
+    is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+    selected_key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
+    other_key = 'interface_sv' if selected_key == 'interface' else 'interface'
+    other = config_data.get(other_key)
+    if isinstance(other, dict) and key in other:
+        raise ValueError(f'{key} in unselected {other_key} is ambiguous')
+    selected = config_data.get(selected_key)
+    if not isinstance(selected, dict) or key not in selected:
+        return False
+    value = selected[key]
+    if type(value) is not bool:
+        raise ValueError(f'{key} must be a JSON Boolean')
+    if not value:
+        return False
+    if (not generated_route or not is_vhdl or processor != 'T02x' or
+            selected.get('bus_type') != 'Custom' or
+            selected.get('memory_interface') != 'Dual' or
+            config_data.get('top_module') != 'klessydra_t0_2th_core'):
+        raise ValueError(f'{key} requires generated VHDL T02x Custom Dual')
+    expected_files = (
+        'klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd',
+        'klessydra-t0-2th/PKG_RiscV_Klessydra.vhd',
+        'klessydra-t0-2th/STR-Klessydra_top.vhd',
+        'klessydra-t0-2th/RTL-Processing_Pipeline.vhd',
+        'klessydra-t0-2th/RTL-Program_Counter_unit.vhd',
+        'klessydra-t0-2th/RTL-CSR_Unit.vhd',
+        'klessydra-t0-2th/RTL-Debug_Unit.vhd',
+    )
+    if tuple(config_data.get('files', ())) != expected_files:
+        raise ValueError(f'{key} requires the pinned T02x source inventory')
+    source_hashes = (
+        'dc23359f8416d8767b54756a63fb011909449ec9c8bce3447cfa6c63f6a5a4c4',
+        '8950c817c056c90f3b92ff0fe71c2c3b9e1994e626e101c3b01ed9c008978021',
+        'db9d10b8f1a12f98bc56684f76ae0f7c7c1ff6ac5d4e7c40ba9697ea28f11263',
+        '16ed7730874a1e7d7da9ec445fd83e382e7ff39eb146053f5b0b14456271b133',
+        'd4920b230b2b94cd4bbed6ee0bd49b3fda119258abfde5ef63340aef7f8c1d4b',
+        '11ad5e737b9c33d1ee3ab7881bdf04e646d3597d094d592ac4269fc078be52c5',
+        '1b8bab4f4176164b9327939af378d443cc0b9800d01605d0e50c7e98c8c40987',
+    )
+    for relative, expected_hash in zip(expected_files, source_hashes):
+        source = Path(processor_path) / relative
+        if (not source.is_file() or
+                hashlib.sha256(source.read_bytes()).hexdigest() != expected_hash):
+            raise ValueError(f'{key} requires pinned T02x source: {relative}')
+    connections = config_data.get('connections')
+    if not isinstance(connections, dict) or any(
+            name not in connections or connections[name] is not None
+            for name in ('core_we', 'core_sel', 'core_data_out')):
+        raise ValueError(f'{key} requires present-null instruction outputs')
+    if connections.get('clock_en_i') != "1'b1":
+        raise ValueError(f'{key} requires authored clock_en_i constant')
+    if connections.get('fetch_enable_i') != "1'b1":
+        raise ValueError(f'{key} requires authored fetch_enable_i constant')
+    expected_roles = {
+        'core_cyc': 'instr_req_o', 'core_stb': 'instr_req_o',
+        'core_addr': 'instr_addr_o', 'core_data_in': 'instr_rdata_i',
+        'core_ack': 'instr_rvalid_i',
+        'data_mem_cyc': 'data_req_o', 'data_mem_stb': 'data_req_o',
+        'data_mem_we': 'data_we_o', 'data_mem_sel': 'data_be_o',
+        'data_mem_addr': 'data_addr_o', 'data_mem_data_out': 'data_wdata_o',
+        'data_mem_data_in': 'data_rdata_i', 'data_mem_ack': 'data_rvalid_i',
+    }
+    if any(connections.get(name) != port for name, port in expected_roles.items()):
+        raise ValueError(f'{key} requires the pinned instruction/data roles')
+    return True
+
+
 def build_wrapper(
     config: str,
     processor: str,
@@ -539,6 +615,11 @@ def build_wrapper(
 
     decoupled_write_opt_in = _preflight_decoupled_write_opt_in(
         config_data, override_hdl_type,
+        not (typed_route or vhdl_overlay is not None or sv_overlay is not None
+             or f03x_checked_binding),
+    )
+    t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(
+        config_data, processor, processor_path, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
@@ -665,6 +746,7 @@ def build_wrapper(
                 generated_validation_sources=generated_validation_sources,
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
+                t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
             )
         finally:
             assert_input_hashes(canonical_hashes)
@@ -724,6 +806,7 @@ def _build_wrapper(
     generated_validation_sources: set[Path] | None = None,
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
+    t02x_readonly_instruction_opt_in: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -1037,6 +1120,7 @@ def _build_wrapper(
             generic_overrides=config_data.get('generic_map', {}),
             source_library=config_data.get('work_library'),
             **feedback_options,
+            t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
         )
     else:
         feedback_options = ({'axi4lite_core_feedback': True}
