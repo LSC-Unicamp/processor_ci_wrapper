@@ -1,0 +1,129 @@
+"""One-hot low/high byte lanes on independent selected SV dual writes."""
+
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from unittest import mock
+
+import main
+from test_p4a_axi4lite_public_sv_dual_active import PORTS
+from test_p4a_axi4lite_public_sv_dual_error import LEGACY_DUAL_SHA256
+from test_p4a_axi4lite_public_sv_dual_optin import _render
+from test_p4a_axi4lite_public_sv_dual_same_address import (
+    replace_once, same_address_bench, same_address_core,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = {
+    'main.py': '2830592c32529a1edd4cf3cb6aa3267f4e5a47df2a559341006c12be8988f3d2',
+    'core/make_wrapper.py': 'd764633850c6a9e2c750345df68369dd3911570baef9d3ea89a9827e743b82f7',
+    'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
+    'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
+    'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
+    'tests/test_p4a_axi4lite_public_sv_dual_same_address.py':
+        'b66708af577426eb448efda8edb59d5dbc609b72696c068070607d0288c95e4a',
+}
+
+
+def byte_lane_core() -> str:
+    source = same_address_core()
+    for old, new in (
+        ("assign AWADDR = 32'h00001040;", "assign AWADDR = 32'h00003040;"),
+        ("assign DATA_AWADDR = 32'h00001040;", "assign DATA_AWADDR = 32'h00003044;"),
+        ("assign WDATA = 32'h12345678;", "assign WDATA = 32'h0A0B0C0D;"),
+        ("assign WSTRB = 4'hE;", "assign WSTRB = 4'h1;"),
+        ("assign DATA_WDATA = 32'h89ABCDEF;", "assign DATA_WDATA = 32'h11223344;"),
+        ("assign DATA_WSTRB = 4'h5;", "assign DATA_WSTRB = 4'h8;"),
+        ('DUAL_SAME_ADDRESS_PROCESSOR_DONE core=1/1/1 data=1/1/1',
+         'DUAL_BYTE_LANES_PROCESSOR_DONE core=1/1/1 data=1/1/1'),
+    ):
+        source = replace_once(source, old, new)
+    return source
+
+
+def byte_lane_bench() -> str:
+    source = same_address_bench()
+    for old, new in (
+        ("core_addr != 32'h1040 ||\n              core_data_out != 32'h12345678 || core_sel != 4'hE",
+         "core_addr != 32'h3040 ||\n              core_data_out != 32'h0A0B0C0D || core_sel != 4'h1"),
+        ("data_mem_addr != 32'h1040 ||\n              data_mem_data_out != 32'h89ABCDEF || data_mem_sel != 4'h5",
+         "data_mem_addr != 32'h3044 ||\n              data_mem_data_out != 32'h11223344 || data_mem_sel != 4'h8"),
+        ('DUAL_SAME_ADDRESS_SINK_PASS core=1/1 data=1/1 overlap=1',
+         'DUAL_BYTE_LANES_SINK_PASS core=1/1 data=1/1 overlap=1'),
+    ):
+        source = replace_once(source, old, new)
+    return source
+
+
+def test_byte_lanes_fixture_and_default_bytes(tmp_path: Path):
+    for relative, expected in PINS.items():
+        assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == expected, relative
+    core, bench = byte_lane_core(), byte_lane_bench()
+    assert "assign AWADDR = 32'h00003040;" in core
+    assert "assign DATA_AWADDR = 32'h00003044;" in core
+    assert "core_sel != 4'h1" in bench and "data_mem_sel != 4'h8" in bench
+    assert 'if (data_samples == 4) data_mem_ack <= 1;' in bench
+    base = {'bus_type': 'AXI-Lite', 'memory_interface': 'Dual'}
+    omitted = _render(tmp_path / 'omitted', base)
+    explicit_false = _render(tmp_path / 'false', {**base, 'decoupled_write_opt_in': False})
+    assert omitted == explicit_false
+    assert hashlib.sha256(omitted).hexdigest() == LEGACY_DUAL_SHA256
+
+
+def test_selected_dual_byte_lanes_once(tmp_path: Path):
+    test_byte_lanes_fixture_and_default_bytes(tmp_path / 'pure')
+    available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
+    assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
+    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
+    verilator = shutil.which('verilator')
+    assert verilator
+    source, config, output = (tmp_path / name for name in ('source', 'config', 'output'))
+    source.mkdir(); config.mkdir()
+    core = source / 'core.sv'
+    core.write_text(byte_lane_core())
+    (config / 'fixture.json').write_text(json.dumps({
+        'files': ['core.sv'], 'top_module': 'fixture_core',
+        'interface': {'bus_type': 'AXI-Lite', 'memory_interface': 'Dual',
+                      'decoupled_write_opt_in': True},
+        'connections': {name: name for name in PORTS},
+    }))
+    with mock.patch.object(main, 'process_verilog', return_value=(
+            core.read_text(), [], [], [str(core)])), \
+            mock.patch.object(main, 'simulate_to_check') as validator:
+        main.build_wrapper(str(config), 'fixture', 10, 'unused', str(source),
+                           str(output), False, False)
+    validator.assert_called_once()
+    wrapper = output / 'fixture.sv'
+    assert wrapper.read_text().count('.DECOUPLED_WRITE_OPT_IN (1)') == 2
+    bench = tmp_path / 'tb.sv'
+    bench.write_text(byte_lane_bench())
+    obj = tmp_path / 'obj'
+    compile_argv = [verilator, '--binary', '--timing', '--Wno-fatal', '-j', '1',
+                    '-DSIMULATION', '--top-module', 'tb', '--Mdir', str(obj),
+                    str(bench), str(wrapper), str(core),
+                    str(ROOT / 'internal/axi4lite_to_wishbone.sv')]
+    record = {'config_sha256': hashlib.sha256((config / 'fixture.json').read_bytes()).hexdigest(),
+              'core_sha256': hashlib.sha256(core.read_bytes()).hexdigest(),
+              'wrapper_sha256': hashlib.sha256(wrapper.read_bytes()).hexdigest(),
+              'bench_sha256': hashlib.sha256(bench.read_bytes()).hexdigest(),
+              'calls': []}
+    for index, argv in enumerate((compile_argv, [str(obj / 'Vtb')])):
+        metric = tmp_path / f'time_{index}.txt'
+        result = subprocess.run(['/usr/bin/time', '-f', 'elapsed_s=%e peak_rss_kib=%M',
+                                 '-o', str(metric), *argv], cwd=tmp_path,
+                                capture_output=True, text=True, timeout=90 if index == 0 else 10)
+        record['calls'].append({
+            'argv': argv, 'returncode': result.returncode, 'time': metric.read_text().strip(),
+            'stdout': result.stdout[-6000:], 'stderr': result.stderr[-3000:],
+            'scratch_bytes': sum(p.stat().st_size for p in tmp_path.rglob('*') if p.is_file()),
+        })
+        (tmp_path / 'checkpoint.json').write_text(json.dumps(record, indent=2) + '\n')
+        assert result.returncode == 0, (result.stdout, result.stderr)
+    assert record['calls'][-1]['stdout'].count(
+        'DUAL_BYTE_LANES_PROCESSOR_DONE core=1/1/1 data=1/1/1') == 1
+    assert record['calls'][-1]['stdout'].count(
+        'DUAL_BYTE_LANES_SINK_PASS core=1/1 data=1/1 overlap=1') == 1
