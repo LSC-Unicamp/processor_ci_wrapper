@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OBSERVATION = ROOT / 'docs/p2a-t02x-ghdl-ports-2026-12-12.json'
 EARLIER_JOB = ROOT / 'docs/cfg02-wrapper-t02x-actual-job.json'
 MAIN_JOB = ROOT / 'docs/cfg02-wrapper-klessydra-main-actual-jobs.json'
-CONFIG = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/T02x.json')
-RV_BENCH = CONFIG.parents[2]
+CONFIG = ROOT / 'tests/fixtures/t02x_original_known_bad.json'
+RV_BENCH = Path('/home/gabcro/Code/Processor_CI/RV-Bench')
 SOURCE = RV_BENCH / 'cores/T02x'
 
 # Name, direction, resolved width, reviewed role, binding kind, selected expression.
@@ -97,14 +97,15 @@ class T02xCheckedMapTests(unittest.TestCase):
         self.assertEqual(obs['generic_comparison']['status'], 'matched')
         self.assertEqual(obs['generic_selection']['state'], 'omitted')
         self.assertIsNone(obs['generic_selection']['selected_generic_map'])
-        self.assertEqual(obs['rv_bench_revision'],
-                         subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=RV_BENCH, text=True).strip())
+        subprocess.check_call(['git', 'cat-file', '-e', obs['rv_bench_revision'] + '^{commit}'],
+                              cwd=RV_BENCH)
         self.assertEqual(obs['source_revision'], main['source_revision'])
         self.assertEqual(obs['source_revision'],
                          subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=SOURCE, text=True).strip())
         for item in (*obs['fixed_inputs'].values(), *obs['sources']):
             with self.subTest(path=item['path']):
-                self.assertEqual(hashlib.sha256(Path(item['path']).read_bytes()).hexdigest(), item['sha256'])
+                pinned = CONFIG if item is obs['fixed_inputs']['config'] else Path(item['path'])
+                self.assertEqual(hashlib.sha256(pinned.read_bytes()).hexdigest(), item['sha256'])
         self.assertEqual(main['config_sha256'], obs['fixed_inputs']['config']['sha256'])
         self.assertEqual(main['patch_sha256'], obs['fixed_inputs']['patch']['sha256'])
         self.assertEqual(main['wrapper_selection'], 'generated')

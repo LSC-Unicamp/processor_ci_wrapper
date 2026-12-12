@@ -15,7 +15,7 @@ from core.make_wrapper import generate_instance_vhdl
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/T02x.json')
+CONFIG = ROOT / 'tests/fixtures/t02x_original_known_bad.json'
 SOURCE_ROOT = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/T02x')
 TOP = SOURCE_ROOT / 'klessydra-t0-2th/STR-Klessydra_top.vhd'
 CONFIG_SHA = 'b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d'

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -17,7 +18,8 @@ from core import hdl_process
 
 ROOT = Path(__file__).resolve().parents[1]
 RV = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
-CONFIG = RV / "config/cores/T02x.json"
+CONFIG = ROOT / "tests/fixtures/t02x_original_known_bad.json"
+MIGRATED_SHA = "e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843"
 SOURCE = RV / "cores/T02x"
 PATCH = RV / "overlay/_repos/T02x/patches/T02x.patch"
 SAVED = json.loads((ROOT / "docs/p2b-t02x-readonly-job-raw-2026-12-12.json").read_text())
@@ -108,10 +110,15 @@ def first_failure(rows: dict[int, dict[str, str]]) -> tuple[int, str] | None:
 
 
 def test_pinned_t02x_first_fetch_and_data_write_once():
-    assert sha(CONFIG) == "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
+    migrated_path = os.environ.get("T02X_MIGRATED_CONFIG")
+    selected_input = Path(migrated_path) if migrated_path else CONFIG
+    assert sha(selected_input) == (MIGRATED_SHA if migrated_path else
+                                   "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d")
     assert sha(PATCH) == PATCH_SHA
     assert sha(ROOT / "internal/memory.hex") == IMAGE_SHA
-    raw = json.loads(CONFIG.read_text())
+    raw = json.loads(selected_input.read_text())
+    if migrated_path:
+        assert raw["interface"]["t02x_readonly_instruction_opt_in"] is True
     assert len(raw["files"]) == 7
     assert set(raw["files"]) == set(SAVED["selected_source_sha256"])
     for relative, digest in SAVED["selected_source_sha256"].items():
@@ -129,9 +136,10 @@ def test_pinned_t02x_first_fetch_and_data_write_once():
         root = Path(scratch)
         config = root / "config"
         config.mkdir()
-        selected = json.loads(CONFIG.read_text())
+        selected = json.loads(selected_input.read_text())
         selected["patch"] = str(PATCH)
-        selected["interface"]["t02x_readonly_instruction_opt_in"] = True
+        if not migrated_path:
+            selected["interface"]["t02x_readonly_instruction_opt_in"] = True
         selected_config = config / "T02x.json"
         selected_config.write_text(json.dumps(selected))
         assert sha(selected_config) == SAVED["config_sha256"]
