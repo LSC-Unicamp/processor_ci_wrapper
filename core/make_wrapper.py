@@ -474,6 +474,14 @@ def generate_instance(
     if axi4lite_core_feedback:
         if not use_adapter:
             raise ValueError('AXI-Lite feedback requires an adapter')
+        if second_memory:
+            for reserved in ('core_err', 'data_mem_err'):
+                if (any(name == reserved for _, name, _ in ports)
+                        or reserved in mapping
+                        or any(isinstance(value, str) and
+                               re.search(rf'\b{reserved}\b', value)
+                               for value in mapping.values())):
+                    raise ValueError(f'AXI-Lite dual reserves {reserved} for a one-bit error input')
         for signal in feedback_ports:
             if mapping.get(signal) != signal:
                 raise ValueError(f'AXI-Lite core feedback requires {signal} mapped to itself')
@@ -1333,6 +1341,17 @@ def generate_wrapper(
                         if adapter.count(old) != 1:
                             raise ValueError('SV AXI-Lite data clock/reset boundary changed')
                         adapter = adapter.replace(old, new, 1)
+                    for ack, error in (('core_ack', 'core_err'),
+                                       ('data_mem_ack', 'data_mem_err')):
+                        boundary = (rf'(\.wb_ack_i[ ]+\({ack}\),[^\n]*\n[ ]*)'
+                                    r'\.wb_err_i[ ]+\(0\)')
+                        if len(re.findall(boundary, adapter)) != 1:
+                            raise ValueError(f'SV AXI-Lite dual {ack} error role boundary changed')
+                        adapter = re.sub(
+                            boundary,
+                            lambda found: found.group(1) + f'.wb_err_i             ({error})',
+                            adapter, count=1,
+                        )
 
     # instance_code may be a tuple when VHDL: (instance, assign_list, create_signals, component_declarations, use_clauses)
     component_declarations = ''
@@ -1353,6 +1372,8 @@ def generate_wrapper(
             'bus_type': bus_type,
             'second_memory': second_memory,
             'vhdl_dual_error_ports': is_vhdl and bus_type == 'AXI-Lite'
+                and second_memory and decoupled_write_opt_in,
+            'sv_dual_error_ports': not is_vhdl and bus_type == 'AXI-Lite'
                 and second_memory and decoupled_write_opt_in,
             'bus_adapter': adapter,
             'bus_adapter_declarations': adapter_declarations,

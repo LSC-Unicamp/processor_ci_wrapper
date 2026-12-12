@@ -1,0 +1,157 @@
+"""Selected public SV dual independent delayed error ACKs and held B/R."""
+
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+import main
+from test_p4a_axi4lite_public_sv_dual_active import PORTS
+from test_p4a_axi4lite_public_sv_dual_optin import _render
+from test_p4a_axi4lite_public_sv_dual_write_read import (
+    replace_once, write_read_bench, write_read_core,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = {
+    'main.py': 'ebb3fae15b18d0b6bc5cafac12e9c774f4faa3b32059707c0916e5d4b8c0200c',
+    'core/make_wrapper.py': 'd764633850c6a9e2c750345df68369dd3911570baef9d3ea89a9827e743b82f7',
+    'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
+    'templates/wrapper_sv.j2': '1b94c0c656899d54c54500f77064c757e6fe526f82c92e8fd440a7e8096b5db7',
+    'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
+    'tests/test_p4a_axi4lite_public_sv_dual_write_read.py':
+        'b30632e5950e20a6212df2ef56040a6c12429e0f02c47c4fd19b83fbdc5c3de2',
+}
+LEGACY_DUAL_SHA256 = '21d051b868fac88e28e7d64586a7022be513603c33a15592509b25652d1a2b20'
+
+
+def error_core() -> str:
+    source = write_read_core()
+    assert source.count('BRESP != 0') == 3
+    assert source.count('DATA_RRESP != 0') == 3
+    source = source.replace('BRESP != 0', "BRESP != 2'b10")
+    source = source.replace('DATA_RRESP != 0', "DATA_RRESP != 2'b10")
+    source = replace_once(source,
+                          'DUAL_WRITE_READ_PROCESSOR_DONE core_aw/w/b=1/1/1 data_ar/r=1/1',
+                          'DUAL_ERROR_PROCESSOR_DONE core_aw/w/b=1/1/1 data_ar/r=1/1')
+    return source
+
+
+def error_bench() -> str:
+    source = write_read_bench()
+    source = replace_once(source, 'logic core_cyc, core_stb, core_we, core_ack = 0;',
+                          'logic core_cyc, core_stb, core_we, core_ack = 0, core_err = 0;')
+    source = replace_once(source,
+                          'logic data_mem_cyc, data_mem_stb, data_mem_we, data_mem_ack = 0;',
+                          'logic data_mem_cyc, data_mem_stb, data_mem_we, data_mem_ack = 0, data_mem_err = 0;')
+    source = replace_once(source, '.core_data_in(32\'h0), .core_ack(core_ack),',
+                          '.core_data_in(32\'h0), .core_ack(core_ack), .core_err(core_err),')
+    source = replace_once(source, '.data_mem_data_in(data_read_word), .data_mem_ack(data_mem_ack)',
+                          '.data_mem_data_in(data_read_word), .data_mem_ack(data_mem_ack),\n'
+                          '    .data_mem_err(data_mem_err)')
+    assert source.count('core_ack <= 0; data_mem_ack <= 0;') == 2
+    source = source.replace('core_ack <= 0; data_mem_ack <= 0;',
+                            'core_ack <= 0; data_mem_ack <= 0;\n'
+                            '      core_err <= 0; data_mem_err <= 0;')
+    source = replace_once(source, 'if (core_samples == 2) core_ack <= 1;',
+                          'if (core_samples == 2) begin core_ack <= 1; core_err <= 1; end')
+    source = replace_once(source, 'data_mem_ack <= 1;',
+                          'data_mem_ack <= 1; data_mem_err <= 1;')
+    source = replace_once(source, 'if (rst_n && core_ack) begin',
+                          'if (rst_n && core_err && !core_ack) $fatal(1, "orphan core error");\n'
+                          '    if (rst_n && data_mem_err && !data_mem_ack) $fatal(1, "orphan data error");\n'
+                          '    if (rst_n && core_ack) begin')
+    source = replace_once(source,
+                          'DUAL_WRITE_READ_SINK_PASS core_write=1/1 data_read=1/1 overlap=1',
+                          'DUAL_ERROR_SINK_PASS core_write=1/1 data_read=1/1 overlap=1')
+    return source
+
+
+def test_true_only_error_roles_width_and_legacy_bytes(tmp_path: Path):
+    for relative, expected in PINS.items():
+        assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == expected, relative
+    base = {'bus_type': 'AXI-Lite', 'memory_interface': 'Dual'}
+    omitted = _render(tmp_path / 'omitted', base)
+    explicit_false = _render(tmp_path / 'false', {**base, 'decoupled_write_opt_in': False})
+    assert omitted == explicit_false
+    assert hashlib.sha256(omitted).hexdigest() == LEGACY_DUAL_SHA256
+    assert b'core_err' not in omitted and b'data_mem_err' not in omitted
+    selected = _render(tmp_path / 'true', {**base, 'decoupled_write_opt_in': True}).decode()
+    assert len(re.findall(r'input\s+logic\s+core_err\b', selected)) == 1
+    assert len(re.findall(r'input\s+logic\s+data_mem_err\b', selected)) == 1
+    assert len(re.findall(r'\.wb_err_i\s*\(core_err\)', selected)) == 1
+    assert len(re.findall(r'\.wb_err_i\s*\(data_mem_err\)', selected)) == 1
+    assert len(re.findall(r'assign core_err = 1\'b0;', selected)) == 1
+    assert len(re.findall(r'assign data_mem_err = 1\'b0;', selected)) == 1
+    for reserved in ('core_err', 'data_mem_err'):
+        with pytest.raises(ValueError, match=f'reserves {reserved}'):
+            _render(tmp_path / reserved, {**base, 'decoupled_write_opt_in': True},
+                    mapping={**{name: name for name in PORTS}, reserved: reserved})
+        assert not (tmp_path / reserved / 'output' / 'fixture.sv').exists()
+    core, bench = error_core(), error_bench()
+    assert core.count("BRESP != 2'b10") == 3
+    assert core.count("DATA_RRESP != 2'b10") == 3
+    assert '.core_err(core_err)' in bench and '.data_mem_err(data_mem_err)' in bench
+
+
+def test_selected_dual_error_once(tmp_path: Path):
+    test_true_only_error_roles_width_and_legacy_bytes(tmp_path / 'pure')
+    available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
+    assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
+    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
+    verilator = shutil.which('verilator')
+    assert verilator
+    source, config, output = (tmp_path / name for name in ('source', 'config', 'output'))
+    source.mkdir(); config.mkdir()
+    core = source / 'core.sv'
+    core.write_text(error_core())
+    (config / 'fixture.json').write_text(json.dumps({
+        'files': ['core.sv'], 'top_module': 'fixture_core',
+        'interface': {'bus_type': 'AXI-Lite', 'memory_interface': 'Dual',
+                      'decoupled_write_opt_in': True},
+        'connections': {name: name for name in PORTS},
+    }))
+    with mock.patch.object(main, 'process_verilog', return_value=(
+            core.read_text(), [], [], [str(core)])), \
+            mock.patch.object(main, 'simulate_to_check') as validator:
+        main.build_wrapper(str(config), 'fixture', 10, 'unused', str(source),
+                           str(output), False, False)
+    validator.assert_called_once()
+    wrapper = output / 'fixture.sv'
+    assert wrapper.read_text().count('.DECOUPLED_WRITE_OPT_IN (1)') == 2
+    assert wrapper.read_text().count('.wb_err_i             (core_err)') == 1
+    assert wrapper.read_text().count('.wb_err_i             (data_mem_err)') == 1
+    bench = tmp_path / 'tb.sv'
+    bench.write_text(error_bench())
+    obj = tmp_path / 'obj'
+    compile_argv = [verilator, '--binary', '--timing', '--Wno-fatal', '-j', '1',
+                    '-DSIMULATION', '--top-module', 'tb', '--Mdir', str(obj),
+                    str(bench), str(wrapper), str(core),
+                    str(ROOT / 'internal/axi4lite_to_wishbone.sv')]
+    record = {'config_sha256': hashlib.sha256((config / 'fixture.json').read_bytes()).hexdigest(),
+              'core_sha256': hashlib.sha256(core.read_bytes()).hexdigest(),
+              'wrapper_sha256': hashlib.sha256(wrapper.read_bytes()).hexdigest(),
+              'bench_sha256': hashlib.sha256(bench.read_bytes()).hexdigest(),
+              'calls': []}
+    for index, argv in enumerate((compile_argv, [str(obj / 'Vtb')])):
+        metric = tmp_path / f'time_{index}.txt'
+        result = subprocess.run(['/usr/bin/time', '-f', 'elapsed_s=%e peak_rss_kib=%M',
+                                 '-o', str(metric), *argv], cwd=tmp_path,
+                                capture_output=True, text=True, timeout=90 if index == 0 else 10)
+        record['calls'].append({
+            'argv': argv, 'returncode': result.returncode, 'time': metric.read_text().strip(),
+            'stdout': result.stdout[-6000:], 'stderr': result.stderr[-3000:],
+            'scratch_bytes': sum(p.stat().st_size for p in tmp_path.rglob('*') if p.is_file()),
+        })
+        (tmp_path / 'checkpoint.json').write_text(json.dumps(record, indent=2) + '\n')
+        assert result.returncode == 0, (result.stdout, result.stderr)
+    assert record['calls'][-1]['stdout'].count(
+        'DUAL_ERROR_PROCESSOR_DONE core_aw/w/b=1/1/1 data_ar/r=1/1') == 1
+    assert record['calls'][-1]['stdout'].count(
+        'DUAL_ERROR_SINK_PASS core_write=1/1 data_read=1/1 overlap=1') == 1
