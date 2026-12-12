@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ from core.neorv32_record_binding import (
 
 BENCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
 SOURCE = BENCH / "cores/neorv32"
-CONFIG = BENCH / "config/cores/neorv32.json"
+CONFIG = Path(os.environ.get("NEORV32_KNOWN_BAD_CONFIG", BENCH / "tests/fixtures/neorv32-pre-selection-known-bad.json"))
 GHDL_SHA256 = "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d"
 
 

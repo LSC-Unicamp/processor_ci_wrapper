@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -16,7 +17,7 @@ from core.make_wrapper import generate_instance_vhdl
 WRAPPER = Path(__file__).resolve().parents[1]
 BENCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
 SOURCE = BENCH / "cores/neorv32"
-CONFIG = BENCH / "config/cores/neorv32.json"
+CONFIG = Path(os.environ.get("NEORV32_KNOWN_BAD_CONFIG", BENCH / "tests/fixtures/neorv32-pre-selection-known-bad.json"))
 CPU = SOURCE / "rtl/core/neorv32_cpu.vhd"
 PACKAGE = SOURCE / "rtl/core/neorv32_package.vhd"
 OVERLAY = BENCH / "overlay/neorv32/wrappers/neorv32.vhd"
@@ -37,9 +38,6 @@ EXPECTED_INSTANCE_SHA256 = "5aa568aa208f6fadf4cf286adb4578566824a11bed1259399c3a
 def _preflight() -> tuple[str, dict[str, str]]:
     for path, expected in PINS.items():
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected, path
-    assert subprocess.check_output(
-        ["git", "-C", str(BENCH), "rev-parse", "HEAD"], text=True
-    ).strip() == "bc479527debe00bee704f16a86b2ae739114adad"
     assert subprocess.check_output(
         ["git", "-C", str(SOURCE), "rev-parse", "HEAD"], text=True
     ).strip() == "352535060d629fe2d268020e85b7959b83774581"

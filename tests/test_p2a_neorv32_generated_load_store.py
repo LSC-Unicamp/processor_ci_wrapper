@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,9 +19,9 @@ from core.neorv32_record_binding import (
 
 BENCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
 SOURCE = BENCH / "cores/neorv32"
-CONFIG = BENCH / "config/cores/neorv32.json"
+CONFIG = Path(os.environ.get("NEORV32_SELECTED_CONFIG", BENCH / "config/cores/neorv32.json"))
 GHDL_SHA256 = "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d"
-CONFIG_SHA256 = "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87"
+CONFIG_SHA256 = "9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba"
 WRAPPER_SHA256 = "64493e3971552f754a24c9d9334aef64a1d9127ef711342af9586e7f1d5fcc1c"
 
 
@@ -194,10 +195,10 @@ def test_pinned_generated_neorv32_load_store(tmp_path: Path):
     assert ghdl.is_file() and hashlib.sha256(ghdl.read_bytes()).hexdigest() == GHDL_SHA256
     assert hashlib.sha256(CONFIG.read_bytes()).hexdigest() == CONFIG_SHA256
     config = json.loads(CONFIG.read_text())
-    config["interface"][MARKER] = True
-    config["generic_map"] = dict(GENERIC_VALUES)
-    config["connections"] = dict(CONNECTIONS)
-    config["neorv32_bridge_policy"] = POLICY
+    assert config["interface"][MARKER] is True
+    assert config["generic_map"] == GENERIC_VALUES
+    assert config["connections"] == CONNECTIONS
+    assert config["neorv32_bridge_policy"] == POLICY
     assert preflight(config, "neorv32", SOURCE, is_vhdl=True, generated_route=True)
 
     config_dir = tmp_path / "config"

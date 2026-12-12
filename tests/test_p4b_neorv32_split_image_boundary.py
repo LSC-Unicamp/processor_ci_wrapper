@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -12,7 +13,7 @@ from core.make_wrapper import generate_instance_vhdl
 
 
 ROOT = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
-CONFIG = ROOT / "config/cores/neorv32.json"
+CONFIG = Path(os.environ.get("NEORV32_KNOWN_BAD_CONFIG", ROOT / "tests/fixtures/neorv32-pre-selection-known-bad.json"))
 SOURCE = ROOT / "cores/neorv32"
 PACKAGE = SOURCE / "rtl/core/neorv32_package.vhd"
 CPU = SOURCE / "rtl/core/neorv32_cpu.vhd"

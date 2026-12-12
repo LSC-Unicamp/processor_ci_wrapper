@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -20,7 +21,7 @@ from core.neorv32_record_binding import (
 
 BENCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
 SOURCE = BENCH / "cores/neorv32"
-CONFIG = BENCH / "config/cores/neorv32.json"
+CONFIG = Path(os.environ.get("NEORV32_KNOWN_BAD_CONFIG", BENCH / "tests/fixtures/neorv32-pre-selection-known-bad.json"))
 CPU = SOURCE / "rtl/core/neorv32_cpu.vhd"
 CONFIG_SHA256 = "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87"
 
