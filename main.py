@@ -420,6 +420,18 @@ def _regular_candidate_digest(candidate: Path) -> str:
         raise RuntimeError(f'Staged wrapper candidate is missing or not a regular file: {candidate}') from exc
 
 
+def _regular_existing_wrapper_digest(wrapper: Path) -> str:
+    """Hash an existing validation wrapper without following a final symlink."""
+    try:
+        fd = os.open(wrapper, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'rb') as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                raise RuntimeError(f'Validation wrapper is not a regular file: {wrapper}')
+            return hashlib.sha256(file.read()).hexdigest()
+    except OSError as exc:
+        raise RuntimeError(f'Validation wrapper is missing or not a regular file: {wrapper}') from exc
+
+
 def _validate_staged_wrapper(candidate: Path, snapshots: dict[Path, str] | None,
                              *args, **kwargs) -> None:
     """Bind the candidate bytes seen by a public validator to promotion."""
@@ -1450,11 +1462,17 @@ def _run_validate_route(
         'no generation, patching or model inference runs.'
     )
     try:
+        if args.validate_wrapper_sha256 is not None:
+            if _regular_existing_wrapper_digest(wrapper) != args.validate_wrapper_sha256:
+                raise RuntimeError(f'Validation wrapper SHA-256 mismatch before validation: {wrapper}')
         with tempfile.TemporaryDirectory(
             prefix='processorci-validate-'
         ) as build_root:
             kwargs['build_dir'] = build_root
             result = validate_wrapper_simulation(**kwargs)
+            if args.validate_wrapper_sha256 is not None:
+                if _regular_existing_wrapper_digest(wrapper) != args.validate_wrapper_sha256:
+                    raise RuntimeError(f'Validation wrapper SHA-256 mismatch after validation: {wrapper}')
     except Exception as exc:
         # Ordinary validator failures are already structured results; an
         # unexpected error still emits exactly one JSON result instead of a
@@ -1604,6 +1622,9 @@ def main() -> None:
     parser.add_argument('--expected-wrapper-sha256', type=_lower_sha256_arg,
                         help='(generation only) Require exact staged wrapper SHA-256 before promotion; '
                              'legacy generated candidates only')
+    parser.add_argument('--validate-wrapper-sha256', type=_lower_sha256_arg,
+                        help='(--validate only) Require exact regular wrapper SHA-256 before and '
+                             'after model-free validation')
 
     # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
@@ -1743,6 +1764,8 @@ def main() -> None:
 
     if args.sv_dual_bundled_sink_contract:
         parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
+    if args.validate_wrapper_sha256 is not None:
+        parser.error('--validate-wrapper-sha256 applies only to --validate')
 
     # Legacy generation route: preserve the required processor-path behavior.
     if not args.processor_path:

@@ -1,0 +1,111 @@
+"""Pure public-route controls for the opt-in existing-wrapper digest."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import main  # noqa: E402
+
+
+class ValidateWrapperSha256Tests(unittest.TestCase):
+    def _run(self, wrapper: Path, *options: str) -> tuple[int, dict]:
+        output = io.StringIO()
+        argv = ['main.py', '-p', 'chip', '--validate', '--wrapper-path', str(wrapper), *options]
+        with mock.patch.object(sys, 'argv', argv), redirect_stdout(output), \
+                self.assertRaises(SystemExit) as exited:
+            main.main()
+        return exited.exception.code, json.loads(output.getvalue())
+
+    def test_matching_pin_passes_for_sv_and_vhdl(self) -> None:
+        for suffix in ('.sv', '.vhd'):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as directory:
+                wrapper = Path(directory) / f'wrapper{suffix}'
+                wrapper.write_bytes(b'pinned wrapper bytes\n')
+                digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+                with mock.patch.object(main, 'validate_wrapper_simulation',
+                                       return_value={'status': 'pass'}) as validate, \
+                        mock.patch.object(main, 'build_wrapper') as generate:
+                    code, result = self._run(wrapper, '--validate-wrapper-sha256', digest)
+                self.assertEqual((code, result['status']), (0, 'pass'))
+                self.assertEqual(wrapper.read_bytes(), b'pinned wrapper bytes\n')
+                validate.assert_called_once()
+                generate.assert_not_called()
+
+    def test_omitted_pin_keeps_existing_route(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper = Path(directory) / 'wrapper.sv'
+            wrapper.write_bytes(b'legacy wrapper\n')
+            with mock.patch.object(main, '_regular_existing_wrapper_digest') as digest, \
+                    mock.patch.object(main, 'validate_wrapper_simulation',
+                                      return_value={'status': 'pass'}) as validate:
+                code, result = self._run(wrapper)
+            self.assertEqual((code, result['status']), (0, 'pass'))
+            digest.assert_not_called()
+            validate.assert_called_once()
+
+    def test_wrong_pin_rejects_before_validator_and_preserves_wrapper(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper = Path(directory) / 'wrapper.sv'
+            wrapper.write_bytes(b'known-good\n')
+            with mock.patch.object(main, 'validate_wrapper_simulation') as validate:
+                code, result = self._run(wrapper, '--validate-wrapper-sha256', '0' * 64)
+            self.assertEqual((code, result['status']), (1, 'error'))
+            self.assertIn('before validation', result['reason'])
+            self.assertEqual(wrapper.read_bytes(), b'known-good\n')
+            validate.assert_not_called()
+
+    def test_validator_mutation_rejects_pass_result(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper = Path(directory) / 'wrapper.sv'
+            wrapper.write_bytes(b'original\n')
+            digest = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+
+            def mutate(**_kwargs: object) -> dict:
+                wrapper.write_bytes(b'changed\n')
+                return {'status': 'pass'}
+
+            with mock.patch.object(main, 'validate_wrapper_simulation', side_effect=mutate):
+                code, result = self._run(wrapper, '--validate-wrapper-sha256', digest)
+            self.assertEqual((code, result['status']), (1, 'error'))
+            self.assertIn('after validation', result['reason'])
+
+    def test_symlink_rejected_without_following(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'target.sv'
+            target.write_bytes(b'target\n')
+            wrapper = Path(directory) / 'wrapper.sv'
+            wrapper.symlink_to(target)
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            with mock.patch.object(main, 'validate_wrapper_simulation') as validate:
+                code, result = self._run(wrapper, '--validate-wrapper-sha256', digest)
+            self.assertEqual((code, result['status']), (1, 'error'))
+            self.assertIn('not a regular file', result['reason'])
+            validate.assert_not_called()
+
+    def test_invalid_digest_and_generation_route_rejected(self) -> None:
+        for options in (
+            ('--validate', '--wrapper-path', '/missing.sv', '--validate-wrapper-sha256', 'A' * 64),
+            ('--validate-wrapper-sha256', '0' * 64, '-P', '/missing'),
+        ):
+            with self.subTest(options=options), mock.patch.object(
+                    sys, 'argv', ['main.py', '-p', 'chip', *options]), \
+                    mock.patch.object(main, 'validate_wrapper_simulation') as validate, \
+                    mock.patch.object(main, 'build_wrapper') as generate, \
+                    self.assertRaises(SystemExit) as exited:
+                main.main()
+            self.assertEqual(exited.exception.code, 2)
+            validate.assert_not_called()
+            generate.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
