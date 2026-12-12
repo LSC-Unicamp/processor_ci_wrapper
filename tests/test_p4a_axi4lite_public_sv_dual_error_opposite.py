@@ -18,15 +18,15 @@ from test_p4a_axi4lite_public_sv_dual_same_address import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'baa7133595622f21855c3aa59b5f43801fac74bf134dc11099a8e19529f10c32',
+    'main.py': '70e185b72dae7226464e35f81fe68170aa3763e6bac014ad65f6382c062c87f7',
     'core/make_wrapper.py': 'c26570612315180c5f3c227f7b796c0c8146738278c1679e9c7b5134e1208be2',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
     'tests/test_p4a_axi4lite_public_sv_dual_same_address.py':
-        '2e121ddedceb0e8f906f929f1704d373be4adcebe15c4752f116e0060389ceff',
+        '227e7cc2ae8c8a2dc7ff69a536d6a4574186eb97687411f4f4d61ba73073d9bb',
     'tests/test_p4a_axi4lite_public_sv_dual_error.py':
-        '4b18e5a82464a11a7976022497cfe22c982a1df670ac2a52bdbb130ad28aaf0f',
+        '69b7025fdefe61deeadc2cfe233c64cfc0f67b236c7b743f890de3174776d2a1',
 }
 
 

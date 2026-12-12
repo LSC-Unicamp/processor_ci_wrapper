@@ -17,14 +17,14 @@ from test_p4a_axi4lite_public_sv_dual_active import CORE, PORTS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'baa7133595622f21855c3aa59b5f43801fac74bf134dc11099a8e19529f10c32',
+    'main.py': '70e185b72dae7226464e35f81fe68170aa3763e6bac014ad65f6382c062c87f7',
     'core/hdl_process.py': '3d2dbf3afd80c8138a073df88eff12d7939e4fe4a3cdeec556e2f93acdbed23e',
     'internal/memory.sv': 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a',
     'internal/verification_top.sv': '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb',
     'internal/soc_main.cpp': '335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d',
     'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
     'tests/test_p4a_axi4lite_public_sv_dual_active.py':
-        '1616502cfbeb1747d7c48090e5882048b2c6b62889510a64f020459336183c79',
+        'b1c866a8959ffa547dc1947bc80a10e5f23947bf4399900decb3de3d8c2c6e87',
 }
 
 

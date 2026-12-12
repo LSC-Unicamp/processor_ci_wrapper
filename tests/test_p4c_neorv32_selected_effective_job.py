@@ -27,7 +27,7 @@ OVERLAY_SHA = '6ed1b6fda1278c3afea808fa2c7b697e90ed8554a1426a1028209cd0fe6c102b'
 GHDL_SHA = '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d'
 SOURCE_REV = '352535060d629fe2d268020e85b7959b83774581'
 SOURCE_PINS = {
-    'main.py': 'baa7133595622f21855c3aa59b5f43801fac74bf134dc11099a8e19529f10c32',
+    'main.py': '70e185b72dae7226464e35f81fe68170aa3763e6bac014ad65f6382c062c87f7',
     'core/hdl_process.py': '3d2dbf3afd80c8138a073df88eff12d7939e4fe4a3cdeec556e2f93acdbed23e',
     'internal/memory.vhd': 'a476936d633c9620468a414ad440c6e051dfb06aa87578e05e0bc150d60e783d',
     'internal/verification_top.vhd': '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc',

@@ -16,12 +16,12 @@ from test_p4a_axi4lite_public_vhdl_dual_optin import DATA_PORTS, _render
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'baa7133595622f21855c3aa59b5f43801fac74bf134dc11099a8e19529f10c32',
+    'main.py': '70e185b72dae7226464e35f81fe68170aa3763e6bac014ad65f6382c062c87f7',
     'core/make_wrapper.py': 'c26570612315180c5f3c227f7b796c0c8146738278c1679e9c7b5134e1208be2',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4lite_to_wishbone.vhd': '5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
-    'tests/test_p4a_axi4lite_public_vhdl_dual_active.py': 'd08ead2790d559739a44b3f8dc0a0f7d70b75b663cfaec62540d06b731e0f10a',
+    'tests/test_p4a_axi4lite_public_vhdl_dual_active.py': 'e28b788078bbaca2fc2ad475a4b88372e7d8cc10cd60d913fe67fb7c86812c4a',
 }
 
 
