@@ -5,7 +5,8 @@ use ieee.numeric_std.all;
 entity AXI4Lite_to_Wishbone is
   generic (
     ADDR_WIDTH : natural := 32;
-    DATA_WIDTH : natural := 32
+    DATA_WIDTH : natural := 32;
+    DECOUPLED_WRITE_OPT_IN : boolean := false
   );
   port (
     ACLK     : in  std_logic;
@@ -67,7 +68,16 @@ architecture rtl of AXI4Lite_to_Wishbone is
 
   signal state : state_t;
 
+  type opt_state_t is (OPT_IDLE, OPT_WRITE, OPT_WRITE_RESP, OPT_READ, OPT_READ_RESP);
+  signal opt_state : opt_state_t;
+  signal aw_pending, w_pending : std_logic;
+  signal saved_awaddr : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal saved_wdata : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal saved_wstrb : std_logic_vector((DATA_WIDTH/8)-1 downto 0);
+
 begin
+
+  legacy : if not DECOUPLED_WRITE_OPT_IN generate
 
   --------------------------------------------------------------------------
   -- Main Sequential Process
@@ -213,5 +223,103 @@ begin
       end case;
     end if;
   end process;
+
+  end generate legacy;
+
+  decoupled : if DECOUPLED_WRITE_OPT_IN generate
+    AWREADY <= '1' when opt_state = OPT_IDLE and aw_pending = '0' else '0';
+    WREADY  <= '1' when opt_state = OPT_IDLE and w_pending = '0' else '0';
+    ARREADY <= '1' when opt_state = OPT_IDLE and aw_pending = '0' and
+                        w_pending = '0' and AWVALID = '0' and WVALID = '0' else '0';
+    BVALID  <= '1' when opt_state = OPT_WRITE_RESP else '0';
+    RVALID  <= '1' when opt_state = OPT_READ_RESP else '0';
+
+    process(ACLK, ARESETN)
+    begin
+      if ARESETN = '0' then
+        opt_state <= OPT_IDLE;
+        aw_pending <= '0';
+        w_pending <= '0';
+        saved_awaddr <= (others => '0');
+        saved_wdata <= (others => '0');
+        saved_wstrb <= (others => '0');
+        BRESP <= (others => '0');
+        RRESP <= (others => '0');
+        RDATA <= (others => '0');
+        wb_adr_o <= (others => '0');
+        wb_dat_o <= (others => '0');
+        wb_sel_o <= (others => '0');
+        wb_cyc_o <= '0';
+        wb_stb_o <= '0';
+        wb_we_o <= '0';
+      elsif rising_edge(ACLK) then
+        case opt_state is
+          when OPT_IDLE =>
+            if aw_pending = '1' and w_pending = '1' then
+              wb_adr_o <= saved_awaddr;
+              wb_dat_o <= saved_wdata;
+              wb_sel_o <= saved_wstrb;
+              wb_we_o <= '1';
+              wb_cyc_o <= '1';
+              wb_stb_o <= '1';
+              aw_pending <= '0';
+              w_pending <= '0';
+              opt_state <= OPT_WRITE;
+            elsif ARVALID = '1' and ARREADY = '1' then
+              wb_adr_o <= ARADDR;
+              wb_we_o <= '0';
+              wb_cyc_o <= '1';
+              wb_stb_o <= '1';
+              opt_state <= OPT_READ;
+            else
+              if AWVALID = '1' and AWREADY = '1' then
+                saved_awaddr <= AWADDR;
+                aw_pending <= '1';
+              end if;
+              if WVALID = '1' and WREADY = '1' then
+                saved_wdata <= WDATA;
+                saved_wstrb <= WSTRB;
+                w_pending <= '1';
+              end if;
+            end if;
+
+          when OPT_WRITE =>
+            if wb_ack_i = '1' then
+              wb_cyc_o <= '0';
+              wb_stb_o <= '0';
+              if wb_err_i = '1' then
+                BRESP <= "10";
+              else
+                BRESP <= "00";
+              end if;
+              opt_state <= OPT_WRITE_RESP;
+            end if;
+
+          when OPT_WRITE_RESP =>
+            if BREADY = '1' then
+              opt_state <= OPT_IDLE;
+            end if;
+
+          when OPT_READ =>
+            if wb_ack_i = '1' then
+              wb_cyc_o <= '0';
+              wb_stb_o <= '0';
+              RDATA <= wb_dat_i;
+              if wb_err_i = '1' then
+                RRESP <= "10";
+              else
+                RRESP <= "00";
+              end if;
+              opt_state <= OPT_READ_RESP;
+            end if;
+
+          when OPT_READ_RESP =>
+            if RREADY = '1' then
+              opt_state <= OPT_IDLE;
+            end if;
+        end case;
+      end if;
+    end process;
+  end generate decoupled;
 
 end architecture rtl;
