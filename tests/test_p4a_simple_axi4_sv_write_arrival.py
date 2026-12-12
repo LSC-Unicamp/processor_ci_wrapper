@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.sv"
-ADAPTER_SHA256 = "4fc2bf8117c14e8395cb50b487951682929d3f463fd3c9fac8900405a5e0d46a"
+ADAPTER_SHA256 = "2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6"
 
 BENCH = r"""
 module tb;
