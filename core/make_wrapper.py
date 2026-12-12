@@ -1042,7 +1042,12 @@ def generate_wrapper(
     signal_mappings: str = '',
     create_signals: str = '',
     is_vhdl: bool = False,
+    decoupled_write_opt_in: bool = False,
 ):
+    if type(decoupled_write_opt_in) is not bool:
+        raise ValueError('decoupled_write_opt_in must be a Boolean')
+    if decoupled_write_opt_in and (is_vhdl or bus_type != 'AXI-Lite' or second_memory):
+        raise ValueError('decoupled_write_opt_in requires a single SV AXI-Lite core')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1087,6 +1092,14 @@ def generate_wrapper(
             adapter = axi4_lite_adapter
             if second_memory:
                 adapter += '\n' + axi4_lite_data_adapter
+            elif decoupled_write_opt_in:
+                old = '    .DATA_WIDTH           (32)\n) u_AXI4Lite_to_Wishbone ('
+                new = ('    .DATA_WIDTH           (32),\n'
+                       '    .DECOUPLED_WRITE_OPT_IN (1)\n'
+                       ') u_AXI4Lite_to_Wishbone (')
+                if adapter.count(old) != 1:
+                    raise ValueError('SV AXI-Lite core adapter parameter boundary changed')
+                adapter = adapter.replace(old, new, 1)
 
     # instance_code may be a tuple when VHDL: (instance, assign_list, create_signals, component_declarations, use_clauses)
     component_declarations = ''

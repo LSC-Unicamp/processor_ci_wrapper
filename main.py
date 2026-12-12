@@ -414,6 +414,36 @@ def _preflight_strict_bus_authored_interface(config_data: dict,
     _validate_strict_prompt_selection(interface_info)
 
 
+def _preflight_decoupled_write_opt_in(config_data: dict,
+                                     override_hdl_type: bool,
+                                     generated_route: bool) -> bool:
+    """Select only an authored, complete SV core AXI-Lite opt-in."""
+    key = 'decoupled_write_opt_in'
+    if key in config_data:
+        raise ValueError(f'{key} must be inside the selected interface')
+    is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+    selected_key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
+    other_key = 'interface_sv' if selected_key == 'interface' else 'interface'
+    other = config_data.get(other_key)
+    if isinstance(other, dict) and key in other:
+        raise ValueError(f'{key} in unselected {other_key} is ambiguous')
+    selected = config_data.get(selected_key)
+    if not isinstance(selected, dict) or key not in selected:
+        return False
+    value = selected[key]
+    if type(value) is not bool:
+        raise ValueError(f'{key} must be a JSON Boolean')
+    if not {'bus_type', 'memory_interface'}.issubset(selected):
+        raise ValueError(f'{key} requires complete authored interface metadata')
+    if selected['bus_type'] != 'AXI-Lite' or selected['memory_interface'] != 'Single':
+        raise ValueError(f'{key} requires AXI-Lite Single interface')
+    if not generated_route:
+        raise ValueError(f'{key} is unsupported for overlay or typed routes')
+    if value and is_vhdl:
+        raise ValueError(f'{key}=true is unsupported for VHDL generation')
+    return value
+
+
 def build_wrapper(
     config: str,
     processor: str,
@@ -461,6 +491,11 @@ def build_wrapper(
     with open(config_path, 'r', encoding='utf-8') as file:
         config_data = json.load(file)
 
+    decoupled_write_opt_in = _preflight_decoupled_write_opt_in(
+        config_data, override_hdl_type,
+        not (typed_route or vhdl_overlay is not None or sv_overlay is not None
+             or f03x_checked_binding),
+    )
     if strict_bus_type:
         # Deterministic authored interface metadata can be rejected before
         # any staging, source preparation, model prompt or wrapper
@@ -579,6 +614,7 @@ def build_wrapper(
                 typed_receipt=receipt,
                 preparation_output=Path(staging) if needs_preparation else None,
                 resolved_source_hashes=resolved_source_hashes,
+                decoupled_write_opt_in=decoupled_write_opt_in,
             )
         finally:
             assert_input_hashes(canonical_hashes)
@@ -623,6 +659,7 @@ def _build_wrapper(
     strict_bus_type: bool = False,
     strict_mapping: bool = False,
     resolved_source_hashes: dict[Path, str] | None = None,
+    decoupled_write_opt_in: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -947,6 +984,8 @@ def _build_wrapper(
 
     logging.info('Generating wrapper...')
 
+    wrapper_options = ({'decoupled_write_opt_in': True}
+                       if decoupled_write_opt_in else {})
     generate_wrapper(
         processor,
         (instance, assign_list, create_signals, component_declarations, use_clauses) if is_vhdl else instance,
@@ -956,6 +995,7 @@ def _build_wrapper(
         assign_list,
         create_signals,
         is_vhdl=is_vhdl,
+        **wrapper_options,
     )
     if selected_vhdl_generics:
         _require_pipelined_vhdl_generic(Path(output) / f'{processor}.vhd')
