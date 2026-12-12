@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
-PIN = "37c717153d5e495ee708a3c8a570c5400ee34a9c19b9c786fdfe6047a313d28e"
+PIN = "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c"
 
 BENCH = r"""
 library ieee;
