@@ -312,7 +312,7 @@ AXI4Lite_to_Wishbone #(
     .wb_sel_o             (data_mem_sel),                  // ? bits
     .wb_dat_i             (data_mem_data_in),              // ? bits
     .wb_ack_i             (data_mem_ack),                  // 1 bit
-    .wb_err_i             (0),                             // 1 bit
+    .wb_err_i             (0)                              // 1 bit
 );
 """
 

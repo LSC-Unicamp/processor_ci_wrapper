@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PINS = {
     "main.py": "f191fed397ab2dfbc42d2d11f439cd996f4dc772253eb488850bcb69f6153d13",
     "core/make_wrapper.py": "f33b60709199e9c34adbdccc642695a6474e025e35114fa0c0ca354e14e2bbbb",
-    "core/bus_defines.py": "8c373efb37667bb374631585dfe73664f83e71fc146bf787fd2a5300f4bb2e67",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_sv.j2": "4313cbbd271491b618e3a62e37f9976835ed99ea4142c192a2475ea49548f9c3",
     "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
 }
@@ -146,6 +146,8 @@ def test_generated_sv_dual_memory_smoke():
             assert re.search(r"\.DATA_WIDTH\s*\(32\)", parameters)
             assert "DECOUPLED_WRITE_OPT_IN" not in parameters
             assert ".wb_err_i" in ports
+        data_ports = instances["u_data_AXI4Lite_to_Wishbone"][1]
+        assert re.search(r"\.wb_err_i\s*\(0\)\s*(?://[^\n]*)?\s*$", data_ports)
         adapter = (ROOT / "internal/axi4lite_to_wishbone.sv").read_text()
         assert re.search(r"parameter\s+DECOUPLED_WRITE_OPT_IN\s*=\s*0\b", adapter)
         (work / "tb.sv").write_text(BENCH)
