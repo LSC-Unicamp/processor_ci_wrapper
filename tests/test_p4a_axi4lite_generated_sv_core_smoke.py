@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PINS = {
     "main.py": "f191fed397ab2dfbc42d2d11f439cd996f4dc772253eb488850bcb69f6153d13",
     "core/make_wrapper.py": "88798a8002072cb3d03bd2ca440225ffff215f2191b87880c275ef8542117d4f",
-    "core/bus_defines.py": "8526d6ccfae1f0091c793beab8e6b1edf87c9735b90976f4e55eeec842b1e364",
+    "core/bus_defines.py": "8c373efb37667bb374631585dfe73664f83e71fc146bf787fd2a5300f4bb2e67",
     "templates/wrapper_sv.j2": "4313cbbd271491b618e3a62e37f9976835ed99ea4142c192a2475ea49548f9c3",
     "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
 }
@@ -115,6 +115,8 @@ def test_generated_sv_core_only_smoke():
         assert ".ADDR_WIDTH           (32)" in instance
         assert ".DATA_WIDTH           (32)" in instance
         assert "DECOUPLED_WRITE_OPT_IN" not in instance
+        emitted_ports = wrapper.split("u_AXI4Lite_to_Wishbone (", 1)[1].split(");", 1)[0]
+        assert re.search(r"\.wb_err_i\s*\(0\)\s*// 1 bit\s*$", emitted_ports)
         assert "parameter DECOUPLED_WRITE_OPT_IN = 0" in (
             ROOT / "internal/axi4lite_to_wishbone.sv").read_text()
         assert "u_AXI4Lite_to_Wishbone" in wrapper
@@ -145,3 +147,4 @@ def test_generated_sv_core_only_smoke():
                              text=True, timeout=min(5, max(0.001, 90 - (time.monotonic() - started))))
         assert run.returncode == 0, f"short run failed; {metrics}\n{run.stdout}{run.stderr}"
         assert "GENERATED_CORE_SMOKE_PASS" in run.stdout, run.stdout
+        print(f"generated-wrapper compile and short run passed; {metrics}")
