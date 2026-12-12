@@ -48,6 +48,8 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 
 - [x] Isolate one CV32E40S bounded stall with a one-line fence-ACK control. `40cd421`, [pinned D-versus-B/C result](p0a-cv32e40s-fence-control-2026-12-12.md). D restores reference retirement, bus events and stored tohost 1; B still times out, and P0-A/P1-C completed-final-state and representative scope remain open.
 
+- [x] Confirm the CV32E40S A store-response correction is one line and yields exactly the previously captured B wrapper bytes. `05e523d`, [bounded E control](p0a-cv32e40s-response-control-2026-12-12.md), reproduces B under the common RVFI monitor; this is reproducibility evidence, while A/B terminal states remain noncompletion and P0-A/P1-C stay open.
+
 ## Phase 1 / WRAP-01 — behavioral qualification (in progress; M1 open)
 
 ### Accepted trace and smoke foundations
@@ -168,6 +170,10 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 - [x] Observe the first real T02x generated-wrapper bus acceptances under the explicit read-only opt-in. `1783ba6`, [independent GHDL VCD edge oracle](p2b-t02x-first-transaction-checkpoint-2026-12-12.md), matches one instruction fetch and one data write; the validator remains signature-only with no directed response-consumption proof. P2-B/M2 remain open.
 - [x] List 47 explicit NEORV32 generic actual candidates and separate native instruction/data record bridge decisions against pinned source. `5a9fbbd`, [source-only typed candidate](p2a-neorv32-explicit-typed-candidate-2026-12-12.md). The selected config still omits these values, so no real generated-wrapper job or P2-A/P2-B/P4-B closure follows.
+
+- [x] Probe the explicit NEORV32 generic candidate through the current VHDL renderer without selecting it publicly. `b22651c`, [pure typed render boundary](p2a-neorv32-typed-render-probe-2026-12-12.md), emits all 47 actuals but no record declarations/bridge and accepts a swapped instruction/data role; no GHDL or P2-A/P2-B closure follows.
+
+- [x] Observe one T02x registered instruction response and PC progression in the selected real GHDL job. `6c5fc96`, [core-side VCD checkpoint](p2b-t02x-registered-response-checkpoint-2026-12-12.md), sees the fetched word latched and PC reach 4; the data-write response reaches a core input, but load-result consumption and broader P2-B/M2 remain open. The first run had truncated output; one authorized identical rerun saved the result.
 
 ## Phase 3 — optional agent-driven creation and repair (open; M3 open)
 
