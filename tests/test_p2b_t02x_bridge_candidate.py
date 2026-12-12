@@ -18,10 +18,12 @@ from test_p2b_t02x_delayed_read import (
     WRAPPER_SHA, _first_failure, _prepare_harness, sha,
 )
 from test_p2b_t02x_first_transactions import selected_pre_edge_values
-from test_p2b_t02x_first_transactions import (PUBLIC_WRAPPER_SHA,
-                                              old_wrapper_copy)
+from test_p2b_t02x_first_transactions import old_wrapper_copy
 from test_p2b_t02x_response_consumption import selected_post_edge_values
 from test_p2b_t02x_trace_alignment import _known, _rows
+
+HISTORICAL_PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+CURRENT_PUBLIC_WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
 
 
 BRIDGE_DECLARATIONS = """  -- Test-only one-outstanding instruction bridge.
@@ -171,6 +173,8 @@ def _first_bridge_failure(vcd: Path, image: Path,
 
 
 def test_test_only_candidate_against_held_request_sink_once():
+    historical = json.loads((ROOT / "docs/p2b-t02x-public-held-bridge-2026-12-12.json").read_text())
+    assert historical["wrapper_sha256"] == HISTORICAL_PUBLIC_WRAPPER_SHA
     assert sha(SELECTED) == SELECTED_SHA
     assert sha(PATCH) == PATCH_SHA
     for relative, digest in SAVED["selected_source_sha256"].items():
@@ -216,7 +220,7 @@ def test_test_only_candidate_against_held_request_sink_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            assert sha(wrapper) == CURRENT_PUBLIC_WRAPPER_SHA
             candidate = candidate_wrapper(old_wrapper_copy(root).read_text())
             candidate_path = root / "candidate/T02x.vhd"
             candidate_path.parent.mkdir(parents=True)

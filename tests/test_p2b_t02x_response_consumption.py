@@ -13,7 +13,7 @@ from unittest import mock
 import main
 from core import hdl_process
 from test_p2b_t02x_first_transactions import (CONFIG, IMAGE_SHA, PATCH, PATCH_SHA,
-                                              ROOT, SAVED, SOURCE, PUBLIC_WRAPPER_SHA,
+                                              ROOT, SAVED, SOURCE,
                                               old_wrapper_copy, sha,
                                               selected_pre_edge_values)
 
@@ -29,6 +29,9 @@ PATHS = (
     "verification_tb.dut.ptop.u_processor.pipe.instr_word_id_lat",
     "verification_tb.dut.ptop.u_processor.pc_if",
 )
+
+HISTORICAL_PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+CURRENT_PUBLIC_WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
 
 
 def selected_post_edge_values(vcd: Path, times_ns: tuple[int, ...]) -> dict[int, dict[str, str]]:
@@ -106,6 +109,8 @@ def first_failure(before: dict[int, dict[str, str]],
 
 
 def test_t02x_registered_response_and_next_pc_once():
+    historical = json.loads((ROOT / "docs/p2b-t02x-public-held-bridge-2026-12-12.json").read_text())
+    assert historical["wrapper_sha256"] == HISTORICAL_PUBLIC_WRAPPER_SHA
     assert sha(CONFIG) == "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
     assert sha(PATCH) == PATCH_SHA
     assert sha(ROOT / "internal/memory.hex") == IMAGE_SHA
@@ -152,7 +157,7 @@ def test_t02x_registered_response_and_next_pc_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            assert sha(wrapper) == CURRENT_PUBLIC_WRAPPER_SHA
             old_wrapper = old_wrapper_copy(root)
             assert kwargs["vhdl_generics"] == {"PIPELINED_WISHBONE": True}
             pipeline = next(Path(path) for path in args[1]
@@ -177,7 +182,7 @@ def test_t02x_registered_response_and_next_pc_once():
                 processor_path=str(SOURCE), output=str(output), convert=False,
                 format=False, ghdl_omit_verilator_latches=True,
                 ghdl_pipelined_wishbone_generic=True,
-                expected_wrapper_sha256=PUBLIC_WRAPPER_SHA,
+                expected_wrapper_sha256=CURRENT_PUBLIC_WRAPPER_SHA,
             )
         assert [call["returncode"] for call in calls] == [0, 0, 0], calls
         assert result["status"] == "pass" and result["stage"] == "signature", result

@@ -16,12 +16,14 @@ from test_p2b_t02x_bridge_candidate import (
     BRIDGE_DECLARATIONS, _first_bridge_failure, candidate_wrapper,
 )
 from test_p2b_t02x_delayed_read import (
-    PATCH, PATCH_SHA, SAVED, SELECTED, SELECTED_SHA, SOURCE,
+    PATCH, PATCH_SHA, ROOT, SAVED, SELECTED, SELECTED_SHA, SOURCE,
     WRAPPER_SHA, _prepare_harness, sha,
 )
 from test_p2b_t02x_trace_alignment import _known, _rows
-from test_p2b_t02x_first_transactions import (PUBLIC_WRAPPER_SHA,
-                                              old_wrapper_copy)
+from test_p2b_t02x_first_transactions import old_wrapper_copy
+
+HISTORICAL_PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+CURRENT_PUBLIC_WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
 
 
 DATA_DECLARATIONS = """  -- Test-only data grant, held request and delayed response.
@@ -199,6 +201,8 @@ def test_saved_dual_bridge_trace_replay():
 
 
 def test_test_only_dual_bridge_against_held_request_sink_once():
+    historical = json.loads((ROOT / "docs/p2b-t02x-public-held-bridge-2026-12-12.json").read_text())
+    assert historical["wrapper_sha256"] == HISTORICAL_PUBLIC_WRAPPER_SHA
     assert sha(SELECTED) == SELECTED_SHA
     assert sha(PATCH) == PATCH_SHA
     for relative, digest in SAVED["selected_source_sha256"].items():
@@ -252,7 +256,7 @@ def test_test_only_dual_bridge_against_held_request_sink_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            assert sha(wrapper) == CURRENT_PUBLIC_WRAPPER_SHA
             candidate = root / "candidate/T02x.vhd"
             candidate.parent.mkdir(parents=True)
             candidate.write_text(dual_candidate_wrapper(old_wrapper_copy(root).read_text()))

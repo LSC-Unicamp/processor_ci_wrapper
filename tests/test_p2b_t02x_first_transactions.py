@@ -25,7 +25,8 @@ SOURCE = RV / "cores/T02x"
 PATCH = RV / "overlay/_repos/T02x/patches/T02x.patch"
 SAVED = json.loads((ROOT / "docs/p2b-t02x-readonly-job-raw-2026-12-12.json").read_text())
 WRAPPER_SHA = "66c7486db2f724b11fdbab73d97f360122a9850c809b58876ebd832b20a3b906"
-PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+HISTORICAL_PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+CURRENT_PUBLIC_WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
 OLD_WRAPPER_FIXTURE = ROOT / "tests/fixtures/t02x_selected_old_wiring.vhd.gz"
 
 
@@ -122,7 +123,18 @@ def first_failure(rows: dict[int, dict[str, str]]) -> tuple[int, str] | None:
     return None
 
 
+def test_t02x_historical_and_current_wrapper_pins():
+    historical = json.loads((ROOT / "docs/p2b-t02x-public-held-bridge-2026-12-12.json").read_text())
+    current = json.loads((ROOT / "docs/p2b-t02x-ack-low-rearm-public-receipt.json").read_text())
+    assert historical["wrapper_sha256"] == HISTORICAL_PUBLIC_WRAPPER_SHA
+    assert current["wrapper_sha256"] == CURRENT_PUBLIC_WRAPPER_SHA
+    assert HISTORICAL_PUBLIC_WRAPPER_SHA != CURRENT_PUBLIC_WRAPPER_SHA
+    assert hashlib.sha256(gzip.decompress(OLD_WRAPPER_FIXTURE.read_bytes())).hexdigest() == WRAPPER_SHA
+
+
 def test_pinned_t02x_first_fetch_and_data_write_once():
+    historical = json.loads((ROOT / "docs/p2b-t02x-public-held-bridge-2026-12-12.json").read_text())
+    assert historical["wrapper_sha256"] == HISTORICAL_PUBLIC_WRAPPER_SHA
     migrated_path = os.environ.get("T02X_MIGRATED_CONFIG")
     selected_input = Path(migrated_path) if migrated_path else CONFIG
     assert sha(selected_input) == (MIGRATED_SHA if migrated_path else
@@ -169,7 +181,7 @@ def test_pinned_t02x_first_fetch_and_data_write_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            assert sha(wrapper) == CURRENT_PUBLIC_WRAPPER_SHA
             old_wrapper = old_wrapper_copy(root)
             assert kwargs["vhdl_generics"] == {"PIPELINED_WISHBONE": True}
             observed = hdl_process.validate_wrapper_simulation(
@@ -189,7 +201,7 @@ def test_pinned_t02x_first_fetch_and_data_write_once():
                 processor_path=str(SOURCE), output=str(output), convert=False,
                 format=False, ghdl_omit_verilator_latches=True,
                 ghdl_pipelined_wishbone_generic=True,
-                expected_wrapper_sha256=PUBLIC_WRAPPER_SHA,
+                expected_wrapper_sha256=CURRENT_PUBLIC_WRAPPER_SHA,
             )
         assert [call["returncode"] for call in calls] == [0, 0, 0], calls
         assert result["status"] == "pass" and result["stage"] == "signature", result

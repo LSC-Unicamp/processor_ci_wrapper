@@ -15,12 +15,14 @@ import main
 from core import hdl_process
 from test_p2b_t02x_first_transactions import (IMAGE_SHA, PATCH, PATCH_SHA, ROOT,
                                               SAVED, SOURCE, WRAPPER_SHA,
-                                              PUBLIC_WRAPPER_SHA, old_wrapper_copy,
+                                              old_wrapper_copy,
                                               sha, selected_pre_edge_values)
 from test_p2b_t02x_response_consumption import selected_post_edge_values
 
 
 SELECTED = ROOT / "tests/fixtures/t02x_selected_readonly.json"
+HISTORICAL_PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+CURRENT_PUBLIC_WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
 SELECTED_SHA = "e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843"
 MEMORY_SHA = "a476936d633c9620468a414ad440c6e051dfb06aa87578e05e0bc150d60e783d"
 TOP_SHA = "08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc"
@@ -177,6 +179,8 @@ begin
 
 
 def test_selected_t02x_delayed_instruction_and_data_read_once():
+    historical = json.loads((ROOT / "docs/p2b-t02x-public-held-bridge-2026-12-12.json").read_text())
+    assert historical["wrapper_sha256"] == HISTORICAL_PUBLIC_WRAPPER_SHA
     assert sha(SELECTED) == SELECTED_SHA
     assert sha(PATCH) == PATCH_SHA
     assert sha(ROOT / "internal/memory.hex") == IMAGE_SHA
@@ -211,7 +215,7 @@ def test_selected_t02x_delayed_instruction_and_data_read_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            assert sha(wrapper) == CURRENT_PUBLIC_WRAPPER_SHA
             old_wrapper = old_wrapper_copy(root)
             assert kwargs["vhdl_generics"] == {"PIPELINED_WISHBONE": True}
             with mock.patch.object(hdl_process, "INTERNAL_DIR", str(harness)):
@@ -234,7 +238,7 @@ def test_selected_t02x_delayed_instruction_and_data_read_once():
                     processor_path=str(SOURCE), output=str(output), convert=False,
                     format=False, ghdl_omit_verilator_latches=True,
                     ghdl_pipelined_wishbone_generic=True,
-                    expected_wrapper_sha256=PUBLIC_WRAPPER_SHA,
+                    expected_wrapper_sha256=CURRENT_PUBLIC_WRAPPER_SHA,
                 )
             except Exception as error:
                 build_error = repr(error)
