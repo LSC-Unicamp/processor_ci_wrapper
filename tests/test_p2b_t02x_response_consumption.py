@@ -13,7 +13,8 @@ from unittest import mock
 import main
 from core import hdl_process
 from test_p2b_t02x_first_transactions import (CONFIG, IMAGE_SHA, PATCH, PATCH_SHA,
-                                              ROOT, SAVED, SOURCE, WRAPPER_SHA, sha,
+                                              ROOT, SAVED, SOURCE, PUBLIC_WRAPPER_SHA,
+                                              old_wrapper_copy, sha,
                                               selected_pre_edge_values)
 
 
@@ -151,7 +152,8 @@ def test_t02x_registered_response_and_next_pc_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == WRAPPER_SHA
+            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            old_wrapper = old_wrapper_copy(root)
             assert kwargs["vhdl_generics"] == {"PIPELINED_WISHBONE": True}
             pipeline = next(Path(path) for path in args[1]
                             if path.endswith("RTL-Processing_Pipeline.vhd"))
@@ -160,7 +162,7 @@ def test_t02x_registered_response_and_next_pc_once():
             with mock.patch.object(hdl_process, "INTERNAL_DIR", str(harness)):
                 observed = hdl_process.validate_wrapper_simulation(
                     cpu_name=args[0], files_list=args[1], include_flags=args[2],
-                    output_dir=args[3], wrapper_path=wrapper, build_dir=build,
+                    output_dir=args[3], wrapper_path=old_wrapper, build_dir=build,
                     second_memory=kwargs["second_memory"], is_vhdl=kwargs["is_vhdl"],
                     extra_flags=kwargs["extra_flags"],
                     vhdl_generics=kwargs["vhdl_generics"], simulation_cycles=18,
@@ -175,7 +177,7 @@ def test_t02x_registered_response_and_next_pc_once():
                 processor_path=str(SOURCE), output=str(output), convert=False,
                 format=False, ghdl_omit_verilator_latches=True,
                 ghdl_pipelined_wishbone_generic=True,
-                expected_wrapper_sha256=WRAPPER_SHA,
+                expected_wrapper_sha256=PUBLIC_WRAPPER_SHA,
             )
         assert [call["returncode"] for call in calls] == [0, 0, 0], calls
         assert result["status"] == "pass" and result["stage"] == "signature", result

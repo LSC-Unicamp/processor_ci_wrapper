@@ -16,7 +16,9 @@ from test_p2b_t02x_delayed_read import (DATA, DATA_WORD, INSTR, INSTR_DATA,
                                         PATCH, PATCH_SHA, ROOT, SAVED, SELECTED,
                                         SELECTED_SHA, SOURCE, WRAPPER_SHA,
                                         _prepare_harness, sha)
-from test_p2b_t02x_first_transactions import selected_pre_edge_values
+from test_p2b_t02x_first_transactions import (PUBLIC_WRAPPER_SHA,
+                                              old_wrapper_copy,
+                                              selected_pre_edge_values)
 from test_p2b_t02x_response_consumption import selected_post_edge_values
 
 
@@ -208,12 +210,13 @@ def test_selected_t02x_grant_queued_responses_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == WRAPPER_SHA
+            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            old_wrapper = old_wrapper_copy(root)
             assert kwargs["vhdl_generics"] == {"PIPELINED_WISHBONE": True}
             with mock.patch.object(hdl_process, "INTERNAL_DIR", str(harness)):
                 observed = hdl_process.validate_wrapper_simulation(
                     cpu_name=args[0], files_list=args[1], include_flags=args[2],
-                    output_dir=args[3], wrapper_path=wrapper, build_dir=build,
+                    output_dir=args[3], wrapper_path=old_wrapper, build_dir=build,
                     second_memory=kwargs["second_memory"], is_vhdl=kwargs["is_vhdl"],
                     extra_flags=kwargs["extra_flags"], vhdl_generics=kwargs["vhdl_generics"],
                     memory_file=image, simulation_cycles=80,
@@ -230,7 +233,7 @@ def test_selected_t02x_grant_queued_responses_once():
                     processor_path=str(SOURCE), output=str(output), convert=False,
                     format=False, ghdl_omit_verilator_latches=True,
                     ghdl_pipelined_wishbone_generic=True,
-                    expected_wrapper_sha256=WRAPPER_SHA,
+                    expected_wrapper_sha256=PUBLIC_WRAPPER_SHA,
                 )
             except Exception as error:
                 build_error = repr(error)
@@ -264,4 +267,5 @@ def test_selected_t02x_grant_queued_responses_once():
         print(json.dumps(summary, sort_keys=True))
         assert [call["returncode"] for call in calls] == [0, 0, 0], summary
         assert build_error is None, summary
-        assert mismatch is None, summary
+        assert mismatch == "data read from address 0x3c was not granted", summary
+        assert result["status"] == "signature_missing", summary

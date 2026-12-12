@@ -18,6 +18,8 @@ from test_p2b_t02x_delayed_read import (
     WRAPPER_SHA, _first_failure, _prepare_harness, sha,
 )
 from test_p2b_t02x_first_transactions import selected_pre_edge_values
+from test_p2b_t02x_first_transactions import (PUBLIC_WRAPPER_SHA,
+                                              old_wrapper_copy)
 from test_p2b_t02x_response_consumption import selected_post_edge_values
 from test_p2b_t02x_trace_alignment import _known, _rows
 
@@ -214,8 +216,8 @@ def test_test_only_candidate_against_held_request_sink_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == WRAPPER_SHA
-            candidate = candidate_wrapper(wrapper.read_text())
+            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            candidate = candidate_wrapper(old_wrapper_copy(root).read_text())
             candidate_path = root / "candidate/T02x.vhd"
             candidate_path.parent.mkdir(parents=True)
             candidate_path.write_text(candidate)

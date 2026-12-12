@@ -569,6 +569,7 @@ def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
         'data_mem_we': 'data_we_o', 'data_mem_sel': 'data_be_o',
         'data_mem_addr': 'data_addr_o', 'data_mem_data_out': 'data_wdata_o',
         'data_mem_data_in': 'data_rdata_i', 'data_mem_ack': 'data_rvalid_i',
+        'instr_gnt_i': '(core_cyc)', 'data_gnt_i': '(data_mem_cyc)',
     }
     if any(connections.get(name) != port for name, port in expected_roles.items()):
         raise ValueError(f'{key} requires the pinned instruction/data roles')

@@ -74,6 +74,8 @@ def test_pinned_default_false_and_selected_render_policy():
     (lambda c: c['connections'].__setitem__('clock_en_i', "'1'"), 'clock_en_i'),
     (lambda c: c['connections'].__setitem__('fetch_enable_i', "'1'"), 'fetch_enable_i'),
     (lambda c: c['connections'].__setitem__('data_mem_we', 'instr_req_o'), 'roles'),
+    (lambda c: c['connections'].__setitem__('instr_gnt_i', "'1'"), 'roles'),
+    (lambda c: c['connections'].__setitem__('data_gnt_i', "'1'"), 'roles'),
     (lambda c: c['files'].append('extra.vhd'), 'source inventory'),
 ])
 def test_selected_preflight_rejects_nonexact_metadata(mutation, match):
@@ -169,9 +171,7 @@ def test_public_generated_route_preserves_default_bytes(tmp_path):
     assert len(re.findall(rb"\bfetch_enable_i\s*=>\s*'1'", selected)) == 1
     assert re.search(rb'\bclock_en_i\s*=>\s*clk_core', omitted)
     assert re.search(rb"\bfetch_enable_i\s*=>\s*1'b1", omitted)
-    restored = re.sub(rb"(\bclock_en_i\s*=>\s*)'1'", rb'\g<1>clk_core', selected)
-    restored = re.sub(rb"(\bfetch_enable_i\s*=>\s*)'1'", rb"\g<1>1'b1", restored)
-    for line in (b"core_we <= '0';\n", b"core_sel <= (others => '1');\n",
-                 b"core_data_out <= (others => '0');\n"):
-        restored = restored.replace(line, b'', 1)
-    assert restored == omitted
+    assert selected.count(b"t02x_grant <= '1' when") == 1
+    assert selected.count(b"t02x_data_grant <= '1' when") == 1
+    assert b"instr_gnt_i         => t02x_grant" in selected
+    assert b"data_gnt_i          => t02x_data_grant" in selected

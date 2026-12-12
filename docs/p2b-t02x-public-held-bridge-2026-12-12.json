@@ -1,0 +1,389 @@
+{
+  "build_error": null,
+  "calls": [
+    {
+      "argv": [
+        "ghdl",
+        "-i",
+        "--std=08",
+        "--work=work",
+        "--workdir=/tmp/t02x-public-held-xigbvdic/build",
+        "-P/tmp/t02x-public-held-xigbvdic/build",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/STR-Klessydra_top.vhd",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/RTL-Processing_Pipeline.vhd",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/RTL-CSR_Unit.vhd",
+        "/var/tmp/wrapper-source-mds9_5yv/source/klessydra-t0-2th/RTL-Debug_Unit.vhd",
+        "/tmp/t02x-public-held-xigbvdic/.wrapper-candidate-3c7xrodd/T02x.vhd",
+        "/tmp/t02x-public-held-xigbvdic/internal/memory.vhd",
+        "/tmp/t02x-public-held-xigbvdic/build/verification_top.vhd",
+        "/tmp/t02x-public-held-xigbvdic/build/verification_tb.vhd"
+      ],
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "ghdl",
+        "-m",
+        "--std=08",
+        "--work=work",
+        "--workdir=/tmp/t02x-public-held-xigbvdic/build",
+        "-P/tmp/t02x-public-held-xigbvdic/build",
+        "verification_tb"
+      ],
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "ghdl",
+        "-r",
+        "--std=08",
+        "--work=work",
+        "--workdir=/tmp/t02x-public-held-xigbvdic/build",
+        "-P/tmp/t02x-public-held-xigbvdic/build",
+        "verification_tb",
+        "--vcd=/tmp/t02x-public-held-xigbvdic/build/build/top.vcd"
+      ],
+      "returncode": 0
+    }
+  ],
+  "data_events": [
+    {
+      "ack_ns": 755,
+      "addr": 60,
+      "be": 15,
+      "bus_edges": 1,
+      "grant_ns": 745,
+      "valid_ns": 765,
+      "wdata": 5,
+      "we": 1
+    },
+    {
+      "ack_ns": 1415,
+      "addr": 60,
+      "be": 15,
+      "bus_edges": 5,
+      "grant_ns": 1365,
+      "valid_ns": 1425,
+      "wdata": 0,
+      "we": 0
+    },
+    {
+      "ack_ns": 2035,
+      "addr": 64,
+      "be": 15,
+      "bus_edges": 1,
+      "grant_ns": 2025,
+      "valid_ns": 2045,
+      "wdata": 5,
+      "we": 1
+    }
+  ],
+  "data_first_failure": null,
+  "image_sha256": "454219a6f894a82df970c35146aab0ad90f0fab9b94807ec564debee0f297911",
+  "instruction_events": {
+    "store_word_pc_edges_ns": [
+      [
+        735,
+        16
+      ],
+      [
+        745,
+        16
+      ],
+      [
+        755,
+        16
+      ],
+      [
+        765,
+        16
+      ],
+      [
+        775,
+        16
+      ],
+      [
+        785,
+        16
+      ]
+    ],
+    "transactions": [
+      {
+        "ack_ns": 65,
+        "address": 0,
+        "grant_ns": 25,
+        "hart": 1,
+        "valid_ns": 75,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 125,
+        "address": 0,
+        "grant_ns": 85,
+        "hart": 0,
+        "valid_ns": 135,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 185,
+        "address": 0,
+        "grant_ns": 145,
+        "hart": 1,
+        "valid_ns": 195,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 245,
+        "address": 148,
+        "grant_ns": 205,
+        "hart": 0,
+        "valid_ns": 255,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 305,
+        "address": 4,
+        "grant_ns": 265,
+        "hart": 1,
+        "valid_ns": 315,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 365,
+        "address": 152,
+        "grant_ns": 325,
+        "hart": 0,
+        "valid_ns": 375,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 425,
+        "address": 8,
+        "grant_ns": 385,
+        "hart": 1,
+        "valid_ns": 435,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 485,
+        "address": 148,
+        "grant_ns": 445,
+        "hart": 0,
+        "valid_ns": 495,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 545,
+        "address": 12,
+        "grant_ns": 505,
+        "hart": 1,
+        "valid_ns": 555,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 605,
+        "address": 148,
+        "grant_ns": 565,
+        "hart": 0,
+        "valid_ns": 615,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 665,
+        "address": 16,
+        "grant_ns": 625,
+        "hart": 1,
+        "valid_ns": 675,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 725,
+        "address": 148,
+        "grant_ns": 685,
+        "hart": 0,
+        "valid_ns": 735,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 805,
+        "address": 20,
+        "grant_ns": 765,
+        "hart": 1,
+        "valid_ns": 815,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 865,
+        "address": 148,
+        "grant_ns": 825,
+        "hart": 0,
+        "valid_ns": 875,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 925,
+        "address": 24,
+        "grant_ns": 885,
+        "hart": 1,
+        "valid_ns": 935,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 985,
+        "address": 148,
+        "grant_ns": 945,
+        "hart": 0,
+        "valid_ns": 995,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1045,
+        "address": 28,
+        "grant_ns": 1005,
+        "hart": 1,
+        "valid_ns": 1055,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1105,
+        "address": 148,
+        "grant_ns": 1065,
+        "hart": 0,
+        "valid_ns": 1115,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1165,
+        "address": 32,
+        "grant_ns": 1125,
+        "hart": 1,
+        "valid_ns": 1175,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1225,
+        "address": 148,
+        "grant_ns": 1185,
+        "hart": 0,
+        "valid_ns": 1235,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1285,
+        "address": 36,
+        "grant_ns": 1245,
+        "hart": 1,
+        "valid_ns": 1295,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1345,
+        "address": 148,
+        "grant_ns": 1305,
+        "hart": 0,
+        "valid_ns": 1355,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1465,
+        "address": 40,
+        "grant_ns": 1425,
+        "hart": 1,
+        "valid_ns": 1475,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1525,
+        "address": 148,
+        "grant_ns": 1485,
+        "hart": 0,
+        "valid_ns": 1535,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1585,
+        "address": 44,
+        "grant_ns": 1545,
+        "hart": 1,
+        "valid_ns": 1595,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1645,
+        "address": 148,
+        "grant_ns": 1605,
+        "hart": 0,
+        "valid_ns": 1655,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1705,
+        "address": 48,
+        "grant_ns": 1665,
+        "hart": 1,
+        "valid_ns": 1715,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1765,
+        "address": 148,
+        "grant_ns": 1725,
+        "hart": 0,
+        "valid_ns": 1775,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1825,
+        "address": 52,
+        "grant_ns": 1785,
+        "hart": 1,
+        "valid_ns": 1835,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1885,
+        "address": 148,
+        "grant_ns": 1845,
+        "hart": 0,
+        "valid_ns": 1895,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 1945,
+        "address": 56,
+        "grant_ns": 1905,
+        "hart": 1,
+        "valid_ns": 1955,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": 2005,
+        "address": 148,
+        "grant_ns": 1965,
+        "hart": 0,
+        "valid_ns": 2015,
+        "wb_edges": 4
+      },
+      {
+        "ack_ns": null,
+        "address": 60,
+        "grant_ns": 2045,
+        "hart": 1,
+        "wb_edges": 3
+      }
+    ]
+  },
+  "instruction_first_failure": null,
+  "monitor_sha256": "a87da31ae3e1a4b5ba02ada965aef48a3ff297d06e1e15dd3b4e5afc4f48d192",
+  "patch_sha256": "f10e179c5fcb6610027e3abe352b3a58a85b8ef8e9061c2d1bdee5286242c4ad",
+  "reason": "VHDL signature found (smoke-only/signature-only); not behavioral validation.",
+  "scratch_bytes": 209327,
+  "selected_config_sha256": "e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843",
+  "stage": "signature",
+  "status": "pass",
+  "vcd_sha256": "b56ab33e164cdbb57225f9c411a2f683797bfe705772dc7949eb5f9dcb410021",
+  "wrapper_sha256": "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+}

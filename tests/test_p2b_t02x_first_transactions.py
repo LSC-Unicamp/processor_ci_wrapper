@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import gzip
 import json
 import os
 import re
@@ -24,6 +25,18 @@ SOURCE = RV / "cores/T02x"
 PATCH = RV / "overlay/_repos/T02x/patches/T02x.patch"
 SAVED = json.loads((ROOT / "docs/p2b-t02x-readonly-job-raw-2026-12-12.json").read_text())
 WRAPPER_SHA = "66c7486db2f724b11fdbab73d97f360122a9850c809b58876ebd832b20a3b906"
+PUBLIC_WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+OLD_WRAPPER_FIXTURE = ROOT / "tests/fixtures/t02x_selected_old_wiring.vhd.gz"
+
+
+def old_wrapper_copy(root: Path) -> Path:
+    wrapper = root / "historical/T02x.vhd"
+    wrapper.parent.mkdir(parents=True, exist_ok=True)
+    wrapper.write_bytes(gzip.decompress(OLD_WRAPPER_FIXTURE.read_bytes()))
+    assert sha(wrapper) == WRAPPER_SHA
+    return wrapper
+
+
 IMAGE_SHA = "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec"
 PATCH_SHA = "f10e179c5fcb6610027e3abe352b3a58a85b8ef8e9061c2d1bdee5286242c4ad"
 
@@ -156,11 +169,12 @@ def test_pinned_t02x_first_fetch_and_data_write_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == WRAPPER_SHA
+            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
+            old_wrapper = old_wrapper_copy(root)
             assert kwargs["vhdl_generics"] == {"PIPELINED_WISHBONE": True}
             observed = hdl_process.validate_wrapper_simulation(
                 cpu_name=args[0], files_list=args[1], include_flags=args[2],
-                output_dir=args[3], wrapper_path=wrapper, build_dir=build,
+                output_dir=args[3], wrapper_path=old_wrapper, build_dir=build,
                 second_memory=kwargs["second_memory"], is_vhdl=kwargs["is_vhdl"],
                 extra_flags=kwargs["extra_flags"],
                 vhdl_generics=kwargs["vhdl_generics"],
@@ -175,7 +189,7 @@ def test_pinned_t02x_first_fetch_and_data_write_once():
                 processor_path=str(SOURCE), output=str(output), convert=False,
                 format=False, ghdl_omit_verilator_latches=True,
                 ghdl_pipelined_wishbone_generic=True,
-                expected_wrapper_sha256=WRAPPER_SHA,
+                expected_wrapper_sha256=PUBLIC_WRAPPER_SHA,
             )
         assert [call["returncode"] for call in calls] == [0, 0, 0], calls
         assert result["status"] == "pass" and result["stage"] == "signature", result

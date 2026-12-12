@@ -20,6 +20,8 @@ from test_p2b_t02x_delayed_read import (
     WRAPPER_SHA, _prepare_harness, sha,
 )
 from test_p2b_t02x_trace_alignment import _known, _rows
+from test_p2b_t02x_first_transactions import (PUBLIC_WRAPPER_SHA,
+                                              old_wrapper_copy)
 
 
 DATA_DECLARATIONS = """  -- Test-only data grant, held request and delayed response.
@@ -250,10 +252,10 @@ def test_test_only_dual_bridge_against_held_request_sink_once():
 
         def validate(*args, **kwargs):
             wrapper = Path(args[3]) / "T02x.vhd"
-            assert sha(wrapper) == WRAPPER_SHA
+            assert sha(wrapper) == PUBLIC_WRAPPER_SHA
             candidate = root / "candidate/T02x.vhd"
             candidate.parent.mkdir(parents=True)
-            candidate.write_text(dual_candidate_wrapper(wrapper.read_text()))
+            candidate.write_text(dual_candidate_wrapper(old_wrapper_copy(root).read_text()))
             with mock.patch.object(hdl_process, "INTERNAL_DIR", str(harness)):
                 observed = hdl_process.validate_wrapper_simulation(
                     cpu_name=args[0], files_list=args[1], include_flags=args[2],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import hashlib
 import json
 import re
@@ -22,7 +23,9 @@ PATCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench/overlay/_repos/T02x/patche
 KEY = "t02x_readonly_instruction_opt_in"
 OLD_SHA = "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
 SELECTED_SHA = "e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843"
-WRAPPER_SHA = "66c7486db2f724b11fdbab73d97f360122a9850c809b58876ebd832b20a3b906"
+WRAPPER_SHA = "83102974c8be33de526bf3c175f4da77b667f91f090abe800608a5477a81594c"
+OLD_WRAPPER_SHA = "66c7486db2f724b11fdbab73d97f360122a9850c809b58876ebd832b20a3b906"
+FALSE_WRAPPER_SHA = "cd789a51a39d45b4bf9d2f3a86a14e810f3d7ade6e643b204a616c3a6457e9e1"
 PATCH_SHA = "f10e179c5fcb6610027e3abe352b3a58a85b8ef8e9061c2d1bdee5286242c4ad"
 
 
@@ -72,6 +75,8 @@ def test_selected_config_migrates_only_reviewed_public_bytes(tmp_path):
     selected_bytes = render(selected, tmp_path / "selected")
 
     assert false_bytes == old_bytes
+    assert hashlib.sha256(old_bytes).hexdigest() == FALSE_WRAPPER_SHA
+    assert hashlib.sha256(gzip.decompress((ROOT / "tests/fixtures/t02x_selected_old_wiring.vhd.gz").read_bytes())).hexdigest() == OLD_WRAPPER_SHA
     assert selected_bytes != old_bytes
     assert hashlib.sha256(selected_bytes).hexdigest() == WRAPPER_SHA
     assert len(re.findall(rb"\bclock_en_i\s*=>\s*'1'", selected_bytes)) == 1
@@ -79,12 +84,8 @@ def test_selected_config_migrates_only_reviewed_public_bytes(tmp_path):
     for line in (b"core_we <= '0';\n", b"core_sel <= (others => '1');\n",
                  b"core_data_out <= (others => '0');\n"):
         assert selected_bytes.count(line) == 1
-    restored = re.sub(rb"(\bclock_en_i\s*=>\s*)'1'", rb"\g<1>clk_core", selected_bytes)
-    restored = re.sub(rb"(\bfetch_enable_i\s*=>\s*)'1'", rb"\g<1>1'b1", restored)
-    for line in (b"core_we <= '0';\n", b"core_sel <= (others => '1');\n",
-                 b"core_data_out <= (others => '0');\n"):
-        restored = restored.replace(line, b"", 1)
-    assert restored == old_bytes
+    assert selected_bytes.count(b"t02x_grant <= '1' when") == 1
+    assert selected_bytes.count(b"t02x_data_grant <= '1' when") == 1
 
 
 def test_direct_rvbench_config_patch_path_resolves_authored_overlay():

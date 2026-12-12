@@ -792,6 +792,7 @@ def generate_instance_vhdl(
 
     if type(t02x_readonly_instruction_opt_in) is not bool:
         raise ValueError('T02x read-only instruction opt-in must be Boolean')
+    t02x_bridge_ports = {}
     if t02x_readonly_instruction_opt_in:
         if (entity_name != 'klessydra_t0_2th_core' or not second_memory or
                 use_adapter or hashlib.sha256(code.encode()).hexdigest() !=
@@ -1020,6 +1021,11 @@ def generate_instance_vhdl(
         # Deliberate public output policy for the reviewed instruction-read
         # path. The latter two values are opt-in tie-offs, not source-derived
         # requirements of the selected verification memory.
+        from core.t02x_held_bridge import T02X_PORTS, render_t02x_held_bridge
+        t02x_bridge_ports = T02X_PORTS
+        bridge_declarations, bridge_logic = render_t02x_held_bridge()
+        create_list.append(bridge_declarations)
+        assign_list.append(bridge_logic)
         assign_list.extend((
             "core_we <= '0';",
             "core_sel <= (others => '1');",
@@ -1079,6 +1085,8 @@ def generate_instance_vhdl(
         # Clock detection
         if t02x_readonly_instruction_opt_in and port in ('clock_en_i', 'fetch_enable_i'):
             conn = "'1'"
+        elif port in t02x_bridge_ports:
+            conn = t02x_bridge_ports[port]
         elif direction == 'in' and ('clk' in port.lower() or 'clock' in port.lower()):
             conn = 'clk_core'
         # Reset detection
