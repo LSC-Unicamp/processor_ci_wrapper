@@ -255,6 +255,9 @@ def test_selected_t02x_grant_queued_responses_once():
             "vcd_sha256": sha(vcd) if vcd.is_file() else None,
             "scratch_bytes": sum(p.stat().st_size for p in root.rglob("*") if p.is_file()),
         }
+        retained_vcd = os.environ.get("T02X_QUEUE_RETAIN_VCD")
+        if retained_vcd and vcd.is_file():
+            shutil.copy2(vcd, retained_vcd)
         evidence = os.environ.get("T02X_QUEUE_EVIDENCE")
         if evidence:
             Path(evidence).write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")

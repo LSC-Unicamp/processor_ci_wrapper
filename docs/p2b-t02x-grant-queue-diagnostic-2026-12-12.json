@@ -1,0 +1,70 @@
+{
+  "build_error": null,
+  "calls": [
+    {
+      "argv": [
+        "ghdl",
+        "-i",
+        "--std=08",
+        "--work=work",
+        "--workdir=/tmp/t02x-grant-queue-5_if4ifl/build",
+        "-P/tmp/t02x-grant-queue-5_if4ifl/build",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/STR-Klessydra_top.vhd",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/RTL-Processing_Pipeline.vhd",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/RTL-CSR_Unit.vhd",
+        "/var/tmp/wrapper-source-l4pko4nh/source/klessydra-t0-2th/RTL-Debug_Unit.vhd",
+        "/tmp/t02x-grant-queue-5_if4ifl/.wrapper-candidate-od9uhv5q/T02x.vhd",
+        "/tmp/t02x-grant-queue-5_if4ifl/internal/memory.vhd",
+        "/tmp/t02x-grant-queue-5_if4ifl/build/verification_top.vhd",
+        "/tmp/t02x-grant-queue-5_if4ifl/build/verification_tb.vhd"
+      ],
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "ghdl",
+        "-m",
+        "--std=08",
+        "--work=work",
+        "--workdir=/tmp/t02x-grant-queue-5_if4ifl/build",
+        "-P/tmp/t02x-grant-queue-5_if4ifl/build",
+        "verification_tb"
+      ],
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "ghdl",
+        "-r",
+        "--std=08",
+        "--work=work",
+        "--workdir=/tmp/t02x-grant-queue-5_if4ifl/build",
+        "-P/tmp/t02x-grant-queue-5_if4ifl/build",
+        "verification_tb",
+        "--vcd=/tmp/t02x-grant-queue-5_if4ifl/build/build/top.vcd"
+      ],
+      "returncode": 0
+    }
+  ],
+  "events": {
+    "data_read_request_ns": null,
+    "first_core_instruction_valid_ns": 55,
+    "first_data_write_request_ns": 185,
+    "first_instruction_request_ns": 25,
+    "first_instruction_response_ns": 55
+  },
+  "first_failure": "data read from address 0x3c was not granted",
+  "image_sha256": "454219a6f894a82df970c35146aab0ad90f0fab9b94807ec564debee0f297911",
+  "memory_model_sha256": "e6fcd029e6404b031cbae7d901ccc816980c375a53d62f967e5000a00057ca49",
+  "patch_sha256": "f10e179c5fcb6610027e3abe352b3a58a85b8ef8e9061c2d1bdee5286242c4ad",
+  "reason": "VHDL simulation ran but expected signature not found (signature-only validation).",
+  "scratch_bytes": 192291,
+  "selected_config_sha256": "e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843",
+  "stage": "signature",
+  "status": "signature_missing",
+  "vcd_sha256": "114a33a785d942c924257b434b14293f8e830a270379dfe70ed5fc24bef1390d",
+  "wrapper_sha256": "66c7486db2f724b11fdbab73d97f360122a9850c809b58876ebd832b20a3b906"
+}
