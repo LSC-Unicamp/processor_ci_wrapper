@@ -11,7 +11,7 @@ from unittest import mock
 import main
 from test_p4a_axi4lite_public_vhdl_core_active import CORE as SINGLE_CORE, BENCH as SINGLE_BENCH
 from test_p4a_axi4lite_generated_vhdl_core_smoke import PORTS
-from test_p4a_axi4lite_public_vhdl_dual_optin import DATA_DECLARATIONS, DATA_PORTS
+from test_p4a_axi4lite_public_vhdl_dual_optin import DATA_DECLARATIONS, DATA_PORTS, _render as render_dual
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +21,7 @@ PINS = {
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4lite_to_wishbone.vhd': '5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
-    'tests/test_p4a_axi4lite_public_vhdl_core_active.py': '121371ce8ac1b1ea284eea6015c2c4860bbabbad3018bd971cbc9782d9fa12f2',
+    'tests/test_p4a_axi4lite_public_vhdl_core_active.py': '4a10c06955497242ce1df0a074dfee254ab601177effaa85156261dd085d7d75',
 }
 
 
@@ -94,6 +94,7 @@ def active_core() -> str:
     text = replace_once(SINGLE_CORE, 'RREADY : out std_logic\n  );',
                         'RREADY : out std_logic;\n' + DATA_DECLARATIONS + '  );')
     text = replace_once(text, 'begin\n  AWADDR <=', DATA_SIGNALS + 'begin\n  AWADDR <=')
+    text = replace_once(text, 'DATA_RVALID : in std_logic;', 'data_rvalid : IN std_logic;')
     return replace_once(text, 'end architecture;', DATA_CORE + 'end architecture;')
 
 
@@ -166,8 +167,21 @@ def test_dual_active_fixture_has_distinct_roles():
     core, bench = active_core(), active_bench()
     assert core.count('DATA_AWREADY : in std_logic') == 1
     assert core.count('DATA_RDATA : in std_logic_vector(31 downto 0)') == 1
+    assert core.count('data_rvalid : IN std_logic;') == 1
     assert 'data_mem_ack => data_mem_ack' in bench
     assert 'core_ack => core_ack' in bench
+
+
+def test_dual_casefold_public_feedback_map(tmp_path: Path):
+    text = render_dual(tmp_path, {
+        'bus_type': 'AXI-Lite', 'memory_interface': 'Dual',
+        'decoupled_write_opt_in': True,
+    }, core=active_core()).decode()
+    instance = text.split('u_processor :', 1)[1]
+    assert re.search(r'\bawready\s*=>\s*AWREADY\b', instance)
+    assert re.search(r'\bdata_rvalid\s*=>\s*DATA_RVALID\b', instance)
+    assert "data_rvalid => '0'" not in instance
+    assert "data_rvalid => RVALID" not in instance
 
 
 def test_dual_active_generated_wrapper_once(tmp_path: Path):
@@ -195,7 +209,11 @@ def test_dual_active_generated_wrapper_once(tmp_path: Path):
                            str(output), False, False)
     validator.assert_called_once()
     wrapper = output / 'fixture.vhd'
-    assert wrapper.read_text().count('DECOUPLED_WRITE_OPT_IN => true') == 2
+    rendered = wrapper.read_text()
+    assert rendered.count('DECOUPLED_WRITE_OPT_IN => true') == 2
+    instance = rendered.split('u_processor :', 1)[1]
+    assert re.search(r'\bawready\s*=>\s*AWREADY\b', instance)
+    assert re.search(r'\bdata_rvalid\s*=>\s*DATA_RVALID\b', instance)
     bench = tmp_path / 'tb.vhd'
     bench.write_text(active_bench())
     commands = [

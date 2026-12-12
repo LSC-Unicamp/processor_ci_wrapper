@@ -1,0 +1,51 @@
+{
+  "source_sha256": "ec926aaf675a7f2753e2646d6376defd35f9b43c983d790207ebb689ef4f2cdc",
+  "wrapper_sha256": "67a9d02b7feacc689bf0bb44113aab4c9f99b66d80a26e155075eed475005371",
+  "bench_sha256": "529d648d4bf7a4365612c815848a9bc498c91a23df5323e84022a577637f240d",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "/tmp/wrapper-p4a-vhdl-dual-casefold/internal/axi4lite_to_wishbone.vhd",
+        "/tmp/wrapper-p4a-vhdl-dual-casefold-run/test_dual_active_generated_wra0/source/fixture_core.vhd",
+        "/tmp/wrapper-p4a-vhdl-dual-casefold-run/test_dual_active_generated_wra0/output/fixture.vhd",
+        "/tmp/wrapper-p4a-vhdl-dual-casefold-run/test_dual_active_generated_wra0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7780",
+      "stdout": "",
+      "stderr": "",
+      "scratch_bytes": 24710
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=9028",
+      "stdout": "",
+      "stderr": "",
+      "scratch_bytes": 25642
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "tb",
+        "--assert-level=error",
+        "--stop-time=290ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=12828",
+      "stdout": "/tmp/wrapper-p4a-vhdl-dual-casefold-run/test_dual_active_generated_wra0/source/fixture_core.vhd:183:13:@105ns:(report note): PROCESSOR_DATA_DONE ar=1 r=1\n/tmp/wrapper-p4a-vhdl-dual-casefold-run/test_dual_active_generated_wra0/source/fixture_core.vhd:132:13:@235ns:(report note): PROCESSOR_AXI_DONE aw=1 w=1 b=1 ar=1 r=1\n/tmp/wrapper-p4a-vhdl-dual-casefold-run/test_dual_active_generated_wra0/tb.vhd:126:5:@280ns:(report note): GENERATED_VHDL_DUAL_ACTIVE_PASS core_requests=2 core_acks=2 data_requests=1 data_acks=1\nsimulation finished @280ns\n",
+      "stderr": "",
+      "scratch_bytes": 25928
+    }
+  ]
+}

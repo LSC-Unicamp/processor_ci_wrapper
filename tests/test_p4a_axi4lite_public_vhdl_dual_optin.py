@@ -1,5 +1,6 @@
 """Exact true-only VHDL AXI4-Lite dual adapter selection and feedback guard."""
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -90,6 +91,8 @@ def test_dual_false_is_byte_identical_to_omitted(tmp_path):
     explicit_false = _render(tmp_path / 'false', {
         **base, 'decoupled_write_opt_in': False})
     assert omitted == explicit_false
+    assert len(omitted) == 9863
+    assert hashlib.sha256(omitted).hexdigest() == '412071cfc09d59e2da4fd39016ad5df10d95ded2c14365c7c9fbe4a18505fbd5'
     assert b'DECOUPLED_WRITE_OPT_IN' not in omitted
 
 
