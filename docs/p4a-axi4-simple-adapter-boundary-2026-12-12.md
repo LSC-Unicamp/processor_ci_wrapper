@@ -1,7 +1,7 @@
 # P4-A simple AXI4 adapter boundary
 
 This source-only audit pins `internal/axi4_to_wishbone.sv` at SHA-256
-`4fc2bf8117c14e8395cb50b487951682929d3c9fac8900405a5e0d46a`
+`4fc2bf8117c14e8395cb50b487951682929d3f463fd3c9fac8900405a5e0d46a`
 and `internal/axi4_to_wishbone.vhd` at SHA-256
 `60e104269a9ddd676cd26ffa893e865fe67bfa8d54fcdbfefb64bf67b589e8db`.
 It addresses the existing `axi4_to_wishbone_simple` modules and their
