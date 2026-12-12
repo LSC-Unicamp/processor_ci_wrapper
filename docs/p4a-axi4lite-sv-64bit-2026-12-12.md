@@ -1,0 +1,9 @@
+# P4-A SV AXI4-Lite opt-in 64-bit lane check, 2026-12-12
+
+The focused fixture pins `internal/axi4lite_to_wishbone.sv` to SHA-256 `b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a` before compilation. It instantiates `DECOUPLED_WRITE_OPT_IN=1`, `ADDR_WIDTH=32`, and `DATA_WIDTH=64` with a synthetic AXI4-Lite master and an independent 64-bit Wishbone one-word sink. The sink ACKs after two stable falling-edge samples of each request and applies the observed eight-bit byte mask to its own storage. Neither the adapter nor existing tests are edited.
+
+The frozen operation writes `0xAABBCCDDEEFF0011` at byte address `0x1000` with `WSTRB=0xA5` over an initial word `0x1122334455667788`, then reads the same address. Byte lanes 7, 5, 2, and 0 are selected, so the expected stored and returned word is `0xAA22CC4455FF7711`. The master accepts AW before W, changes the AW address after its handshake and the W bus after its handshake, then checks that the selected Wishbone address, 64-bit data and eight-bit mask remain stable through delayed ACK. It counts one write and one read request/ACK, checks no response before ACK, and holds B/R responses under READY-low before consuming each once.
+
+`python -m pytest -q tests/test_p4a_axi4lite_sv_64bit.py` passed (one test, exactly one Verilator `--binary --timing` compile and one short run). The executable reported `AXI64_PASS stored=aa22cc4455ff7711 read=aa22cc4455ff7711 sel=a5 requests=2 acks=2`; all edge and handshake assertions in the fixture passed. `python -m py_compile` and whitespace checks also passed. No earlier compile or simulation attempt failed.
+
+This fixture addresses only one aligned address, one mask, one write/read order, and the selected 64-bit opt-in path. It does not qualify other masks, address alignment, concurrency, errors, reset, VHDL, production selection, CFG-02 or full AXI4-Lite/P4-A support.
