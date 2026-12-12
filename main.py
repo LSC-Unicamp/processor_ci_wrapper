@@ -484,10 +484,12 @@ def build_wrapper(
         config_path, config_data, resolved_processor_path, patch_path,
     )
     receipt = None
+    typed_input_hashes = None
     if typed_route:
         if patch_path is None:
             raise ValueError('Typed VHDL binding requires an authored patch')
-        manifest = load_typed_vhdl_binding_manifest(typed_vhdl_binding)
+        manifest_path = Path(typed_vhdl_binding).resolve(strict=True)
+        manifest = load_typed_vhdl_binding_manifest(manifest_path)
         selected = Path(vhdl_overlay).resolve(strict=True)
         neutral = Path(neutral_core_config).resolve(strict=True)
         revision = subprocess.run(
@@ -526,6 +528,10 @@ def build_wrapper(
             legacy_config=config_path, neutral_config=neutral, patch=patch_path,
         )
         _check_typed_overlay_port_map(selected, receipt.port_map)
+        typed_input_hashes = {
+            path: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in (neutral, manifest_path, selected)
+        }
     if f03x_checked_binding:
         if processor != 'F03x' or config_data.get('top_module') != 'klessydra_f0_3th_core':
             raise ValueError('F03x checked binding requires F03x selected klessydra_f0_3th_core')
@@ -582,6 +588,8 @@ def build_wrapper(
             if hashlib.sha256(candidates[0].read_bytes()).hexdigest() != receipt.wrapper_sha256:
                 raise ValueError('Typed VHDL binding candidate wrapper SHA-256 drift')
         output_dir.mkdir(parents=True, exist_ok=True)
+        if typed_input_hashes is not None:
+            assert_input_hashes(typed_input_hashes)
         os.replace(candidates[0], output_dir / candidates[0].name)
 
 
