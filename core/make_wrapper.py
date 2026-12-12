@@ -1094,8 +1094,8 @@ def generate_wrapper(
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
-    if decoupled_write_opt_in and (is_vhdl or bus_type != 'AXI-Lite' or second_memory):
-        raise ValueError('decoupled_write_opt_in requires a single SV AXI-Lite core')
+    if decoupled_write_opt_in and (bus_type != 'AXI-Lite' or second_memory):
+        raise ValueError('decoupled_write_opt_in requires a single AXI-Lite core')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1126,6 +1126,14 @@ def generate_wrapper(
                     'u_AXI4Lite_to_Wishbone :'
                 )
                 adapter = instance_marker + instance_body
+                if decoupled_write_opt_in:
+                    old = '    DATA_WIDTH => 32\n  )\n  port map ('
+                    new = ('    DATA_WIDTH => 32,\n'
+                           '    DECOUPLED_WRITE_OPT_IN => true\n'
+                           '  )\n  port map (')
+                    if adapter.count(old) != 1:
+                        raise ValueError('VHDL AXI-Lite core adapter generic boundary changed')
+                    adapter = adapter.replace(old, new, 1)
     else:
         # Select Verilog adapters
         if bus_type == 'AHB':

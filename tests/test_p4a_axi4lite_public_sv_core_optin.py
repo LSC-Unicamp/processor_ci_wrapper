@@ -178,17 +178,12 @@ def test_overlay_and_typed_routes_rejected_before_staging(tmp_path, flags):
             match='overlay or typed')
 
 
-def test_vhdl_true_rejected_before_staging(tmp_path):
-    _reject(tmp_path, {'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
-                       'decoupled_write_opt_in': True}, files=['core.vhd'],
-            match='VHDL')
-
-
 def test_direct_generate_wrapper_fails_closed(tmp_path):
     for bus, second, vhdl in [('AXI', False, False),
                               ('AXI-Lite', True, False),
-                              ('AXI-Lite', False, True)]:
-        with pytest.raises(ValueError, match='single SV AXI-Lite core'):
+                              ('AXI', False, True),
+                              ('AXI-Lite', True, True)]:
+        with pytest.raises(ValueError, match='single AXI-Lite core'):
             generate_wrapper('fixture', '', bus, second, str(tmp_path / 'output'),
                              is_vhdl=vhdl, decoupled_write_opt_in=True)
     assert not (tmp_path / 'output').exists()
