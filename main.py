@@ -999,6 +999,8 @@ def _build_wrapper(
             source_library=config_data.get('work_library'),
         )
     else:
+        feedback_options = ({'axi4lite_core_feedback': True}
+                            if decoupled_write_opt_in else {})
         instance, assign_list, create_signals = generate_instance(
             header,
             connections,
@@ -1006,6 +1008,7 @@ def _build_wrapper(
             instance_name='Processor',
             use_adapter=use_adapter,
             strict_mapping=strict_mapping,
+            **feedback_options,
         )
 
     logging.info('Generating wrapper...')

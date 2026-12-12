@@ -354,6 +354,7 @@ def generate_instance(
     instance_name: str = 'u_instancia',
     use_adapter: bool = False,
     strict_mapping: bool = False,
+    axi4lite_core_feedback: bool = False,
 ):
     """
     Gera uma instância Verilog/SystemVerilog a partir de um `module` (com suporte a parâmetros).
@@ -430,6 +431,25 @@ def generate_instance(
                 lsb = int(width_match.group(2))
                 width *= abs(msb - lsb) + 1
         ports.append((current_dir, name, width))
+
+    # The public single-core SV AXI-Lite opt-in needs these adapter outputs
+    # connected to Processor inputs. Require the exact authored wire names so
+    # this exception cannot turn an arbitrary identifier into a wrapper net.
+    feedback_ports = (
+        'AWREADY', 'WREADY', 'BRESP', 'BVALID',
+        'ARREADY', 'RDATA', 'RRESP', 'RVALID',
+    )
+    if axi4lite_core_feedback:
+        if not use_adapter or second_memory:
+            raise ValueError('AXI-Lite core feedback requires one adapter')
+        for signal in feedback_ports:
+            if mapping.get(signal) != signal:
+                raise ValueError(f'AXI-Lite core feedback requires {signal} mapped to itself')
+            matches = [direction for direction, name, _ in ports if name == signal]
+            if matches != ['input']:
+                raise ValueError(f'AXI-Lite core feedback requires one input port {signal}')
+            if sum(value == signal for value in mapping.values()) != 1:
+                raise ValueError(f'AXI-Lite core feedback has ambiguous mapping for {signal}')
 
     # -----------------------
     # lógica de sinais não mapeados
@@ -626,7 +646,9 @@ def generate_instance(
             conn = 'rst_core'
         elif port in reverse_map:
             mapped_wrapper = reverse_map[port][0]
-            if (
+            if axi4lite_core_feedback and port in feedback_ports:
+                conn = port
+            elif (
                 direction == 'input'
                 and is_identifier(mapped_wrapper)
                 and mapped_wrapper not in PROCESSOR_CI_WISHBONE_SIGNALS

@@ -13,12 +13,13 @@ from unittest import mock
 import pytest
 
 import main
+from core.make_wrapper import generate_instance
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "80059df99177de37dd865ebc52c6c51a1104765039ed4e4843694ac9407c2975",
-    "core/make_wrapper.py": "d2edf981cae52aa1c849aaaa160f1593e0c4f0e8fd61153015f54b6924d9962b",
+    "main.py": "6fbf107ed99d9195bbba95a94539158a311624aeb1b81598e336a20770e0a981",
+    "core/make_wrapper.py": "fb970c0fa4120f4ff566a4242be41fb38ec5603bece943e83c2c610b54e54b96",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_sv.j2": "4313cbbd271491b618e3a62e37f9976835ed99ea4142c192a2475ea49548f9c3",
     "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
@@ -33,6 +34,7 @@ ADAPTER_TO_CORE = (
     "AWREADY", "WREADY", "BRESP", "BVALID", "ARREADY",
     "RDATA", "RRESP", "RVALID",
 )
+DEFAULT_INSTANCE_SHA256 = "90aebd6b7b554f7658e2bd5f37bfa1bb96e24401966d5c4a794f85574ead9cba"
 CORE = r"""
 module fixture_core (
   input logic clk_i, input logic rst_ni,
@@ -189,14 +191,53 @@ def _scratch_bytes(path):
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
+def test_feedback_bindings_and_default_bytes():
+    mapping = {name: name for name in CHANNELS}
+    options = {"instance_name": "Processor", "use_adapter": True}
+    baseline = generate_instance(CORE, mapping.copy(), **options)
+    assert baseline == generate_instance(CORE, mapping.copy(),
+                                         axi4lite_core_feedback=False, **options)
+    assert hashlib.sha256(json.dumps(baseline).encode()).hexdigest() == DEFAULT_INSTANCE_SHA256
+    instance, assignments, declarations = generate_instance(
+        CORE, mapping.copy(), axi4lite_core_feedback=True, **options)
+    assert (assignments, declarations) == baseline[1:]
+    for port in ADAPTER_TO_CORE:
+        assert re.search(rf"\.{port}\s*\({port}\)", instance)
+
+
+@pytest.mark.parametrize("defect", ["missing_mapping", "wrong_mapping", "duplicate_mapping",
+                                     "missing_port", "wrong_direction", "duplicate_port"])
+def test_feedback_rejects_invalid_source_or_mapping(defect):
+    mapping = {name: name for name in CHANNELS}
+    code = CORE
+    if defect == "missing_mapping":
+        del mapping["AWREADY"]
+    elif defect == "wrong_mapping":
+        mapping["AWREADY"] = "WREADY"
+    elif defect == "duplicate_mapping":
+        mapping["alias"] = "AWREADY"
+    elif defect == "missing_port":
+        code = code.replace("input logic AWREADY,", "")
+    elif defect == "wrong_direction":
+        code = code.replace("input logic AWREADY,", "output logic AWREADY,")
+    else:
+        code = code.replace("input logic AWREADY,", "input logic AWREADY, input logic AWREADY,")
+    with pytest.raises(ValueError, match="AXI-Lite core feedback"):
+        generate_instance(code, mapping, instance_name="Processor", use_adapter=True,
+                          axi4lite_core_feedback=True)
+
+
 def test_public_generated_sv_core_optin_runtime():
     mem_kib = int(re.search(r"^MemAvailable:\s+(\d+)",
                             Path("/proc/meminfo").read_text(), re.M).group(1))
     assert mem_kib * 1024 >= 12 * 1024**3, "blocked: MemAvailable <12 GiB"
     assert shutil.disk_usage("/tmp").free >= 4 * 1024**3, "blocked: /tmp free <4 GiB"
+    print(f"launch_mem_available_kib={mem_kib} "
+          f"launch_tmp_free_bytes={shutil.disk_usage('/tmp').free}")
     for relative, expected in PINS.items():
         actual = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
         assert actual == expected, f"source pin changed: {relative} {actual}"
+    print(f"source_pins={json.dumps(PINS, sort_keys=True)}")
     verilator = shutil.which("verilator")
     assert verilator, "blocked: Verilator unavailable"
 
@@ -246,6 +287,7 @@ def test_public_generated_sv_core_optin_runtime():
                    "-DSIMULATION", "--top-module", "tb", "--Mdir", str(obj),
                    str(work / "tb.sv"), str(output / "fixture.sv"), str(core),
                    str(ROOT / "internal/axi4lite_to_wishbone.sv")]
+        print(f"scratch_root={work} compile_argv={json.dumps(command)}")
         started = time.monotonic()
         try:
             build = subprocess.run(command, cwd=work, capture_output=True,
@@ -264,4 +306,4 @@ def test_public_generated_sv_core_optin_runtime():
                              text=True, timeout=min(5, max(0.001, 90 - (time.monotonic() - started))))
         assert run.returncode == 0, f"short run failed; {metrics}\n{run.stdout}{run.stderr}"
         assert "PUBLIC_SV_OPTIN_RUNTIME_PASS" in run.stdout, run.stdout
-        print(f"{metrics}\n{run.stdout}")
+        print(f"run_argv={json.dumps([str(obj / 'Vtb')])} {metrics}\n{run.stdout}")
