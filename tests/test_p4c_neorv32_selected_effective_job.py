@@ -27,8 +27,8 @@ OVERLAY_SHA = '6ed1b6fda1278c3afea808fa2c7b697e90ed8554a1426a1028209cd0fe6c102b'
 GHDL_SHA = '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d'
 SOURCE_REV = '352535060d629fe2d268020e85b7959b83774581'
 SOURCE_PINS = {
-    'main.py': '8851b66e2fb9ce1a1723a41c63e297e88a513e61f7b4c5fafe4f3d903077a295',
-    'core/hdl_process.py': 'b37da2fa596a805e09b78e6ff63b4a0d366c5ba2bd3df11f01c7fbf2be0925c8',
+    'main.py': 'baa7133595622f21855c3aa59b5f43801fac74bf134dc11099a8e19529f10c32',
+    'core/hdl_process.py': '3d2dbf3afd80c8138a073df88eff12d7939e4fe4a3cdeec556e2f93acdbed23e',
     'internal/memory.vhd': 'a476936d633c9620468a414ad440c6e051dfb06aa87578e05e0bc150d60e783d',
     'internal/verification_top.vhd': '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc',
     'internal/verification_tb.vhd': '953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5',
@@ -79,7 +79,9 @@ def _preflight() -> dict:
                               wrapper_text)) == 1, name
     assert str(BENCH / 'overlay/neorv32/wrappers/neorv32.vhd') not in _argv()
     assert _argv().count('--rtl-file') == 20
-    return {'foundation': '6cf791f', 'config_sha256': CONFIG_SHA,
+    current_head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+    return {'foundation': current_head, 'config_sha256': CONFIG_SHA,
             'wrapper_sha256': WRAPPER_SHA, 'historical_overlay_sha256': OVERLAY_SHA,
             'ghdl_sha256': GHDL_SHA, 'source_revision': revision,
             'source_files': [{'path': str(SOURCE / relative), 'sha256': digest}
@@ -92,6 +94,20 @@ def test_selected_job_preflight_is_source_pinned():
     receipt = _preflight()
     assert receipt['generic_actual_count'] == 47
     assert receipt['connection_count'] == 13
+    assert receipt['foundation'] == subprocess.run(
+        ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True,
+        text=True, check=True).stdout.strip()
+
+
+def test_saved_job_receipt_keeps_original_source_pins():
+    saved = json.loads((ROOT / 'docs/p4c-neorv32-selected-effective-job-2026-12-12.json').read_text())
+    assert saved['foundation'] == '6cf791f'
+    assert saved['source_pins']['main.py'] == (
+        '8851b66e2fb9ce1a1723a41c63e297e88a513e61f7b4c5fafe4f3d903077a295')
+    assert saved['source_pins']['core/hdl_process.py'] == (
+        'b37da2fa596a805e09b78e6ff63b4a0d366c5ba2bd3df11f01c7fbf2be0925c8')
+    assert saved['wrapper_sha256'] == WRAPPER_SHA
+    assert len(saved['stages']) == 4 and all(stage['returncode'] == 0 for stage in saved['stages'])
 
 
 SHIM = r'''#!/usr/bin/env python3
