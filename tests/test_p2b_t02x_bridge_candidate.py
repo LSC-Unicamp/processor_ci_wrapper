@@ -78,7 +78,8 @@ def candidate_wrapper(original: str) -> str:
     return text
 
 
-def _first_bridge_failure(vcd: Path, image: Path) -> tuple[str | None, dict]:
+def _first_bridge_failure(vcd: Path, image: Path,
+                          *, include_terminal: bool = False) -> tuple[str | None, dict]:
     names = {
         "req": "verification_tb.dut.ptop.t02x_req",
         "grant": "verification_tb.dut.ptop.t02x_grant",
@@ -99,8 +100,12 @@ def _first_bridge_failure(vcd: Path, image: Path) -> tuple[str | None, dict]:
     }
     last_tick = max(int(line[1:]) for line in vcd.read_text().splitlines()
                     if line.startswith("#"))
-    # The timeout's terminal clock marker may precede all delta updates.
-    times = tuple(range(25, min(last_tick // 1_000_000 - 10, 1995) + 1, 10))
+    # Timeout can precede final delta updates; a signature stop has a fully
+    # sampled pre-edge final write and is included by the positive replay.
+    terminal_ns = last_tick // 1_000_000
+    if not include_terminal:
+        terminal_ns -= 10
+    times = tuple(range(25, min(terminal_ns, 2595) + 1, 10))
     before, after = _rows(vcd, times, names)
     words = [int(line, 16) for line in image.read_text().splitlines()]
     details = {"transactions": []}
