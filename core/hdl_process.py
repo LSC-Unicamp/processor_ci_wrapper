@@ -67,7 +67,8 @@ _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
 
 # Strict-mode caller-token guard. These exact Verilator switches disable
 # assertions, blackbox unsupported features, change assertion-failure
-# handling, or load unchecked arguments. Other caller flags (including
+# handling, load unchecked arguments, or separate a define identifier from
+# its switch. Other caller flags (including
 # reviewed fixture -Wno-* waivers, -Wno-fatal and unrelated defines) still
 # append unchanged. Strict mode rejects response-file switches instead of
 # interpreting their contents;
@@ -79,6 +80,7 @@ _STRICT_FORBIDDEN_CALLER_TOKENS = {
     '--no-stop-fail': 'it changes assertion-failure handling',
     '-f': 'it loads unreviewed Verilator arguments from a file',
     '-F': 'it loads unreviewed Verilator arguments from a file',
+    '-D': 'it leaves the macro identifier in a separate unchecked argument',
 }
 _STRICT_FORBIDDEN_CALLER_DEFINES = frozenset(
     {'SYNTHESIS', 'SYNTH', 'EN_EXCEPT', 'EN_RVZICSR'}
@@ -408,11 +410,12 @@ def validate_wrapper_simulation(
     and the second-memory harness defines append unchanged in both modes, with
     strict-mode exceptions for exact caller switches (``--no-assert``,
     ``--no-assert-case``, ``--bbox-unsup``, ``--no-stop-fail``, ``-f``,
-    ``-F``) and caller ``-D``/``+define+`` tokens defining ``SYNTHESIS``, ``SYNTH``,
+    ``-F``, or a standalone ``-D``) and caller ``-D``/``+define+`` tokens defining ``SYNTHESIS``, ``SYNTH``,
     ``EN_EXCEPT`` or ``EN_RVZICSR``. Both caller flag lists are checked before
     build directory work or subprocess. Response files and other macros are
     not interpreted; caller ``-f`` and ``-F`` response-file switches are
-    rejected in strict mode before build work.
+    rejected in strict mode before build work. A standalone ``-D`` is also
+    rejected so its following macro identifier cannot bypass this guard.
     """
     current_dir = Path.cwd()
     if simulation_mode not in ('compatibility', 'strict'):

@@ -497,6 +497,39 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
                         self.assertEqual(command[command.index(switch) + 1],
                                          str(response_file))
 
+    def test_strict_rejects_standalone_define_switch_before_build(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            flags = ["-D", "SYNTHESIS=1"]
+            for source in ("extra_flags", "include_flags"):
+                with self.subTest(source=source):
+                    build = root / f"strict-{source}"
+                    include = ["-Iprobe-inc"]
+                    extra = None
+                    if source == "extra_flags":
+                        extra = flags
+                    else:
+                        include.extend(flags)
+                    with mock.patch("core.hdl_process._run_capture") as run:
+                        with self.assertRaises(ValueError) as ctx:
+                            validate_wrapper_simulation(
+                                "probe", [str(paths["source"])], include,
+                                extra_flags=extra, wrapper_path=paths["wrapper"],
+                                build_dir=build, memory_file=paths["memory"],
+                                simulation_mode="strict",
+                            )
+                    run.assert_not_called()
+                    self.assertFalse(build.exists())
+                    self.assertIn(source, str(ctx.exception))
+                    self.assertIn("'-D'", str(ctx.exception))
+
+                    result, run = self._capture(paths, **{source: flags})
+                    command = run.call_args.args[0]
+                    self.assertEqual(result["status"], "compile_error")
+                    self.assertEqual(command[command.index("-D") + 1],
+                                     "SYNTHESIS=1")
+
     def test_invalid_simulation_mode_fails_before_build_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
