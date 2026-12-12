@@ -10,7 +10,9 @@ module Memory #(
     parameter integer ACK_DELAY_CYCLES = 0,
     parameter bit STRICT_ADDRESS_CHECKS = 1'b0,
     // A nonzero seed makes ACK_DELAY_CYCLES the upper bound for wait states.
-    parameter logic [31:0] ACK_DELAY_SEED = 32'd0
+    parameter logic [31:0] ACK_DELAY_SEED = 32'd0,
+    // Selected bundled responder only. Historical callers leave this off.
+    parameter bit CANCEL_ON_RESET = 1'b0
 )(
     input  logic        clk,
 
@@ -23,7 +25,8 @@ module Memory #(
     input  logic [DATA_WIDTH-1:0] data_i,
     output logic [DATA_WIDTH-1:0] data_o,
 
-    output logic        ack_o       // Confirmação da transação (agora assíncrona)
+    output logic        ack_o,      // Confirmação da transação (agora assíncrona)
+    input  logic        cancel_n = 1'b1
 );
 
     localparam BIT_INDEX = $clog2(MEMORY_SIZE) - 1'b1;
@@ -130,8 +133,15 @@ module Memory #(
             end
         end
 
-        always_ff @(posedge clk) begin
-            if (pending) begin
+        always_ff @(posedge clk or negedge cancel_n) begin
+            if (CANCEL_ON_RESET && !cancel_n) begin
+                pending <= 1'b0;
+                countdown <= '0;
+                we_q <= 1'b0;
+                addr_q <= '0;
+                sel_q <= '0;
+                data_q <= '0;
+            end else if (pending) begin
                 if (!request_active) begin
                     // An inactive request cannot complete.
                     pending <= 1'b0;
@@ -171,7 +181,8 @@ module Memory #(
         // ACK high only in the cycle immediately before the completion edge.
         // Withdrawal suppresses ACK immediately, before the next rising edge
         // clears pending. Otherwise the responder can acknowledge an idle bus.
-        assign ack_o = pending && request_active && (countdown == CNT_W'(1));
+        assign ack_o = (!CANCEL_ON_RESET || cancel_n) && pending &&
+                       request_active && (countdown == CNT_W'(1));
     end else begin : gen_negative_delay
         initial $fatal(1, "Memory: ACK_DELAY_CYCLES must be non-negative, got %0d",
                        ACK_DELAY_CYCLES);

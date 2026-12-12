@@ -124,6 +124,9 @@ Memory #(
 `ifdef WRAPPER_CORE_MEMORY_ACK_DELAY_SEED
     , .ACK_DELAY_SEED (`WRAPPER_CORE_MEMORY_ACK_DELAY_SEED)
 `endif
+`ifdef WRAPPER_SV_DUAL_CANCEL_SINK
+    , .CANCEL_ON_RESET (1'b1)
+`endif
 ) Memory (
     .clk    (clk),
     
@@ -137,6 +140,9 @@ Memory #(
     .data_o (core_data_in),
 
     .ack_o  (core_ack)
+`ifdef WRAPPER_SV_DUAL_CANCEL_SINK
+    , .cancel_n (rst_n)
+`endif
 );
 
 `ifdef ENABLE_SECOND_MEMORY
@@ -151,6 +157,9 @@ Memory #(
 `ifdef WRAPPER_DATA_MEMORY_ACK_DELAY_SEED
     , .ACK_DELAY_SEED (`WRAPPER_DATA_MEMORY_ACK_DELAY_SEED)
 `endif
+`ifdef WRAPPER_SV_DUAL_CANCEL_SINK
+    , .CANCEL_ON_RESET (1'b1)
+`endif
 ) SecondMemory (
     .clk    (clk),
     
@@ -164,6 +173,9 @@ Memory #(
     .data_o (data_mem_data_in),
 
     .ack_o  (data_mem_ack)
+`ifdef WRAPPER_SV_DUAL_CANCEL_SINK
+    , .cancel_n (rst_n)
+`endif
 );
 `endif
 

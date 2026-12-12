@@ -452,6 +452,7 @@ def validate_wrapper_simulation(
     vhdl_expected_ack_events: Sequence[VhdlAckEvent] | None = None,
     vhdl_final_write: tuple[int, int] | None = None,
     t02x_bundled_sink_contract: bool = False,
+    sv_dual_bundled_sink_contract: bool = False,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -486,6 +487,11 @@ def validate_wrapper_simulation(
         raise ValueError('strict simulation_mode is not supported for VHDL')
     if type(t02x_bundled_sink_contract) is not bool:
         raise ValueError('t02x_bundled_sink_contract must be a Boolean')
+    if type(sv_dual_bundled_sink_contract) is not bool:
+        raise ValueError('sv_dual_bundled_sink_contract must be a Boolean')
+    if sv_dual_bundled_sink_contract and (is_vhdl or not second_memory or
+                                           data_memory_width != 32):
+        raise ValueError('SV dual bundled sink requires 32-bit SV Dual validation')
     if t02x_bundled_sink_contract and (cpu_name != 'T02x' or not is_vhdl or
                                        not second_memory):
         raise ValueError('T02x bundled sink contract requires VHDL T02x Dual')
@@ -584,6 +590,30 @@ def validate_wrapper_simulation(
             f'Wrapper file does not exist: {wrapper}',
             vcd_path=vcd_path,
         )
+    bundled_sink_sources = {}
+    if sv_dual_bundled_sink_contract:
+        selected = wrapper.read_text(encoding='utf-8')
+        for instance, ack, error in (
+            ('u_AXI4Lite_to_Wishbone', 'core_ack', 'core_err'),
+            ('u_data_AXI4Lite_to_Wishbone', 'data_mem_ack', 'data_mem_err'),
+        ):
+            found = re.search(rf'\) {instance} \((.*?)\);', selected, re.S)
+            if (found is None or selected.count(f') {instance} (') != 1 or
+                    f'.wb_ack_i             ({ack})' not in found.group(1) or
+                    f'.wb_err_i             ({error})' not in found.group(1)):
+                raise ValueError(f'SV dual bundled sink role changed: {instance}')
+        if selected.count('.DECOUPLED_WRITE_OPT_IN (1)') != 2:
+            raise ValueError('SV dual bundled sink requires two selected AXI-Lite adapters')
+        pinned = {
+            'memory.sv': 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a',
+            'verification_top.sv': '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb',
+        }
+        for name, expected in pinned.items():
+            source_bytes = (Path(INTERNAL_DIR) / name).read_bytes()
+            actual = hashlib.sha256(source_bytes).hexdigest()
+            if actual != expected:
+                raise ValueError(f'SV dual bundled sink source changed: {name}')
+            bundled_sink_sources[name] = source_bytes.decode('utf-8')
     test_memory = Path(memory_file).resolve() if memory_file else Path(INTERNAL_DIR) / 'memory.hex'
     if not test_memory.is_file():
         return _result(
@@ -923,9 +953,11 @@ def validate_wrapper_simulation(
             )
 
     rendered_verification_top = build_path / 'verification_top.sv'
-    verification_text = (Path(INTERNAL_DIR) / 'verification_top.sv').read_text(
-        encoding='utf-8'
-    )
+    verification_text = bundled_sink_sources.get('verification_top.sv')
+    if verification_text is None:
+        verification_text = (Path(INTERNAL_DIR) / 'verification_top.sv').read_text(
+            encoding='utf-8'
+        )
     verification_text = verification_text.replace(
         '"processor_ci_connector/internal/memory.hex"',
         f'"{test_memory}"',
@@ -1003,7 +1035,9 @@ Memory #(
         file.write(verification_text)
 
     rendered_memory = build_path / f'{memory_module_name.lower()}.sv'
-    memory_text = (Path(INTERNAL_DIR) / 'memory.sv').read_text(encoding='utf-8')
+    memory_text = bundled_sink_sources.get('memory.sv')
+    if memory_text is None:
+        memory_text = (Path(INTERNAL_DIR) / 'memory.sv').read_text(encoding='utf-8')
     if has_core_memory_module:
         memory_text = memory_text.replace('module Memory #(', 'module ProcessorCIMemory #(')
     with open(rendered_memory, 'w', encoding='utf-8') as file:
@@ -1096,6 +1130,8 @@ Memory #(
     if second_memory:
         verilator_cmd.append('-DENABLE_SECOND_MEMORY')
         verilator_cmd.append(f'-DRVBENCH_DATA_MEM_WIDTH={data_memory_width}')
+    if sv_dual_bundled_sink_contract:
+        verilator_cmd.append('-DWRAPPER_SV_DUAL_CANCEL_SINK')
 
     compile_proc = _run_capture(verilator_cmd, build_path, env=env, timeout=timeout)
     if compile_proc.returncode != 0:
@@ -1798,6 +1834,7 @@ def simulate_to_check(
     vhdl_source_libraries: list[str | None] | None = None,
     vhdl_standard: str | None = None,
     t02x_bundled_sink_contract: bool = False,
+    sv_dual_bundled_sink_contract: bool = False,
 ):
     result = validate_wrapper_simulation(
         cpu_name=cpu_name,
@@ -1814,6 +1851,8 @@ def simulate_to_check(
         vhdl_standard=vhdl_standard,
         **({'t02x_bundled_sink_contract': True}
            if t02x_bundled_sink_contract else {}),
+        **({'sv_dual_bundled_sink_contract': True}
+           if sv_dual_bundled_sink_contract else {}),
     )
     if result.get('bundled_sink_receipt') is not None:
         logger.info('T02x bundled sink job receipt: %s',

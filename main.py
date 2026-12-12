@@ -1284,6 +1284,8 @@ def _build_wrapper(
         **vhdl_library_kwargs,
         **({'t02x_bundled_sink_contract': True}
            if t02x_bundled_sink_contract else {}),
+        **({'sv_dual_bundled_sink_contract': True}
+           if decoupled_write_opt_in and not is_vhdl and second_memory else {}),
     )
 
 
