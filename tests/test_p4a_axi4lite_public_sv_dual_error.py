@@ -23,7 +23,7 @@ PINS = {
     'main.py': 'ebb3fae15b18d0b6bc5cafac12e9c774f4faa3b32059707c0916e5d4b8c0200c',
     'core/make_wrapper.py': 'd764633850c6a9e2c750345df68369dd3911570baef9d3ea89a9827e743b82f7',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
-    'templates/wrapper_sv.j2': '1b94c0c656899d54c54500f77064c757e6fe526f82c92e8fd440a7e8096b5db7',
+    'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
     'tests/test_p4a_axi4lite_public_sv_dual_write_read.py':
         'b30632e5950e20a6212df2ef56040a6c12429e0f02c47c4fd19b83fbdc5c3de2',
@@ -85,6 +85,8 @@ def test_true_only_error_roles_width_and_legacy_bytes(tmp_path: Path):
     selected = _render(tmp_path / 'true', {**base, 'decoupled_write_opt_in': True}).decode()
     assert len(re.findall(r'input\s+logic\s+core_err\b', selected)) == 1
     assert len(re.findall(r'input\s+logic\s+data_mem_err\b', selected)) == 1
+    assert len(re.findall(r"input\s+logic\s+core_err\s*=\s*1'b0\b", selected)) == 1
+    assert len(re.findall(r"input\s+logic\s+data_mem_err\s*=\s*1'b0\b", selected)) == 1
     assert len(re.findall(r'\.wb_err_i\s*\(core_err\)', selected)) == 1
     assert len(re.findall(r'\.wb_err_i\s*\(data_mem_err\)', selected)) == 1
     assert len(re.findall(r'assign core_err = 1\'b0;', selected)) == 1
