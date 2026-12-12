@@ -101,9 +101,8 @@ def test_dual_direct_generator_requires_adapter():
                           axi4lite_core_feedback=True)
 
 
-def test_vhdl_dual_true_remains_rejected_before_source_reads():
+def test_vhdl_dual_true_is_selected_from_complete_authored_metadata():
     config = {"files": ["core.vhd"],
               "interface": {"bus_type": "AXI-Lite", "memory_interface": "Dual",
                             "decoupled_write_opt_in": True}}
-    with pytest.raises(ValueError, match="VHDL AXI-Lite Dual"):
-        main._preflight_decoupled_write_opt_in(config, False, True)
+    assert main._preflight_decoupled_write_opt_in(config, False, True) is True

@@ -60,13 +60,16 @@ def test_wrong_mode_duplicate_or_unresolved_width_fails_only_selected_path(
     generate_instance_vhdl(changed, IDENTITY.copy(), use_adapter=True)
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"use_adapter": False}, {"use_adapter": True, "second_memory": True},
-])
-def test_direct_selected_route_requires_one_adapter(kwargs):
-    with pytest.raises(ValueError, match="one adapter"):
+def test_direct_selected_route_requires_adapter():
+    with pytest.raises(ValueError, match="requires an adapter"):
         generate_instance_vhdl(CORE, IDENTITY.copy(),
-                               axi4lite_core_feedback=True, **kwargs)
+                               axi4lite_core_feedback=True, use_adapter=False)
+
+
+def test_dual_selected_route_requires_data_feedback():
+    with pytest.raises(ValueError, match="DATA_AWREADY mapped to itself"):
+        generate_instance_vhdl(CORE, IDENTITY.copy(), use_adapter=True,
+                               second_memory=True, axi4lite_core_feedback=True)
 
 
 def test_public_true_rejects_bad_feedback_and_preserves_known_good(tmp_path):

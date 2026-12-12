@@ -62,6 +62,11 @@ AXI4LITE_CORE_FEEDBACK_WIDTHS = {
 AXI4LITE_DATA_FEEDBACK_WIDTHS = {
     'DATA_' + name: width for name, width in AXI4LITE_CORE_FEEDBACK_WIDTHS.items()
 }
+AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS = {
+    'AWADDR': 32, 'AWPROT': 3, 'AWVALID': 1,
+    'WDATA': 32, 'WSTRB': 4, 'WVALID': 1, 'BREADY': 1,
+    'ARADDR': 32, 'ARPROT': 3, 'ARVALID': 1, 'RREADY': 1,
+}
 
 
 def _vhdl_literal(expression) -> str:
@@ -881,9 +886,12 @@ def generate_instance_vhdl(
                 ports.append((direction, name, width, type_str))
 
     if axi4lite_core_feedback:
-        if not use_adapter or second_memory or not isinstance(mapping, dict):
-            raise ValueError('VHDL AXI-Lite core feedback requires one adapter and a mapping')
-        for signal, expected_width in AXI4LITE_CORE_FEEDBACK_WIDTHS.items():
+        if not use_adapter or not isinstance(mapping, dict):
+            raise ValueError('VHDL AXI-Lite feedback requires an adapter and a mapping')
+        feedback_widths = dict(AXI4LITE_CORE_FEEDBACK_WIDTHS)
+        if second_memory:
+            feedback_widths.update(AXI4LITE_DATA_FEEDBACK_WIDTHS)
+        for signal, expected_width in feedback_widths.items():
             if mapping.get(signal) != signal:
                 raise ValueError(f'VHDL AXI-Lite core feedback requires {signal} mapped to itself')
             if sum(isinstance(value, str) and value.casefold() == signal.casefold()
@@ -908,6 +916,45 @@ def generate_instance_vhdl(
                     f'VHDL AXI-Lite core feedback requires {signal} width {expected_width} '
                     'with a resolved std_logic type'
                 )
+        if second_memory:
+            # The selected dual profile owns both 32-bit AXI-Lite request
+            # roles and the adapter clock/reset wires. Do not accept a
+            # cross-role output map simply because the feedback inputs fit.
+            for reserved in ('DATA_ACLK', 'DATA_ARESETN'):
+                if any(name.casefold() == reserved.casefold() for _, name, _, _ in ports):
+                    raise ValueError(f'VHDL AXI-Lite dual reserves {reserved} for the adapter')
+            for signal in ('clk_i', 'rst_ni'):
+                matches = [(direction, type_str) for direction, name, _, type_str in ports
+                           if name.casefold() == signal.casefold()]
+                if matches != [('in', 'std_logic')]:
+                    raise ValueError(f'VHDL AXI-Lite dual requires one {signal} input std_logic')
+            for prefix in ('', 'DATA_'):
+                for name, expected_width in AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS.items():
+                    signal = prefix + name
+                    if mapping.get(signal) != signal:
+                        raise ValueError(f'VHDL AXI-Lite dual requires {signal} mapped to itself')
+                    if sum(isinstance(value, str) and value.casefold() == signal.casefold()
+                           for value in mapping.values()) != 1:
+                        raise ValueError(f'VHDL AXI-Lite dual has ambiguous mapping for {signal}')
+                    matches = [(direction, type_str) for direction, port, _, type_str in ports
+                               if port.casefold() == signal.casefold()]
+                    if len(matches) != 1 or matches[0][0] != 'out':
+                        raise ValueError(f'VHDL AXI-Lite dual requires one output port {signal}')
+                    type_str = matches[0][1].strip()
+                    if expected_width == 1:
+                        width_ok = re.fullmatch(r'std_logic', type_str, re.IGNORECASE) is not None
+                    else:
+                        bounds = re.fullmatch(
+                            r'std_logic_vector\s*\(\s*(\d+)\s+downto\s*(\d+)\s*\)',
+                            type_str, re.IGNORECASE,
+                        )
+                        width_ok = bool(bounds and int(bounds.group(1)) == expected_width - 1
+                                        and int(bounds.group(2)) == 0)
+                    if not width_ok:
+                        raise ValueError(
+                            f'VHDL AXI-Lite dual requires {signal} width {expected_width} '
+                            'with a resolved std_logic type'
+                        )
     
     # Apply same signal mapping logic as Verilog
     controller_signals_non_open = dict(CONTROLLER_SIGNALS_NON_OPEN)
@@ -1174,8 +1221,8 @@ def generate_wrapper(
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
-    if decoupled_write_opt_in and (bus_type != 'AXI-Lite' or (is_vhdl and second_memory)):
-        raise ValueError('decoupled_write_opt_in requires AXI-Lite and no VHDL dual adapter')
+    if decoupled_write_opt_in and bus_type != 'AXI-Lite':
+        raise ValueError('decoupled_write_opt_in requires AXI-Lite')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1200,7 +1247,29 @@ def generate_wrapper(
         elif bus_type == 'AXI-Lite':
             adapter = axi4_lite_adapter_vhd
             if second_memory:
-                adapter += '\n' + axi4_lite_data_adapter_vhd
+                if decoupled_write_opt_in:
+                    def selected_instance(source: str, marker: str) -> tuple[str, str]:
+                        declarations, boundary, instance = source.partition(marker)
+                        if not boundary or source.count(marker) != 1:
+                            raise ValueError('VHDL AXI-Lite dual adapter instance boundary changed')
+                        old = '    DATA_WIDTH => 32\n  )\n  port map ('
+                        new = ('    DATA_WIDTH => 32,\n'
+                               '    DECOUPLED_WRITE_OPT_IN => true\n'
+                               '  )\n  port map (')
+                        if instance.count(old) != 1:
+                            raise ValueError('VHDL AXI-Lite dual adapter generic boundary changed')
+                        return declarations, boundary + instance.replace(old, new, 1)
+
+                    core_decl, core_instance = selected_instance(
+                        axi4_lite_adapter_vhd, 'u_AXI4Lite_to_Wishbone :')
+                    data_decl, data_instance = selected_instance(
+                        axi4_lite_data_adapter_vhd, 'u_data_AXI4Lite_to_Wishbone :')
+                    adapter_declarations = core_decl + '\n' + data_decl
+                    adapter = ('DATA_ACLK <= clk_core;\n'
+                               'DATA_ARESETN <= not rst_core;\n'
+                               + core_instance + '\n' + data_instance)
+                else:
+                    adapter += '\n' + axi4_lite_data_adapter_vhd
             else:
                 adapter_declarations, instance_marker, instance_body = adapter.partition(
                     'u_AXI4Lite_to_Wishbone :'

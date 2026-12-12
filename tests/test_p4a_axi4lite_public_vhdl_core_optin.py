@@ -67,8 +67,6 @@ def test_public_vhdl_true_only_adds_the_core_generic(tmp_path):
 
 
 @pytest.mark.parametrize("interface,match", [
-    ({"bus_type": "AXI-Lite", "memory_interface": "Dual",
-      "decoupled_write_opt_in": True}, "does not support VHDL"),
     ({"bus_type": "AXI", "memory_interface": "Single",
       "decoupled_write_opt_in": False}, "AXI-Lite Single or Dual"),
     ({"bus_type": "AXI-Lite", "decoupled_write_opt_in": True}, "complete authored"),
@@ -97,12 +95,15 @@ def test_public_vhdl_invalid_opt_in_fails_before_staging(tmp_path, interface, ma
     process.assert_not_called()
 
 
-def test_direct_vhdl_dual_opt_in_is_rejected(tmp_path):
+def test_direct_vhdl_dual_opt_in_selects_two_adapters(tmp_path):
     output = tmp_path / "output"
-    with pytest.raises(ValueError, match="no VHDL dual adapter"):
-        generate_wrapper("fixture", "", "AXI-Lite", True, str(output),
-                         is_vhdl=True, decoupled_write_opt_in=True)
-    assert not output.exists()
+    output.mkdir()
+    generate_wrapper("fixture", ("", "", "", "", ""), "AXI-Lite", True,
+                     str(output), is_vhdl=True, decoupled_write_opt_in=True)
+    text = (output / "fixture.vhd").read_text()
+    assert text.count("DECOUPLED_WRITE_OPT_IN => true") == 2
+    assert "DATA_ACLK <= clk_core;" in text
+    assert "DATA_ARESETN <= not rst_core;" in text
 
 
 def test_public_vhdl_true_generated_wrapper_compiles_and_runs_once():
