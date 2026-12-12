@@ -6,10 +6,10 @@ does at byte address `0x40` versus `0x44` in the frozen responder
 `docs/p4b-memory-64bit-lanes-2026-12-12.md` (commit `0262c13`).
 
 This document is a deduction from pinned source. It runs no simulator, compiler,
-network access, or tests. It claims no new runtime observation and no defect: no
-alignment contract for the 64-bit profile has been selected in the frozen record,
-so accepting or rejecting a non-beat-aligned base is a policy question, not an
-observed bug.
+network access, or tests. It claims no new runtime observation and no defect.
+The alignment choice was open when the audit was written; the coordinator's
+subsequent Option A decision below preserves the existing sliding-window behavior
+pending a bounded runtime check.
 
 ## Pins
 
@@ -205,9 +205,8 @@ Explicit limits of this comparison:
   for this document; no new runtime observation is claimed, and the accepted
   evidence observes only `0x40`.
 - **No defect is claimed.** Accepting `0x44` is consistent with the implemented
-  predicate. Whether that acceptance is correct depends on an alignment contract
-  for the 64-bit profile that has not been selected anywhere in the frozen
-  record; without a selected contract there is nothing to be "wrong" against.
+  predicate. At the time of this source audit, no 64-bit alignment policy had
+  been selected; the subsequent Option A decision is recorded below.
 
 ## Distinguishing fixture (finite; later work, not run here)
 
@@ -243,7 +242,7 @@ requires no production change to execute, and is not part of this task's scope;
 it would be added only under a later dispatch, after or alongside the policy
 decision below.
 
-## Policy decision required before any production correction
+## Alignment policy decision
 
 Decision D: for `DATA_WIDTH=64` with `STRICT_ADDRESS_CHECKS=1`, is a
 word-aligned but non-beat-aligned base address (`addr_i[2] != 0`, e.g. `0x44`)
@@ -258,8 +257,12 @@ a legal sliding 64-bit window, or a misaligned access to be rejected?
   re-acceptance of the strict-check frozen checks. The `0x40` evidence remains
   valid under this option too (`0x40` satisfies both policies).
 
-Until decision D is selected and accepted, no production correction is justified.
-None is made in this task.
+The main coordinator selected **Option A** on 2026-12-12: preserve the current
+word-aligned sliding 64-bit window, consistent with the source and the accepted
+P0-B semantics table. `0x44` and overlap remain source-derived until a bounded
+runtime check qualifies them. No RTL change to 8-byte beat alignment is authorized
+without a selected interface contract requiring it. This decision does not close
+P4-B or change the frozen 13-subphase denominator.
 
 ## Unsupported / unknown (recorded, not guessed)
 
@@ -299,5 +302,5 @@ git diff --check                                    -> clean
 
 No new frozen gate, ISA or real-core claim, P4-B/M1/M2 closure, CFG-02 closure,
 signature, or directed promotion is made. No production file, test, checklist, or
-ledger was edited. Nothing was committed. This document is classification and
-fixture design only; decision D above remains open.
+ledger was edited during the worker audit. The later coordinator decision is
+recorded above; this document remains classification and fixture design only.
