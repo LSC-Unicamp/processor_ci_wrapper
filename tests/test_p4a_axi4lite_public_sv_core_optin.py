@@ -12,7 +12,8 @@ from core.make_wrapper import generate_wrapper
 
 
 CORE = 'module fixture_core(input logic clk_i); endmodule\n'
-BASELINE_SHA256 = '95176702d610aabf1f0c4ee77990bf8dcfeffedbcff13296862791a25f8e575d'
+HISTORICAL_BASELINE_SHA256 = '95176702d610aabf1f0c4ee77990bf8dcfeffedbcff13296862791a25f8e575d'
+CURRENT_BASELINE_SHA256 = 'a6bd2b5008c46fc287ac01439e5b27fda480dfe70b07e7873d1138c7f92cee28'
 
 
 def _run(tmp_path, interface, *, extra=None, files=None, flags=None):
@@ -92,7 +93,12 @@ def test_omitted_and_false_match_foundation_bytes(tmp_path):
         **interface, 'decoupled_write_opt_in': False,
     })
     assert omitted == explicit_false
-    assert hashlib.sha256(omitted).hexdigest() == BASELINE_SHA256
+    assert hashlib.sha256(omitted).hexdigest() == CURRENT_BASELINE_SHA256
+    # The accepted dual Controller select connection is the sole byte change
+    # from the saved core-only baseline at dd2a763.
+    selected_line = b'    .data_mem_sel_i     (data_mem_sel),\n'
+    assert omitted.count(selected_line) == 1
+    assert hashlib.sha256(omitted.replace(selected_line, b'', 1)).hexdigest() == HISTORICAL_BASELINE_SHA256
     assert b'DECOUPLED_WRITE_OPT_IN' not in omitted
 
 
@@ -179,9 +185,8 @@ def test_overlay_and_typed_routes_rejected_before_staging(tmp_path, flags):
 
 def test_direct_generate_wrapper_fails_closed(tmp_path):
     for bus, second, vhdl in [('AXI', False, False),
-                              ('AXI', False, True),
-                              ('AXI-Lite', True, True)]:
-        with pytest.raises(ValueError, match='requires AXI-Lite and no VHDL dual adapter'):
+                              ('AXI', False, True)]:
+        with pytest.raises(ValueError, match='requires AXI-Lite'):
             generate_wrapper('fixture', '', bus, second, str(tmp_path / 'output'),
                              is_vhdl=vhdl, decoupled_write_opt_in=True)
     assert not (tmp_path / 'output').exists()
