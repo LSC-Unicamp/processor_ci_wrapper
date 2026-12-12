@@ -908,7 +908,8 @@ def generate_instance_vhdl(
                 raise ValueError(f'VHDL AXI-Lite core feedback has ambiguous mapping for {signal}')
             matches = [(direction, name, type_str) for direction, name, _, type_str in ports
                        if name.casefold() == signal.casefold()]
-            if len(matches) != 1 or matches[0][:2] != ('in', signal):
+            if (len(matches) != 1 or matches[0][0] != 'in' or
+                    matches[0][1].casefold() != signal.casefold()):
                 raise ValueError(f'VHDL AXI-Lite core feedback requires one input port {signal}')
             type_str = matches[0][2].strip()
             if expected_width == 1:
@@ -965,6 +966,9 @@ def generate_instance_vhdl(
                             'with a resolved std_logic type'
                         )
     
+    feedback_port_names = ({name.casefold(): name for name in feedback_widths}
+                           if axi4lite_core_feedback else {})
+
     # Apply same signal mapping logic as Verilog
     controller_signals_non_open = dict(CONTROLLER_SIGNALS_NON_OPEN)
     if second_memory:
@@ -1123,6 +1127,8 @@ def generate_instance_vhdl(
             'rst' in port.lower() or 'reset' in port.lower()
         ):
             conn = 'rst_core'
+        elif port.casefold() in feedback_port_names:
+            conn = feedback_port_names[port.casefold()]
         elif port in expression_port_bridges:
             conn = expression_port_bridges[port]
         elif port in processor_to_wrapper:

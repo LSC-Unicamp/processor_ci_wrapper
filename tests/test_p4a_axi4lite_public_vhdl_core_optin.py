@@ -18,8 +18,8 @@ from test_p4a_axi4lite_generated_vhdl_core_smoke import BENCH, CORE, PORTS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "ebb3fae15b18d0b6bc5cafac12e9c774f4faa3b32059707c0916e5d4b8c0200c",
-    "core/make_wrapper.py": "08453d2ad1d3738f0c703fdf8875d4a1c191ecad60817f73e6cc85e138cd6be8",
+    "main.py": "2830592c32529a1edd4cf3cb6aa3267f4e5a47df2a559341006c12be8988f3d2",
+    "core/make_wrapper.py": "c26570612315180c5f3c227f7b796c0c8146738278c1679e9c7b5134e1208be2",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4lite_to_wishbone.vhd": "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
@@ -27,19 +27,19 @@ PINS = {
 INTERFACE = {"bus_type": "AXI-Lite", "memory_interface": "Single"}
 
 
-def _render(root: Path, interface: dict) -> tuple[Path, Path]:
+def _render(root: Path, interface: dict, core_text: str = CORE) -> tuple[Path, Path]:
     source = root / "source"
     config = root / "config"
     output = root / "output"
     source.mkdir(parents=True)
     config.mkdir()
     core = source / "fixture_core.vhd"
-    core.write_text(CORE)
+    core.write_text(core_text)
     (config / "fixture.json").write_text(json.dumps({
         "files": [core.name], "top_module": "fixture_core",
         "interface": interface, "connections": {name: name for name in PORTS},
     }))
-    with mock.patch.object(main, "process_vhdl", return_value=(CORE, [], [], [str(core)])), \
+    with mock.patch.object(main, "process_vhdl", return_value=(core_text, [], [], [str(core)])), \
          mock.patch.object(main, "simulate_to_check") as validation:
         main.build_wrapper(str(config), "fixture", 10, "unused", str(source),
                            str(output), False, False)
@@ -57,13 +57,24 @@ def test_public_vhdl_true_only_adds_the_core_generic(tmp_path):
     })
     baseline = omitted.read_bytes()
     assert baseline == explicit_false.read_bytes()
+    assert hashlib.sha256(baseline).hexdigest() == "16af3eac944feeda7480783ed47c5205cb50dff0a4c6bb1cdcbbc9ea5cfba70c"
     assert b"DECOUPLED_WRITE_OPT_IN" not in baseline
     text = selected.read_text()
+    assert hashlib.sha256(selected.read_bytes()).hexdigest() == "aea40a6c41323e6cce83ccb85c100759933684a36a91849ed708de6de3cfdd12"
     assert text.count("DECOUPLED_WRITE_OPT_IN => true") == 1
     declaration, concurrent = text.split("\nbegin\n", 1)
     assert "DECOUPLED_WRITE_OPT_IN" not in declaration
     assert "DATA_WIDTH => 32,\n    DECOUPLED_WRITE_OPT_IN => true" in concurrent
     assert text.count("u_AXI4Lite_to_Wishbone : entity work.AXI4Lite_to_Wishbone") == 1
+
+
+def test_public_vhdl_feedback_accepts_case_insensitive_port_spelling(tmp_path):
+    assert CORE.count("AWREADY : in std_logic;") == 1
+    casefolded = CORE.replace("AWREADY : in std_logic;", "awready : IN std_logic;")
+    selected, _ = _render(tmp_path, {
+        **INTERFACE, "decoupled_write_opt_in": True,
+    }, core_text=casefolded)
+    assert selected.read_text().count("awready => AWREADY") == 1
 
 
 @pytest.mark.parametrize("interface,match", [

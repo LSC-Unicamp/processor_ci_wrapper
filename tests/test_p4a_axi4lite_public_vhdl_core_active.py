@@ -16,8 +16,8 @@ from test_p4a_axi4lite_generated_vhdl_core_smoke import PORTS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "ebb3fae15b18d0b6bc5cafac12e9c774f4faa3b32059707c0916e5d4b8c0200c",
-    "core/make_wrapper.py": "08453d2ad1d3738f0c703fdf8875d4a1c191ecad60817f73e6cc85e138cd6be8",
+    "main.py": "2830592c32529a1edd4cf3cb6aa3267f4e5a47df2a559341006c12be8988f3d2",
+    "core/make_wrapper.py": "c26570612315180c5f3c227f7b796c0c8146738278c1679e9c7b5134e1208be2",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4lite_to_wishbone.vhd": "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
@@ -31,7 +31,7 @@ entity fixture_core is
     clk_i : in std_logic; rst_ni : in std_logic;
     AWADDR : out std_logic_vector(31 downto 0);
     AWPROT : out std_logic_vector(2 downto 0);
-    AWVALID : out std_logic; AWREADY : in std_logic;
+    AWVALID : out std_logic; awready : in std_logic;
     WDATA : out std_logic_vector(31 downto 0);
     WSTRB : out std_logic_vector(3 downto 0);
     WVALID : out std_logic; WREADY : in std_logic;
@@ -264,7 +264,8 @@ def test_public_vhdl_active_generated_wrapper_once():
         assert text.count("DECOUPLED_WRITE_OPT_IN => true") == 1
         for signal in ("AWREADY", "WREADY", "BRESP", "BVALID", "ARREADY",
                        "RDATA", "RRESP", "RVALID"):
-            assert re.search(rf"\b{signal}\s*=>\s*{signal}\b", text)
+            port_name = "awready" if signal == "AWREADY" else signal
+            assert re.search(rf"\b{port_name}\s*=>\s*{signal}\b", text)
         bench = work / "tb.vhd"
         bench.write_text(BENCH)
         rss = work / "rss-kib.txt"
