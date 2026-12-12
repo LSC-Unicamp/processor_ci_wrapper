@@ -1,0 +1,33 @@
+{
+  "argv": [
+    "/home/gabcro/.pyenv/versions/3.13.2/bin/python",
+    "/tmp/wrapper-p4a-sv-dual-public-cancel-cli/main.py",
+    "--validate",
+    "-p",
+    "fixture",
+    "--wrapper-path",
+    "/tmp/pytest-of-gabcro/pytest-273/test_public_selected_generated0/live/output/fixture.sv",
+    "--rtl-file",
+    "/tmp/pytest-of-gabcro/pytest-273/test_public_selected_generated0/live/source/core.sv",
+    "--second-memory",
+    "--sv-dual-bundled-sink-contract",
+    "--extra-flag=-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=3",
+    "--simulation-cycles",
+    "120",
+    "--timeout",
+    "90"
+  ],
+  "returncode": 0,
+  "time": "elapsed_s=5.10 peak_rss_kib=346588",
+  "stdout": "{\"processor\": \"fixture\", \"wrapper_path\": \"/tmp/pytest-of-gabcro/pytest-273/test_public_selected_generated0/live/output/fixture.sv\", \"config_path\": \"\", \"status\": \"pass\", \"stage\": \"runtime\", \"reason\": \"Signature found (smoke-only/signature-only); trace-level consistency evidence (ordered transactions + end-of-sim marker); not protocol validation.\", \"stdout_tail\": \"0x0000003C,0x00000005,10\\n0x0000003C,0x00000005,11\\nBUS:W,0x0000003C,0x00000005,0x00000000,12\\nACCEPTED_EVENT:data_mem,W,0x0000003C,0xF,0x00000005,0x00000000,12\\nDUAL_PROCESSOR_DONE core=1/1/1 data=1/1/1\\nEND_OF_SIM,120\", \"stderr_tail\": \"\", \"command\": [\"/tmp/processorci-validate-7lw1kjj9/build/Vverification_top\"], \"vcd_path\": \"/tmp/processorci-validate-7lw1kjj9/build/top.vcd\", \"smoke_only\": true, \"signature_found\": true, \"transaction_validation\": {\"transactions\": [{\"type\": \"W\", \"addr\": 60, \"wdata\": 5, \"rdata\": 0, \"cycle\": 12}], \"transaction_count\": 1, \"ordered\": true, \"complete\": true, \"complete_cycle\": 120, \"trace_consistent\": true}, \"directed_validation\": {\"status\": \"unknown\", \"reason\": \"no directed workload selected\", \"workload_id\": null, \"monitor_status\": null, \"oracle_status\": null, \"response_count\": 0, \"accepted_count\": 0, \"completion_count\": 0, \"expected_events\": [], \"observed_events\": [], \"response_events\": []}}\n",
+  "stderr_tail": "19:58:48 [root] INFO: Validating existing wrapper with the model-free validator; no generation, patching or model inference runs.\n",
+  "core_sha256": "75e1cfa0483be2ce417f1caedcf808eff2af8b0b858a353da36d8a123ffcd163",
+  "wrapper_sha256": "bf961c3a905fe954fe1f86cf7537473d5981dd0d90849e29cc9fa9599daba6ba",
+  "source_sha256": {
+    "main.py": "baa7133595622f21855c3aa59b5f43801fac74bf134dc11099a8e19529f10c32",
+    "core/hdl_process.py": "3d2dbf3afd80c8138a073df88eff12d7939e4fe4a3cdeec556e2f93acdbed23e",
+    "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
+    "internal/memory.sv": "eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a",
+    "internal/verification_top.sv": "3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb"
+  }
+}

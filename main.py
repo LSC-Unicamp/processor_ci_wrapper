@@ -1371,6 +1371,16 @@ def _run_validate_route(
             parser.error(f'--vhdl-generic requires canonical boolean or decimal integer: {assignment!r}')
     if is_vhdl and args.simulation_mode == 'strict':
         parser.error('--simulation-mode strict is not supported for VHDL')
+    if args.sv_dual_bundled_sink_contract:
+        if is_vhdl or not args.second_memory:
+            parser.error('--sv-dual-bundled-sink-contract requires an SV Dual wrapper and --second-memory')
+        if not args.rtl_file:
+            parser.error('--sv-dual-bundled-sink-contract requires --rtl-file')
+        if args.include_dir:
+            parser.error('--sv-dual-bundled-sink-contract does not accept --include-dir')
+        if any(re.fullmatch(r'-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=[1-9][0-9]*', flag) is None
+               for flag in args.extra_flag or []):
+            parser.error('--sv-dual-bundled-sink-contract accepts only a positive Memory ACK delay flag')
 
     rtl_files = []
     for entry in args.rtl_file or []:
@@ -1416,6 +1426,8 @@ def _run_validate_route(
     }
     if args.t02x_bundled_sink_contract:
         kwargs['t02x_bundled_sink_contract'] = True
+    if args.sv_dual_bundled_sink_contract:
+        kwargs['sv_dual_bundled_sink_contract'] = True
     if args.simulation_cycles is not None:
         kwargs['simulation_cycles'] = args.simulation_cycles
     if args.timeout is not None:
@@ -1624,6 +1636,11 @@ def main() -> None:
     parser.add_argument('--vhdl-generic', action='append', default=None,
                         help='(--validate) Wrapper generic NAME=VALUE; canonical boolean or decimal integer; repeatable')
     parser.add_argument(
+        '--sv-dual-bundled-sink-contract', action='store_true',
+        help='(--validate) Select the pinned 32-bit SV Dual bundled cancellation sink; '
+             'requires --second-memory and source files without transitive includes',
+    )
+    parser.add_argument(
         '--include-dir',
         action='append',
         default=None,
@@ -1723,6 +1740,9 @@ def main() -> None:
             )
         _run_validate_route(parser, args)
         return
+
+    if args.sv_dual_bundled_sink_contract:
+        parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
 
     # Legacy generation route: preserve the required processor-path behavior.
     if not args.processor_path:

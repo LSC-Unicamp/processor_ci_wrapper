@@ -641,6 +641,7 @@ def validate_wrapper_simulation(
         pinned = {
             'memory.sv': 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a',
             'verification_top.sv': '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb',
+            'axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
         }
         for name, expected in pinned.items():
             source_bytes = (Path(INTERNAL_DIR) / name).read_bytes()
@@ -1077,6 +1078,12 @@ Memory #(
     with open(rendered_memory, 'w', encoding='utf-8') as file:
         file.write(memory_text)
 
+    selected_axi4lite_adapter = os.path.join(INTERNAL_DIR, 'axi4lite_to_wishbone.sv')
+    if sv_dual_bundled_sink_contract:
+        selected_axi4lite_adapter = str(build_path / 'axi4lite_to_wishbone.sv')
+        Path(selected_axi4lite_adapter).write_text(
+            bundled_sink_sources['axi4lite_to_wishbone.sv'], encoding='utf-8')
+
     # Parse the harness before the wrapper. Wrapper-local preprocessor defines
     # must not silently select which bus the harness monitors; the explicit
     # validator flags/configuration are authoritative.
@@ -1085,7 +1092,7 @@ Memory #(
         str(wrapper),
         str(rendered_memory),
         os.path.join(INTERNAL_DIR, 'axi4_to_wishbone.sv'),
-        os.path.join(INTERNAL_DIR, 'axi4lite_to_wishbone.sv'),
+        selected_axi4lite_adapter,
         os.path.join(INTERNAL_DIR, 'ahblite_to_wishbone.sv'),
     ]
     wrapper_include_flag = f'-I{wrapper.parent}'
