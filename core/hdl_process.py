@@ -1,6 +1,9 @@
 import os
+import hashlib
+import json
 import re
 import shutil
+import stat
 import subprocess
 import logging
 from collections.abc import Sequence
@@ -122,8 +125,9 @@ def _result(
     signature_found: bool = False,
     transaction_validation: dict | None = None,
     directed_validation: dict | None = None,
+    bundled_sink_receipt: dict | None = None,
 ):
-    return {
+    result = {
         'processor': processor,
         'wrapper_path': str(wrapper_path) if wrapper_path else '',
         'config_path': str(config_path) if config_path else '',
@@ -153,6 +157,9 @@ def _result(
         if directed_validation is not None
         else directed_result('unknown', 'no directed workload selected'),
     }
+    if bundled_sink_receipt is not None:
+        result['bundled_sink_receipt'] = bundled_sink_receipt
+    return result
 
 
 def _run_capture(cmd: list[str], cwd, env=None, timeout: int | None = None):
@@ -172,6 +179,57 @@ def _run_capture(cmd: list[str], cwd, env=None, timeout: int | None = None):
         stderr = exc.stderr.decode(errors='replace') if isinstance(exc.stderr, bytes) else (exc.stderr or '')
         stderr = stderr or f'Command timed out after {timeout} seconds'
         return subprocess.CompletedProcess(cmd, 124, stdout, stderr)
+
+
+def _t02x_bundled_sink_receipt(cpu_name: str, is_vhdl: bool,
+                               second_memory: bool, memory_source: Path,
+                               compiled_memory: Path,
+                               rendered_top: Path,
+                               compile_argv: list[str],
+                               other_sources: list[Path]) -> dict[str, object]:
+    """Qualify only this validation job's bundled, combinational VHDL sink."""
+    if cpu_name != 'T02x' or not is_vhdl or not second_memory:
+        raise ValueError('T02x bundled sink contract requires VHDL T02x Dual')
+    root = Path(__file__).resolve().parents[1]
+    expected_memory = root / 'internal/memory.vhd'
+    expected_top = root / 'internal/verification_top.vhd'
+    if memory_source.resolve() != expected_memory or memory_source.is_symlink():
+        raise ValueError('T02x bundled sink source path substituted')
+    if (not stat.S_ISREG(expected_memory.stat().st_mode) or
+            not stat.S_ISREG(expected_top.stat().st_mode) or
+            expected_top.is_symlink() or rendered_top.is_symlink() or
+            compiled_memory.is_symlink() or
+            not stat.S_ISREG(compiled_memory.stat().st_mode)):
+        raise ValueError('T02x bundled sink source must be regular files')
+    expected_memory_hash = 'a476936d633c9620468a414ad440c6e051dfb06aa87578e05e0bc150d60e783d'
+    if (hashlib.sha256(expected_memory.read_bytes()).hexdigest() != expected_memory_hash or
+            hashlib.sha256(compiled_memory.read_bytes()).hexdigest() != expected_memory_hash):
+        raise ValueError('T02x bundled sink memory source changed')
+    if hashlib.sha256(expected_top.read_bytes()).hexdigest() != (
+            '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc'):
+        raise ValueError('T02x bundled sink top template changed')
+    text = rendered_top.read_text(encoding='utf-8')
+    if (text.count('MainMemory : entity work.Memory') != 1 or
+            text.count('SecondMemory : entity work.Memory') != 1 or
+            text.count('ack_o  => core_ack') != 1 or
+            text.count('ack_o  => data_mem_ack') != 1):
+        raise ValueError('T02x bundled sink rendered bindings changed')
+    if (compile_argv.count(str(compiled_memory)) != 1 or
+            str(memory_source) in compile_argv or
+            compile_argv.count(str(rendered_top)) != 1):
+        raise ValueError('T02x bundled sink GHDL argv missing exact sources')
+    for source in other_sources:
+        if re.search(rb'\bentity\s+memory\s+is\b', source.read_bytes(), re.I):
+            raise ValueError('T02x bundled sink job has another Memory entity')
+    return {
+        'scope': 'selected T02x bundled VHDL verification memory only',
+        'memory_path': str(memory_source),
+        'compiled_memory_path': str(compiled_memory),
+        'memory_sha256': expected_memory_hash,
+        'top_template_sha256': hashlib.sha256(expected_top.read_bytes()).hexdigest(),
+        'rendered_top_sha256': hashlib.sha256(rendered_top.read_bytes()).hexdigest(),
+        'compile_argv': list(compile_argv),
+    }
 
 
 def _parse_signature(stdout: str) -> bool:
@@ -393,6 +451,7 @@ def validate_wrapper_simulation(
     data_memory_file: str | Path | None = None,
     vhdl_expected_ack_events: Sequence[VhdlAckEvent] | None = None,
     vhdl_final_write: tuple[int, int] | None = None,
+    t02x_bundled_sink_contract: bool = False,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -425,6 +484,14 @@ def validate_wrapper_simulation(
         )
     if is_vhdl and simulation_mode == 'strict':
         raise ValueError('strict simulation_mode is not supported for VHDL')
+    if type(t02x_bundled_sink_contract) is not bool:
+        raise ValueError('t02x_bundled_sink_contract must be a Boolean')
+    if t02x_bundled_sink_contract and (cpu_name != 'T02x' or not is_vhdl or
+                                       not second_memory):
+        raise ValueError('T02x bundled sink contract requires VHDL T02x Dual')
+    if t02x_bundled_sink_contract and (extra_flags or include_flags or
+                                       vhdl_work_library or vhdl_source_libraries):
+        raise ValueError('T02x bundled sink contract requires unmodified GHDL inputs and work library')
     if simulation_mode == 'strict':
         # Reject exact controls that disable assertions, blackbox unsupported
         # features, change assertion-failure handling, or reintroduce a
@@ -603,9 +670,15 @@ def validate_wrapper_simulation(
         with open(rendered_verification_tb, 'w', encoding='utf-8') as file:
             file.write(tb_text)
 
+        bundled_memory = Path(INTERNAL_DIR) / 'memory.vhd'
+        if t02x_bundled_sink_contract:
+            compiled_memory = build_path / 't02x_bundled_memory.vhd'
+            shutil.copyfile(bundled_memory, compiled_memory)
+        else:
+            compiled_memory = bundled_memory
         harness_files = [
             str(wrapper),
-            os.path.join(INTERNAL_DIR, 'memory.vhd'),
+            str(compiled_memory) if t02x_bundled_sink_contract else os.path.join(INTERNAL_DIR, 'memory.vhd'),
             str(rendered_verification_top),
             str(rendered_verification_tb),
         ]
@@ -697,10 +770,33 @@ def validate_wrapper_simulation(
                 ],
             ),
         ])
+        bundled_sink_receipt = None
+        if t02x_bundled_sink_contract:
+            memory_source = bundled_memory
+            matching = [argv for stage, argv in commands
+                        if stage == 'compile' and str(compiled_memory) in argv]
+            if len(matching) != 1:
+                raise ValueError('T02x bundled sink requires one exact GHDL memory compile')
+            bundled_sink_receipt = _t02x_bundled_sink_receipt(
+                cpu_name, is_vhdl, second_memory, memory_source, compiled_memory,
+                rendered_verification_top, matching[0],
+                [Path(path) for path in files_list] + [wrapper],
+            )
         stdout_all = []
         stderr_all = []
+        def assert_bundled_sink_bytes() -> None:
+            if bundled_sink_receipt is None:
+                return
+            if (hashlib.sha256(compiled_memory.read_bytes()).hexdigest() !=
+                    bundled_sink_receipt['memory_sha256'] or
+                    hashlib.sha256(rendered_verification_top.read_bytes()).hexdigest() !=
+                    bundled_sink_receipt['rendered_top_sha256']):
+                raise ValueError('T02x bundled sink job bytes changed during GHDL')
+
         for stage, cmd in commands:
+            assert_bundled_sink_bytes()
             proc = _run_capture(cmd, build_path, env=env, timeout=timeout)
+            assert_bundled_sink_bytes()
             stdout_all.append(proc.stdout)
             stderr_all.append(proc.stderr)
             if proc.returncode != 0:
@@ -723,6 +819,7 @@ def validate_wrapper_simulation(
                     directed_validation=(directed_result('failed',
                         f'VHDL directed {stage} failed before report validation',
                         workload_id=directed_workload) if directed_vhdl else None),
+                    bundled_sink_receipt=bundled_sink_receipt,
                 )
         stdout = '\n'.join(stdout_all)
         if directed_vhdl:
@@ -778,6 +875,7 @@ def validate_wrapper_simulation(
                 stdout, '\n'.join(stderr_all), commands[-1][1], vcd_path,
                 smoke_only=not passed, signature_found=signature_found,
                 directed_validation=directed_validation,
+                bundled_sink_receipt=bundled_sink_receipt,
             )
         if 'Expected output reached' in stdout:
             # VHDL signature success is smoke-only / signature-only: behavioral
@@ -801,6 +899,7 @@ def validate_wrapper_simulation(
                                     workload_id=directed_workload)
                     if directed_workload is not None else None
                 ),
+                bundled_sink_receipt=bundled_sink_receipt,
             )
         return _result(
             cpu_name,
@@ -820,6 +919,7 @@ def validate_wrapper_simulation(
                                 workload_id=directed_workload)
                 if directed_workload is not None else None
             ),
+            bundled_sink_receipt=bundled_sink_receipt,
             )
 
     rendered_verification_top = build_path / 'verification_top.sv'
@@ -1697,6 +1797,7 @@ def simulate_to_check(
     vhdl_generics: dict[str, object] | None = None,
     vhdl_source_libraries: list[str | None] | None = None,
     vhdl_standard: str | None = None,
+    t02x_bundled_sink_contract: bool = False,
 ):
     result = validate_wrapper_simulation(
         cpu_name=cpu_name,
@@ -1711,7 +1812,12 @@ def simulate_to_check(
         vhdl_generics=vhdl_generics,
         vhdl_source_libraries=vhdl_source_libraries,
         vhdl_standard=vhdl_standard,
+        **({'t02x_bundled_sink_contract': True}
+           if t02x_bundled_sink_contract else {}),
     )
+    if result.get('bundled_sink_receipt') is not None:
+        logger.info('T02x bundled sink job receipt: %s',
+                    json.dumps(result['bundled_sink_receipt'], sort_keys=True))
     if result['status'] == 'pass':
         return True
     logger.error(

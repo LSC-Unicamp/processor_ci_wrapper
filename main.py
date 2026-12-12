@@ -597,6 +597,7 @@ def build_wrapper(
     strict_mapping: bool = False,
     expected_wrapper_sha256: str | None = None,
     source_tree_integrity: bool = False,
+    t02x_bundled_sink_contract: bool = False,
 ) -> None:
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
     if expected_wrapper_sha256 is not None:
@@ -655,6 +656,10 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    if type(t02x_bundled_sink_contract) is not bool:
+        raise ValueError('t02x_bundled_sink_contract must be a Boolean')
+    if t02x_bundled_sink_contract and not t02x_readonly_instruction_opt_in:
+        raise ValueError('T02x bundled sink contract requires selected read-only T02x generation')
     from core.neorv32_record_binding import preflight as preflight_neorv32_record
     neorv32_record_binding_opt_in = preflight_neorv32_record(
         config_data, processor, Path(processor_path),
@@ -790,6 +795,8 @@ def build_wrapper(
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
+                **({'t02x_bundled_sink_contract': True}
+                   if t02x_bundled_sink_contract else {}),
                 neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
             )
         finally:
@@ -872,6 +879,7 @@ def _build_wrapper(
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
+    t02x_bundled_sink_contract: bool = False,
     neorv32_record_binding_opt_in: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
@@ -1264,6 +1272,8 @@ def _build_wrapper(
         extra_flags=(extra_flags if is_vhdl or not source_is_vhdl else [])
         + simulation_extra_flags,
         **vhdl_library_kwargs,
+        **({'t02x_bundled_sink_contract': True}
+           if t02x_bundled_sink_contract else {}),
     )
 
 
@@ -1392,6 +1402,8 @@ def _run_validate_route(
         'second_memory': bool(args.second_memory),
         'simulation_mode': args.simulation_mode,
     }
+    if args.t02x_bundled_sink_contract:
+        kwargs['t02x_bundled_sink_contract'] = True
     if args.simulation_cycles is not None:
         kwargs['simulation_cycles'] = args.simulation_cycles
     if args.timeout is not None:
@@ -1537,6 +1549,10 @@ def main() -> None:
         '--ghdl-pipelined-wishbone-generic',
         action='store_true',
         help='For reviewed F03x/T02x VHDL runs, forward the authored pipelined intent as a typed wrapper generic',
+    )
+    parser.add_argument(
+        '--t02x-bundled-sink-contract', action='store_true',
+        help='Opt in to exact bundled VHDL Memory job identity for selected T02x Dual validation; external sinks are unsupported',
     )
     parser.add_argument(
         '--f03x-checked-binding',
@@ -1723,6 +1739,7 @@ def main() -> None:
         strict_mapping=args.strict_mapping,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
         source_tree_integrity=args.source_tree_integrity,
+        t02x_bundled_sink_contract=args.t02x_bundled_sink_contract,
     )
 
 
