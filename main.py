@@ -629,6 +629,13 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    from core.neorv32_record_binding import preflight as preflight_neorv32_record
+    neorv32_record_binding_opt_in = preflight_neorv32_record(
+        config_data, processor, Path(processor_path),
+        is_vhdl=_strict_preflight_output_is_vhdl(config_data, override_hdl_type),
+        generated_route=not (typed_route or vhdl_overlay is not None or
+                             sv_overlay is not None or f03x_checked_binding),
+    )
     if strict_bus_type:
         # Deterministic authored interface metadata can be rejected before
         # any staging, source preparation, model prompt or wrapper
@@ -753,6 +760,7 @@ def build_wrapper(
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
+                neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
             )
         finally:
             assert_input_hashes(canonical_hashes)
@@ -813,6 +821,7 @@ def _build_wrapper(
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
+    neorv32_record_binding_opt_in: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -820,6 +829,23 @@ def _build_wrapper(
     config_data = {}
     with open(config_path, 'r', encoding='utf-8') as file:
         config_data = json.load(file)
+    from core.neorv32_record_binding import preflight as preflight_neorv32_record
+    selected_neorv32_record = preflight_neorv32_record(
+        config_data, processor, Path(processor_path),
+        is_vhdl=_strict_preflight_output_is_vhdl(config_data, override_hdl_type),
+        generated_route=not (typed_receipt is not None or vhdl_overlay is not None or
+                             sv_overlay is not None or f03x_checked_binding),
+    )
+    if neorv32_record_binding_opt_in and not selected_neorv32_record:
+        raise ValueError('NEORV32 record binding selection changed before rendering')
+    neorv32_record_binding_opt_in = selected_neorv32_record
+    if not selected_neorv32_record and isinstance(config_data.get('interface'), dict):
+        # An explicit false marker has the same generated-route inputs as an
+        # omitted marker. Keep it out of any legacy interface prompt.
+        if 'neorv32_record_binding_opt_in' in config_data['interface']:
+            config_data = dict(config_data)
+            config_data['interface'] = dict(config_data['interface'])
+            del config_data['interface']['neorv32_record_binding_opt_in']
 
     # Source and include paths are later consumed from the build directory.
     # Keep them absolute so a relative CLI path does not change meaning when
@@ -1127,6 +1153,7 @@ def _build_wrapper(
             source_library=config_data.get('work_library'),
             **feedback_options,
             t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
+            neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
         )
     else:
         feedback_options = ({'axi4lite_core_feedback': True}

@@ -745,6 +745,7 @@ def generate_instance_vhdl(
     source_library: str | None = None,
     axi4lite_core_feedback: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
+    neorv32_record_binding_opt_in: bool = False,
 ):
     """
     Generates a VHDL core instantiation from an entity declaration.
@@ -819,6 +820,14 @@ def generate_instance_vhdl(
                     generics.append((gname, gtypeval))
 
     generic_overrides = generic_overrides or {}
+    if type(neorv32_record_binding_opt_in) is not bool:
+        raise ValueError('neorv32_record_binding_opt_in must be Boolean')
+    if neorv32_record_binding_opt_in:
+        from core.neorv32_record_binding import validate_renderer_selection
+        validate_renderer_selection(
+            code, mapping, generic_overrides, second_memory, use_adapter,
+            source_library,
+        )
     missing_generics = [
         name for name, declaration in generics
         if ':=' not in declaration and generic_overrides.get(name) is None
@@ -969,6 +978,11 @@ def generate_instance_vhdl(
             "core_sel <= (others => '1');",
             "core_data_out <= (others => '0');",
         ))
+    if neorv32_record_binding_opt_in:
+        from core.neorv32_record_binding import render_record_bridge
+        declarations, bridge = render_record_bridge()
+        create_list.append(declarations)
+        assign_list.append(bridge)
     
     # Build component declaration using exact type strings from entity
     comp_lines = []
