@@ -20,13 +20,13 @@ from test_p4a_axi4lite_public_sv_dual_write_read import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': '70e185b72dae7226464e35f81fe68170aa3763e6bac014ad65f6382c062c87f7',
-    'core/make_wrapper.py': 'c26570612315180c5f3c227f7b796c0c8146738278c1679e9c7b5134e1208be2',
+    'main.py': 'cd5f4372e718864be77278d8a2bda3fdc80b551b937315a0e8e41d1dd9b36606',
+    'core/make_wrapper.py': '3c953672e8e27faf0dcedb683330d8c89188a122e826e0ebdc514e81068410c9',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
     'tests/test_p4a_axi4lite_public_sv_dual_write_read.py':
-        '97da777027ebaea5fe1e5137b951acc9884637e67bab050aa0632e170bc0b8ae',
+        '7893bcdc7e41312eb803086e53262eaa6af88c843a08bd463ea728855b8a1297',
 }
 LEGACY_DUAL_SHA256 = '21d051b868fac88e28e7d64586a7022be513603c33a15592509b25652d1a2b20'
 

@@ -14,7 +14,7 @@ from test_p4a_axi4lite_public_sv_dual_optin import test_dual_false_matches_omitt
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ACTIVE_TEST_SHA256 = 'b1c866a8959ffa547dc1947bc80a10e5f23947bf4399900decb3de3d8c2c6e87'
+ACTIVE_TEST_SHA256 = '012438cef43616327d06c5c9f4469882ae0820061ad614c75bedeae005de2f29'
 
 
 def replace_once(source: str, old: str, new: str) -> str:

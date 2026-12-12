@@ -21,7 +21,7 @@ PINS = {
     'core/make_wrapper.py': '3c953672e8e27faf0dcedb683330d8c89188a122e826e0ebdc514e81068410c9',
     'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
-        '895493b2817c5ffbb335c41dfbb3539506cdecfee88c7e274048481e026baca1',
+        '08ecb194e28dd1a307a1436d2b6d67477051dbf6b9ef4eadb7f6a8dd6102f719',
 }
 CHANNELS = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
             'WVALID', 'WREADY', 'BID', 'BRESP', 'BVALID', 'BREADY',
