@@ -432,8 +432,15 @@ def build_wrapper(
     typed_vhdl_binding: str | None = None,
     neutral_core_config: str | None = None,
     strict_bus_type: bool = False,
+    strict_mapping: bool = False,
 ) -> None:
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
+    if strict_mapping and (typed_route or vhdl_overlay is not None or
+                           sv_overlay is not None or f03x_checked_binding):
+        raise ValueError(
+            '--strict-mapping applies only to the legacy nonadapter '
+            'SystemVerilog route'
+        )
     if strict_bus_type and (typed_route or vhdl_overlay is not None or
                             sv_overlay is not None or f03x_checked_binding):
         # Fail closed: the strict guard classifies prompt-selected model
@@ -460,6 +467,8 @@ def build_wrapper(
         # generation. Model-extracted metadata is checked right after
         # extraction inside _build_wrapper.
         _preflight_strict_bus_authored_interface(config_data, override_hdl_type)
+    if strict_mapping and _strict_preflight_output_is_vhdl(config_data, override_hdl_type):
+        raise ValueError('--strict-mapping does not apply to VHDL generation')
 
     resolved_processor_path = Path(processor_path).resolve()
     output_dir = Path(output).resolve()
@@ -554,6 +563,7 @@ def build_wrapper(
                     ghdl_pipelined_wishbone_generic=ghdl_pipelined_wishbone_generic,
                     f03x_checked_binding=f03x_checked_binding,
                     strict_bus_type=strict_bus_type,
+                    strict_mapping=strict_mapping,
                     typed_receipt=receipt,
                     preparation_output=Path(staging) if needs_preparation else None,
                 )
@@ -593,6 +603,7 @@ def _build_wrapper(
     preparation_output: Path | None = None,
     typed_receipt: TypedBindingReceipt | None = None,
     strict_bus_type: bool = False,
+    strict_mapping: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -631,6 +642,9 @@ def _build_wrapper(
         logging.info(f'Detected HDL type: {"VHDL" if is_vhdl else "Verilog"}')
     if selected_overlay is not None and not is_vhdl:
         raise ValueError('Pinned VHDL overlay requires VHDL source and output')
+    if strict_mapping and (is_vhdl or selected_overlay is not None or
+                           selected_sv_overlay is not None):
+        raise ValueError('--strict-mapping applies only to nonadapter SystemVerilog generation')
     if selected_sv_overlay is not None and (is_vhdl or source_is_vhdl):
         raise ValueError('Pinned SV overlay requires SystemVerilog source and output')
     if ghdl_omit_verilator_latches and not is_vhdl:
@@ -873,6 +887,8 @@ def _build_wrapper(
         'Custom',
         'Avalon',
     ]
+    if strict_mapping and use_adapter:
+        raise ValueError('--strict-mapping does not cover adapter-based generation')
 
     logging.info('Generating instance...')
 
@@ -893,6 +909,7 @@ def _build_wrapper(
             second_memory=second_memory,
             instance_name='Processor',
             use_adapter=use_adapter,
+            strict_mapping=strict_mapping,
         )
 
     logging.info('Generating wrapper...')
@@ -1216,6 +1233,11 @@ def main() -> None:
              'prompt-selection guard only, not protocol qualification; not '
              'applicable to --validate)',
     )
+    parser.add_argument(
+        '--strict-mapping', action='store_true',
+        help='Generation route only: reject unknown bare controller-port identifiers '
+             'in nonadapter SystemVerilog mappings before the legacy fallback',
+    )
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -1338,6 +1360,8 @@ def main() -> None:
                 '--strict-bus-type is a generation-route guard and does not '
                 'apply to the model-free, preparation-free --validate route'
             )
+        if args.strict_mapping:
+            parser.error('--strict-mapping applies to generation, not --validate')
         if not args.wrapper_path:
             parser.error(
                 'the following arguments are required for --validate: '
@@ -1370,6 +1394,7 @@ def main() -> None:
         typed_vhdl_binding=args.typed_vhdl_binding,
         neutral_core_config=args.neutral_core_config,
         strict_bus_type=args.strict_bus_type,
+        strict_mapping=args.strict_mapping,
     )
 
 
