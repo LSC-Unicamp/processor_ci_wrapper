@@ -1,0 +1,79 @@
+{
+  "foundation": "9b5c5bd",
+  "source_pins": {
+    "main.py": "70e185b72dae7226464e35f81fe68170aa3763e6bac014ad65f6382c062c87f7",
+    "core/hdl_process.py": "3d2dbf3afd80c8138a073df88eff12d7939e4fe4a3cdeec556e2f93acdbed23e",
+    "internal/verification_top.sv": "3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb",
+    "internal/memory.sv": "eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a",
+    "internal/memory.hex": "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
+    "internal/soc_main.cpp": "335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d",
+    "internal/axi4_to_wishbone.sv": "2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6",
+    "internal/axi4lite_to_wishbone.sv": "b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a",
+    "internal/ahblite_to_wishbone.sv": "3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d",
+    "tests/fixtures/known_good/processorci_top.sv": "93ca9c121aa704727caa7d74fd4d17a59f424162f76efa31c37afa53f75d7a13"
+  },
+  "verilator_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+  "argv": [
+    "/home/gabcro/.pyenv/versions/3.13.2/bin/python",
+    "/tmp/wrapper-p0c-real-wrapper-pin/main.py",
+    "--validate",
+    "-p",
+    "synthetic_known_good",
+    "--wrapper-path",
+    "/tmp/wrapper-p0c-real-wrapper-pin/tests/fixtures/known_good/processorci_top.sv",
+    "--validate-wrapper-sha256",
+    "93ca9c121aa704727caa7d74fd4d17a59f424162f76efa31c37afa53f75d7a13",
+    "--timeout",
+    "90"
+  ],
+  "returncode": 0,
+  "result": {
+    "processor": "synthetic_known_good",
+    "wrapper_path": "/tmp/wrapper-p0c-real-wrapper-pin/tests/fixtures/known_good/processorci_top.sv",
+    "config_path": "",
+    "status": "pass",
+    "stage": "runtime",
+    "reason": "Signature found (smoke-only/signature-only); trace-level consistency evidence (ordered transactions + end-of-sim marker); not protocol validation.",
+    "stdout_tail": "0x0000003C,0x00000005,10\n0x0000003C,0x00000005,11\nBUS:W,0x0000003C,0x00000005,0x00000000,12\nACCEPTED_EVENT:core,W,0x0000003C,0xF,0x00000005,0x00000000,12\nEND_OF_SIM,4000",
+    "stderr_tail": "",
+    "command": [
+      "/tmp/pytest-of-gabcro/pytest-292/test_matching_digest_passes_on0/processorci-validate-u879c9jb/build/Vverification_top"
+    ],
+    "vcd_path": "/tmp/pytest-of-gabcro/pytest-292/test_matching_digest_passes_on0/processorci-validate-u879c9jb/build/top.vcd",
+    "smoke_only": true,
+    "signature_found": true,
+    "transaction_validation": {
+      "transactions": [
+        {
+          "type": "W",
+          "addr": 60,
+          "wdata": 5,
+          "rdata": 0,
+          "cycle": 12
+        }
+      ],
+      "transaction_count": 1,
+      "ordered": true,
+      "complete": true,
+      "complete_cycle": 4000,
+      "trace_consistent": true
+    },
+    "directed_validation": {
+      "status": "unknown",
+      "reason": "no directed workload selected",
+      "workload_id": null,
+      "monitor_status": null,
+      "oracle_status": null,
+      "response_count": 0,
+      "accepted_count": 0,
+      "completion_count": 0,
+      "expected_events": [],
+      "observed_events": [],
+      "response_events": []
+    }
+  },
+  "stderr": "20:14:29 [root] INFO: Validating existing wrapper with the model-free validator; no generation, patching or model inference runs.\n",
+  "time": "elapsed_s=5.01 peak_rss_kib=347252\n",
+  "peak_scratch_bytes": 999809,
+  "wrapper_bytes_unchanged": true
+}
