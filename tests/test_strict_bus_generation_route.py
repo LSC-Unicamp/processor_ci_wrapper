@@ -12,8 +12,8 @@ generation flag:
    instance/wrapper generation; authored connections cannot bypass it.
 2. Interface metadata obtained from the model is rejected immediately
    after extraction and before the connection prompt.
-3. Recognized prompt families (Wishbone, AHB, AXI) reach their original
-   prompt choice unchanged under the flag, in Verilog and VHDL.
+3. Recognized prompt families reach their selected adapter; strict AHB/AXI
+   use the reviewed adapter-port preamble, while Wishbone stays unchanged.
 4. Omitting the flag preserves the legacy fallback (end to end).
 5. The combined strict flag fails closed on overlay/typed checked routes,
    and --strict-bus-type is rejected as inapplicable with --validate.
@@ -34,6 +34,7 @@ from pathlib import Path
 from unittest import mock
 
 import main
+from core.interface_resolve import _strict_adapter_prompt
 from core.prompts import (
     wishbone_prompt_verilog,
     ahb_prompt_verilog,
@@ -48,7 +49,9 @@ OK_CONNECTIONS = {'processor_clk': 'clk'}
 PROCESSOR = 'stub'
 
 
-def _expected_prompt(template, memory_interface='Single'):
+def _expected_prompt(template, memory_interface='Single', *, strict_family=None):
+    if strict_family in ('AHB', 'AXI'):
+        template = _strict_adapter_prompt(template, strict_family)
     return template.format(processor_interface=HEADER,
                            memory_interface=memory_interface)
 
@@ -393,7 +396,7 @@ class RecognizedFamilyPromptRoutingTests(_RouteTestCase):
                     family, strict=True)
                 self.assertIsNone(error)
                 send.assert_called_once_with(
-                    _expected_prompt(template), model=MODEL)
+                    _expected_prompt(template, strict_family=family), model=MODEL)
                 mocks['instance'].assert_called_once()
                 _, kwargs = mocks['instance'].call_args
                 self.assertFalse(kwargs['second_memory'])
@@ -403,7 +406,7 @@ class RecognizedFamilyPromptRoutingTests(_RouteTestCase):
             'AHB', strict=True, is_vhdl=True)
         self.assertIsNone(error)
         send.assert_called_once_with(
-            _expected_prompt(ahb_prompt_vhdl), model=MODEL)
+            _expected_prompt(ahb_prompt_vhdl, strict_family='AHB'), model=MODEL)
         mocks['instance'].assert_called_once()
 
     def test_omitted_flag_preserves_legacy_wishbone_fallback(self):
@@ -442,7 +445,7 @@ class FullRouteStrictTests(_RouteTestCase):
             mocks, output, error = self.run_public(config, strict=True)
         self.assertIsNone(error)
         send_mock.assert_called_once_with(
-            _expected_prompt(axi_prompt_verilog), model=MODEL)
+            _expected_prompt(axi_prompt_verilog, strict_family='AXI'), model=MODEL)
         artifact = output / f'{PROCESSOR}.sv'
         self.assertTrue(artifact.is_file())
 

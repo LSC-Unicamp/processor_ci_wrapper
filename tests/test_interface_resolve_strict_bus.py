@@ -19,9 +19,11 @@ families as bus protocols.
 """
 
 import unittest
+import re
+from pathlib import Path
 from unittest import mock
 
-from core.interface_resolve import connect_interfaces
+from core.interface_resolve import connect_interfaces, _strict_adapter_prompt
 from core.prompts import (
     wishbone_prompt_verilog,
     ahb_prompt_verilog,
@@ -48,7 +50,7 @@ def _info(bus_type, memory_interface='Single'):
     return info
 
 
-def _expected_prompt(family, is_vhdl):
+def _expected_prompt(family, is_vhdl, strict=False):
     prompts = {
         'Wishbone': (wishbone_prompt_verilog, wishbone_prompt_vhdl),
         'AHB': (ahb_prompt_verilog, ahb_prompt_vhdl),
@@ -56,6 +58,8 @@ def _expected_prompt(family, is_vhdl):
     }
     verilog, vhdl = prompts[family]
     template = vhdl if is_vhdl else verilog
+    if strict and family in ('AHB', 'AXI'):
+        template = _strict_adapter_prompt(template, family)
     return template.format(
         processor_interface=PROCESSOR_INTERFACE,
         memory_interface='Single',
@@ -140,9 +144,21 @@ class StrictBusTypeSupportedFamilyTests(unittest.TestCase):
                 is_vhdl=is_vhdl,
             )
         send.assert_called_once_with(
-            _expected_prompt(family, is_vhdl), model=DEFAULT_MODEL
+            _expected_prompt(family, is_vhdl, strict=True), model=DEFAULT_MODEL
         )
         self.assertEqual(result, OK_CONNECTIONS)
+
+        sent = send.call_args.args[0]
+        if family in ('AHB', 'AXI'):
+            self.assertTrue(sent.startswith(
+                'Connect the processor to the declared '
+                + ('AXI4-Lite' if family == 'AXI' else 'AHB') + ' adapter.'
+            ))
+            self.assertNotIn('"optional":', sent)
+            self.assertNotIn('"required":', sent)
+        if family == 'AXI':
+            for unsupported in ('arburst', 'awburst', 'arlen', 'awlen', 'wlast', 'rlast'):
+                self.assertNotIn(unsupported, sent.lower())
 
     def test_wishbone_uses_wishbone_prompt_verilog(self):
         self._assert_family_prompt('Wishbone', is_vhdl=False)
@@ -161,6 +177,30 @@ class StrictBusTypeSupportedFamilyTests(unittest.TestCase):
 
     def test_axi_uses_axi_prompt_vhdl(self):
         self._assert_family_prompt('AXI', is_vhdl=True)
+
+    def test_strict_adapter_port_inventories_match_selected_sources(self):
+        root = Path(__file__).resolve().parents[1]
+        cases = (
+            ('AHB', False, ahb_prompt_verilog, 'internal/ahblite_to_wishbone.sv'),
+            ('AXI', False, axi_prompt_verilog, 'internal/axi4lite_to_wishbone.sv'),
+            ('AHB', True, ahb_prompt_vhdl, 'internal/ahblite_to_wishbone.vhd'),
+            ('AXI', True, axi_prompt_vhdl, 'internal/axi4lite_to_wishbone.vhd'),
+        )
+        for family, is_vhdl, template, source in cases:
+            with self.subTest(family=family, is_vhdl=is_vhdl):
+                declared = _strict_adapter_prompt(template, family).split(
+                    'Adapter interface', 1)[1].split('Processor interface:', 1)[0]
+                actual = (root / source).read_text()
+                if is_vhdl:
+                    pattern = r'(?mi)^\s*(\w+)\s*:\s*(?:in|out)\s+std_logic'
+                    declared = declared.split('end entity', 1)[0]
+                    actual = actual.split('end entity', 1)[0]
+                else:
+                    pattern = r'(?m)^\s*(?:input|output)\s+logic\s+(?:\[[^\]]+\]\s*)?(\w+)'
+                    declared = declared.split(');', 1)[0]
+                    actual = actual.split(');', 1)[0]
+                self.assertEqual(set(re.findall(pattern, declared)),
+                                 set(re.findall(pattern, actual)))
 
 
 class LegacyFallbackPreservedTests(unittest.TestCase):
@@ -205,6 +245,20 @@ class LegacyFallbackPreservedTests(unittest.TestCase):
         send.assert_called_once_with(
             _expected_prompt('Wishbone', is_vhdl=False), model=DEFAULT_MODEL
         )
+
+    def test_legacy_recognized_ahb_axi_prompt_bytes_unchanged(self):
+        for family in ('AHB', 'AXI'):
+            for is_vhdl in (False, True):
+                with self.subTest(family=family, is_vhdl=is_vhdl):
+                    with mock.patch(
+                        'core.interface_resolve.send_prompt',
+                        return_value=(1, OK_RESPONSE),
+                    ) as send:
+                        connect_interfaces(_info(family), PROCESSOR_INTERFACE,
+                                           is_vhdl=is_vhdl)
+                    send.assert_called_once_with(
+                        _expected_prompt(family, is_vhdl), model=DEFAULT_MODEL
+                    )
 
     def test_legacy_positional_call_signature_unchanged(self):
         # main.py calls connect_interfaces(info, header, model, is_vhdl=...);

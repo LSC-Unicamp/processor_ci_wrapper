@@ -96,6 +96,27 @@ def filter_connections_from_response(response):
 _RECOGNIZED_PROMPT_FAMILIES = ('Wishbone', 'AHB', 'AXI')
 
 
+def _strict_adapter_prompt(template, family):
+    """Use the declared adapter ports as the strict mapping vocabulary.
+
+    The legacy preambles contain contradictory bus names and, for AXI,
+    burst/LAST fields absent from the shown AXI4-Lite adapter. Keep the
+    adapter declaration and output contract while replacing that preamble
+    only on the opt-in strict route.
+    """
+    marker = '\nAdapter interface'
+    if template.count(marker) != 1:
+        raise ValueError('strict_bus_type: adapter declaration is unavailable')
+    bus = 'AXI4-Lite' if family == 'AXI' else 'AHB'
+    return (
+        f'Connect the processor to the declared {bus} adapter.\n'
+        'Map only ports present in the adapter declaration below. Match '
+        'direction, width, timing and function; leave unsupported processor '
+        'signals unmapped. Do not invent adapter ports.\n'
+        + template[template.index(marker) + 1:]
+    )
+
+
 def _validate_strict_prompt_selection(interface_info):
     """Preflight check for connect_interfaces(strict_bus_type=True).
 
@@ -157,7 +178,8 @@ def connect_interfaces(
             is sent unless bus_type is exactly one of the recognized prompt
             families (Wishbone, AHB, AXI) and interface_info has the shape
             the prompts consume. Prompt-selection preflight only; not a
-            protocol qualification. When omitted (default False), routing
+            protocol qualification. For AHB and AXI, use the declared adapter
+            ports in place of the legacy preamble. When omitted (default False), routing
             behavior is unchanged: any unrecognized bus_type silently
             defaults to the Wishbone prompt.
     """
@@ -173,6 +195,10 @@ def connect_interfaces(
         wishbone_prompt = wishbone_prompt_verilog
         ahb_prompt = ahb_prompt_verilog
         axi_prompt = axi_prompt_verilog
+
+    if strict_bus_type:
+        ahb_prompt = _strict_adapter_prompt(ahb_prompt, 'AHB')
+        axi_prompt = _strict_adapter_prompt(axi_prompt, 'AXI')
 
     if interface_info['bus_type'] == 'Wishbone':
         prompt = wishbone_prompt.format(
