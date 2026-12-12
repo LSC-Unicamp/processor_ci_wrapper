@@ -52,6 +52,7 @@ architecture rtl of fixture_core is
   signal state : state_t := send_aw;
   signal delay_count : natural := 0;
   signal aw_count, w_count, b_count, ar_count, r_count : natural := 0;
+  signal done_reported : boolean := false;
 begin
   AWADDR <= x"00001040"; AWPROT <= "000";
   WDATA <= x"12345678"; WSTRB <= x"E";
@@ -69,6 +70,7 @@ begin
       delay_count <= 0;
       aw_count <= 0; w_count <= 0; b_count <= 0;
       ar_count <= 0; r_count <= 0;
+      done_reported <= false;
     elsif rising_edge(clk_i) then
       if AWVALID = '1' and AWREADY = '1' then
         assert aw_count = 0 report "duplicate AW handshake" severity failure;
@@ -131,6 +133,10 @@ begin
           assert aw_count = 1 and w_count = 1 and b_count = 1 and
                  ar_count = 1 and r_count = 1
             report "AXI handshake count mismatch" severity failure;
+          if not done_reported then
+            report "PROCESSOR_AXI_DONE aw=1 w=1 b=1 ar=1 r=1" severity note;
+            done_reported <= true;
+          end if;
       end case;
     end if;
   end process;
@@ -214,7 +220,7 @@ begin
       report "WB request/ACK count mismatch" severity failure;
     assert core_cyc = '0' and core_stb = '0'
       report "WB request remained active" severity failure;
-    report "GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2 aw=1 w=1 b=1 ar=1 r=1"
+    report "GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2"
       severity note;
     finish;
   end process;
@@ -279,4 +285,5 @@ def test_public_vhdl_active_generated_wrapper_once():
                              text=True, timeout=5)
         assert run.returncode == 0, f"run {metrics()}\n{run.stdout}{run.stderr}"
         assert "GENERATED_VHDL_ACTIVE_PASS" in run.stdout, run.stdout
+        assert run.stdout.count("PROCESSOR_AXI_DONE aw=1 w=1 b=1 ar=1 r=1") == 1, run.stdout
         print(f"public VHDL active generated-wrapper pass {metrics()}; argv={argv!r}")
