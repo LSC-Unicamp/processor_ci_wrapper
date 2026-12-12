@@ -1,0 +1,48 @@
+# P2-B/P4-A SV adapter feedback binding boundary
+
+Source-only checkpoint at clean base `609c79a` (2026-12-12). The frozen 13-row ledger remains the denominator: P2-B and P4-A are Open; F03x remains simulation-only. This note audits selected generator source and the existing fixed-input SV fixtures. It does not establish protocol qualification, a public support claim, or a new default. No HDL compilation, simulation, model call, or new generated wrapper was run for this note.
+
+## Pins and route
+
+SHA-256 of the exact files inspected:
+
+| File | SHA-256 |
+| --- | --- |
+| `main.py` | `6fbf107ed99d9195bbba95a94539158a311624aeb1b81598e336a20770e0a981` |
+| `core/make_wrapper.py` | `fb970c0fa4120f4ff566a4242be41fb38ec5603bece943e83c2c610b54e54b96` |
+| `core/bus_defines.py` | `e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5` |
+| `templates/wrapper_sv.j2` | `4313cbbd271491b618e3a62e37f9976835ed99ea4142c192a2475ea49548f9c3` |
+| `internal/axi4lite_to_wishbone.sv` | `b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a` |
+| `internal/axi4_to_wishbone.sv` | `4fc2bf8117c14e8395cb50b487951682929d3f463fd3c9fac8900405a5e0d46a` |
+| `internal/ahblite_to_wishbone.sv` | `3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d` |
+
+`main.py` passes `axi4lite_core_feedback=True` to `generate_instance` only for an authored true selection; `generate_wrapper` forwards `.DECOUPLED_WRITE_OPT_IN (1)` only for one SV AXI-Lite core. The true route rejects a second memory. Omitted/false pass neither keyword and retain the legacy byte path. `generate_wrapper` selects `ahb_adapter`, `axi4_adapter`, or `axi4_lite_adapter` from `core/bus_defines.py` and inserts that text and the separately generated Processor instance into `wrapper_sv.j2`. The template itself does no feedback binding.
+
+In `generate_instance`, a bare identifier value builds `reverse_map[processor_port] -> [mapping_keys]`. For a mapped Processor input whose first mapping key is a bare identifier outside `PROCESSOR_CI_WISHBONE_SIGNALS`, the general branch emits `0`, **even when that key names a declared adapter output wire**. The eight-port true exception precedes this branch and emits the port name itself. It checks exact self-map, one input port with that name, and one occurrence of that value in the map. It does not check width. Constants/expressions use `const_map` before the reverse map; clock/reset heuristics also precede it. This is a connection rule, not a test of adapter direction, electrical behavior, or typed compatibility.
+
+## Feedback inventory at the selected 32-bit template parameters
+
+Rows below are adapter outputs intended for Processor inputs. The widths come from template declarations and adapter port declarations with ADDR_WIDTH=DATA_WIDTH=32, and ID_WIDTH=4 for simple AXI4. Names are exact and case-sensitive. A brace group means each listed Processor input has the same stated width and connection form.
+
+| Selected path | Adapter-driven Processor input / width | Current Processor connection under exact same-name bare-identifier mapping | Evidence limit |
+| --- | --- | --- | --- |
+| AXI-Lite single core, authored true | `AWREADY`, `WREADY`, `BVALID`, `ARREADY`, `RVALID` / 1; `BRESP`, `RRESP` / 2; `RDATA` / 32 | `.AWREADY (AWREADY)`, `.WREADY (WREADY)`, `.BRESP (BRESP)`, `.BVALID (BVALID)`, `.ARREADY (ARREADY)`, `.RDATA (RDATA)`, `.RRESP (RRESP)`, `.RVALID (RVALID)` | The existing `tests/test_p4a_axi4lite_public_sv_core_optin_runtime.py` fixed-input pure check asserts these eight emitted associations; its checkpoint records one bounded executable AW-before-W fixture. This audit did not rerun it. |
+| AXI-Lite single core, omitted/false | Same eight names and widths | Each `.NAME (0)` under the same bare-identifier map | Existing pure fixture pins equal omitted/false instance bytes (`90aebd6b7b554f7658e2bd5f37bfa1bb96e24401966d5c4a794f85574ead9cba`, JSON-serialized instance/assignments/declarations); the general reverse-map branch explains the zero. The adapter parameter stays at its source default 0. |
+| AXI-Lite dual | Core eight as above; `DATA_AWREADY`, `DATA_WREADY`, `DATA_BVALID`, `DATA_ARREADY`, `DATA_RVALID` / 1; `DATA_BRESP`, `DATA_RRESP` / 2; `DATA_RDATA` / 32 | `.NAME (0)` for all 16 exact bare-identifier maps | Existing `tests/test_p4a_axi4lite_generated_sv_dual_smoke.py` supplies a synthetic 38-channel core and exact same-name map, and checks the two legacy adapter instances. The source rule gives these Processor input associations; the test does not assert them or exercise feedback. True selection is rejected for dual, so it cannot invoke the eight-port exception. Its data adapter also connects `DATA_ACLK` and `DATA_ARESETN`, which are undeclared in its snippet; these are adapter clock/reset inputs, not Processor feedback. |
+| Simple AXI4 single core | `AXI_AWREADY`, `AXI_WREADY`, `AXI_BVALID`, `AXI_ARREADY`, `AXI_RVALID` / 1; `AXI_BRESP`, `AXI_RRESP` / 2; `AXI_BID`, `AXI_RID` / 4; `AXI_RDATA` / 32 | `.NAME (0)` for each matching bare-identifier map by the general branch | This is a source deduction, not a captured generated fixture. No selected fixed-input AXI4 core emission was supplied to this audit. The current adapter snippet also ends its instance port list with `.WB_ACK (core_ack),`, preventing a clean compile of that text as written. |
+| AHB single core | `HRDATA` / 32; `HREADYOUT` / 1; `HRESP` / 2 | For an `HRDATA` or `HRESP` Processor input mapped to the same-name key, `.HRDATA (0)` or `.HRESP (0)`. `HREADYOUT` is connected to template wire `HREADY`; a Processor input named `HREADY` mapped to `HREADY` would get `.HREADY (0)`. | Source deduction only; no selected fixed-input AHB emission was supplied. The template declares `HRESP` as a 1-bit scalar although the adapter output is 2 bits, and attaches both adapter `HREADY` input and `HREADYOUT` output to the same `HREADY` wire. These prevent treating this as a validated feedback path. |
+
+The dual simple AXI4 template similarly prefixes the ten response names with `DATA_`, and the general reverse-map rule would zero matching Processor inputs. The AHB data template prefixes `HRDATA`, `HREADY`, and `HRESP` with `DATA_` and repeats the `HREADY` input/output connection and scalar `DATA_HRESP` declaration. These are source observations only; the requested core-path comparison does not establish data-path emissions.
+
+Other wires have different roles. AXI-Lite `AWADDR`, `AWPROT`, `AWVALID`, `WDATA`, `WSTRB`, `WVALID`, `BREADY`, `ARADDR`, `ARPROT`, `ARVALID`, and `RREADY` go from Processor outputs **to** adapter inputs under the same-name map; analogous AXI4 and AHB request/data signals are not feedback. `core_*` and `data_mem_*` carry Wishbone-side traffic between adapter and Controller and are specially excluded from the zero rule. `.wb_err_i (0)` is an intentional AXI-Lite adapter error-input tie-off in the template, not a Processor response binding. Unmapped Processor input defaults (`0`, with the documented `_en`/`_valid`/`start_` exceptions) are a separate branch and do not justify tying mapped feedback to zero. Clock/reset heuristics are also separate.
+
+## Adversarial mapping boundary
+
+* A missing, renamed, wrongly directed, duplicated, or ambiguous one of the eight true single-core AXI-Lite feedback ports is rejected. A same-name input with the wrong packed width passes those checks: the parser computes width but the exception never compares it to the adapter declaration.
+* An omitted/false AXI-Lite map, a dual `DATA_` map, or an AXI4 map may be exact, unique, and directionally correct yet still yield `.NAME (0)` because the bare adapter net is outside the Wishbone-name list. `strict_mapping=True` does not cover adapter generation on the public route.
+* In the general path, two wrapper keys with the same Processor input value are not rejected; `reverse_map[port][0]` wins by insertion order. A nonidentifier expression keyed by a Processor port instead enters `const_map` and can override the feedback port connection; it can also create separate declarations or assignments. A typo mapping value that is not a declared Processor port is not rejected in the adapter path and can leave a real input on its unmapped default.
+* A Processor input name matching the clock/reset heuristics binds to `clk_core`, `rst_core`, or `~rst_core` before reverse-map handling. This priority is independent of the intended adapter signal. The AHB `HREADY` template's dual input/output attachment and `HRESP` width mismatch require direction and width resolution before any binding promotion.
+
+## Next bounded correction decision
+
+The next production slice should first declare a selected, exact SV adapter feedback contract for one path, then require unique Processor input ports and mappings with matching direction and resolved width against that path's template outputs, and emit the adapter wire only for those checked ports. A useful first target is a *separately authorized* dual AXI-Lite feedback slice, since its 16 names are already explicit in the current template; it must also resolve the data adapter clock/reset references before executable qualification. Simple AXI4 needs its trailing comma corrected and its ten feedback ports contracted; AHB needs `HRESP` width and `HREADY` ownership decided first. Each path needs a fixed-input negative map matrix and a small emitted-instance check before behavioral tests. Keep the existing omitted/false AXI-Lite bytes and legacy selection exactly as they are unless an explicit contract authorizes changing them. This checkpoint makes no such authorization and does not promote AXI4 or AHB support.
