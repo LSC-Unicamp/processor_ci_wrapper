@@ -36,6 +36,27 @@ class SignatureMemoryTests(unittest.TestCase):
             self.assertEqual(result["status"], "missing_memory_file")
             self.assertIn("missing.hex", result["reason"])
 
+    def test_vhdl_rejects_unsupported_data_width_before_build(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / "wrapper.vhd"
+            wrapper.write_text("entity processorci_top is end entity;\n")
+            for second_memory in (False, True):
+                with self.subTest(second_memory=second_memory):
+                    build = root / f"build-{second_memory}"
+                    with mock.patch("core.hdl_process._run_capture") as run:
+                        with self.assertRaisesRegex(
+                            ValueError, "VHDL validation supports only data_memory_width=32"
+                        ):
+                            validate_wrapper_simulation(
+                                "fixture", [], [], wrapper_path=wrapper,
+                                build_dir=build, is_vhdl=True,
+                                second_memory=second_memory,
+                                data_memory_width=64,
+                            )
+                    run.assert_not_called()
+                    self.assertFalse(build.exists())
+
 
 # Frozen built-in Verilator control segments captured from the historical
 # compatibility command. These literals pin the command contract; they are not

@@ -446,6 +446,11 @@ def validate_wrapper_simulation(
                     )
     if data_memory_width < 32 or data_memory_width % 32:
         raise ValueError('data_memory_width must be a positive multiple of 32')
+    if is_vhdl and data_memory_width != 32:
+        raise ValueError(
+            'VHDL validation supports only data_memory_width=32: '
+            'verification_top.vhd and memory.vhd have fixed 32-bit data ports'
+        )
     if data_memory_file is not None and (not second_memory or is_vhdl):
         raise ValueError('data_memory_file requires second_memory=True and is_vhdl=False')
     directed_vhdl = vhdl_expected_ack_events is not None or vhdl_final_write is not None
