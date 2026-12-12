@@ -1,0 +1,42 @@
+{
+  "calls": [
+    {
+      "argv": [
+        "ghdl",
+        "-a",
+        "--std=08",
+        "/tmp/t02x-bridge-reset-z_unl99x/t02x_bridge_reset_tb.vhd"
+      ],
+      "returncode": 0,
+      "stderr": "",
+      "stdout": ""
+    },
+    {
+      "argv": [
+        "ghdl",
+        "-e",
+        "--std=08",
+        "t02x_bridge_reset_tb"
+      ],
+      "returncode": 0,
+      "stderr": "",
+      "stdout": ""
+    },
+    {
+      "argv": [
+        "ghdl",
+        "-r",
+        "--std=08",
+        "t02x_bridge_reset_tb",
+        "--vcd=/tmp/t02x-bridge-reset-z_unl99x/top.vcd",
+        "--stop-time=150ns"
+      ],
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "/tmp/t02x-bridge-reset-z_unl99x/t02x_bridge_reset_tb.vhd:182:5:@76ns:(report note): T02X_BRIDGE_RESET_PASS\nsimulation stopped @76ns\n"
+    }
+  ],
+  "scratch_bytes": 11318,
+  "source_sha256": "97d17e03222fe0b4cef01099ed7088f943e6c98a3f912f1b80cbc986fcb41aba",
+  "vcd_sha256": "a9edd78b08776aed713334604072eae6803bde088aae64953c4489fde0e1ce16"
+}
