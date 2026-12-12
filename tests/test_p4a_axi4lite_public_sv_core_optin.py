@@ -104,12 +104,11 @@ def test_wrong_type_rejected_before_staging(tmp_path, value):
 
 @pytest.mark.parametrize('bus,memory', [
     ('AXI', 'Single'), ('Wishbone', 'Single'), ('AXI-lite', 'Single'),
-    ('AXI-Lite', 'Dual'),
 ])
 @pytest.mark.parametrize('value', [False, True])
 def test_wrong_bus_or_topology_rejected_before_staging(tmp_path, bus, memory, value):
     _reject(tmp_path, {'bus_type': bus, 'memory_interface': memory,
-                       'decoupled_write_opt_in': value}, match='AXI-Lite Single')
+                       'decoupled_write_opt_in': value}, match='AXI-Lite Single or Dual')
 
 
 @pytest.mark.parametrize('selected,other', [
@@ -180,10 +179,9 @@ def test_overlay_and_typed_routes_rejected_before_staging(tmp_path, flags):
 
 def test_direct_generate_wrapper_fails_closed(tmp_path):
     for bus, second, vhdl in [('AXI', False, False),
-                              ('AXI-Lite', True, False),
                               ('AXI', False, True),
                               ('AXI-Lite', True, True)]:
-        with pytest.raises(ValueError, match='single AXI-Lite core'):
+        with pytest.raises(ValueError, match='requires AXI-Lite and no VHDL dual adapter'):
             generate_wrapper('fixture', '', bus, second, str(tmp_path / 'output'),
                              is_vhdl=vhdl, decoupled_write_opt_in=True)
     assert not (tmp_path / 'output').exists()

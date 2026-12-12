@@ -455,7 +455,7 @@ def _preflight_strict_bus_authored_interface(config_data: dict,
 def _preflight_decoupled_write_opt_in(config_data: dict,
                                      override_hdl_type: bool,
                                      generated_route: bool) -> bool:
-    """Select only an authored, complete single-core AXI-Lite opt-in."""
+    """Select only an authored, complete supported AXI-Lite opt-in."""
     key = 'decoupled_write_opt_in'
     if key in config_data:
         raise ValueError(f'{key} must be inside the selected interface')
@@ -473,8 +473,10 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
         raise ValueError(f'{key} must be a JSON Boolean')
     if not {'bus_type', 'memory_interface'}.issubset(selected):
         raise ValueError(f'{key} requires complete authored interface metadata')
-    if selected['bus_type'] != 'AXI-Lite' or selected['memory_interface'] != 'Single':
-        raise ValueError(f'{key} requires AXI-Lite Single interface')
+    if selected['bus_type'] != 'AXI-Lite' or selected['memory_interface'] not in ('Single', 'Dual'):
+        raise ValueError(f'{key} requires AXI-Lite Single or Dual interface')
+    if value and is_vhdl and selected['memory_interface'] == 'Dual':
+        raise ValueError(f'{key} does not support VHDL AXI-Lite Dual')
     if not generated_route:
         raise ValueError(f'{key} is unsupported for overlay or typed routes')
     return value

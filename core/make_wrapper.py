@@ -58,6 +58,9 @@ AXI4LITE_CORE_FEEDBACK_WIDTHS = {
     'RRESP': 2,
     'RVALID': 1,
 }
+AXI4LITE_DATA_FEEDBACK_WIDTHS = {
+    'DATA_' + name: width for name, width in AXI4LITE_CORE_FEEDBACK_WIDTHS.items()
+}
 
 
 def _vhdl_literal(expression) -> str:
@@ -445,7 +448,7 @@ def generate_instance(
                 width *= abs(msb - lsb) + 1
             else:
                 resolved_width = False
-        if name in AXI4LITE_CORE_FEEDBACK_WIDTHS:
+        if name in AXI4LITE_CORE_FEEDBACK_WIDTHS or name in AXI4LITE_DATA_FEEDBACK_WIDTHS:
             # An unpacked dimension after the port name is not a flat bus.
             # Unknown packed bounds must not silently become width one.
             name_end = re.search(rf'\b{re.escape(name)}\b', rest).end()
@@ -455,13 +458,16 @@ def generate_instance(
                 width if resolved_width else None)
         ports.append((current_dir, name, width))
 
-    # The public single-core SV AXI-Lite opt-in needs these adapter outputs
+    # The selected SV AXI-Lite opt-in needs each adapter's outputs
     # connected to Processor inputs. Require the exact authored wire names so
     # this exception cannot turn an arbitrary identifier into a wrapper net.
-    feedback_ports = tuple(AXI4LITE_CORE_FEEDBACK_WIDTHS)
+    feedback_widths = dict(AXI4LITE_CORE_FEEDBACK_WIDTHS)
+    if second_memory:
+        feedback_widths.update(AXI4LITE_DATA_FEEDBACK_WIDTHS)
+    feedback_ports = tuple(feedback_widths)
     if axi4lite_core_feedback:
-        if not use_adapter or second_memory:
-            raise ValueError('AXI-Lite core feedback requires one adapter')
+        if not use_adapter:
+            raise ValueError('AXI-Lite feedback requires an adapter')
         for signal in feedback_ports:
             if mapping.get(signal) != signal:
                 raise ValueError(f'AXI-Lite core feedback requires {signal} mapped to itself')
@@ -469,7 +475,7 @@ def generate_instance(
             if matches != ['input']:
                 raise ValueError(f'AXI-Lite core feedback requires one input port {signal}')
             actual_widths = feedback_declaration_widths.get(signal)
-            expected_width = AXI4LITE_CORE_FEEDBACK_WIDTHS[signal]
+            expected_width = feedback_widths[signal]
             if actual_widths != [expected_width]:
                 raise ValueError(
                     f'AXI-Lite core feedback requires {signal} width '
@@ -1124,8 +1130,8 @@ def generate_wrapper(
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
-    if decoupled_write_opt_in and (bus_type != 'AXI-Lite' or second_memory):
-        raise ValueError('decoupled_write_opt_in requires a single AXI-Lite core')
+    if decoupled_write_opt_in and (bus_type != 'AXI-Lite' or (is_vhdl and second_memory)):
+        raise ValueError('decoupled_write_opt_in requires AXI-Lite and no VHDL dual adapter')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1178,14 +1184,26 @@ def generate_wrapper(
             adapter = axi4_lite_adapter
             if second_memory:
                 adapter += '\n' + axi4_lite_data_adapter
-            elif decoupled_write_opt_in:
-                old = '    .DATA_WIDTH           (32)\n) u_AXI4Lite_to_Wishbone ('
-                new = ('    .DATA_WIDTH           (32),\n'
-                       '    .DECOUPLED_WRITE_OPT_IN (1)\n'
-                       ') u_AXI4Lite_to_Wishbone (')
-                if adapter.count(old) != 1:
-                    raise ValueError('SV AXI-Lite core adapter parameter boundary changed')
-                adapter = adapter.replace(old, new, 1)
+            if decoupled_write_opt_in:
+                for instance in (('u_AXI4Lite_to_Wishbone', 'u_data_AXI4Lite_to_Wishbone')
+                                 if second_memory else ('u_AXI4Lite_to_Wishbone',)):
+                    old = f'    .DATA_WIDTH           (32)\n) {instance} ('
+                    new = ('    .DATA_WIDTH           (32),\n'
+                           '    .DECOUPLED_WRITE_OPT_IN (1)\n'
+                           f') {instance} (')
+                    if adapter.count(old) != 1:
+                        raise ValueError(f'SV AXI-Lite {instance} parameter boundary changed')
+                    adapter = adapter.replace(old, new, 1)
+                if second_memory:
+                    for old, new in (
+                        ('.ACLK                 (DATA_ACLK)',
+                         '.ACLK                 (clk_core)'),
+                        ('.ARESETN              (DATA_ARESETN)',
+                         '.ARESETN              (~rst_core)'),
+                    ):
+                        if adapter.count(old) != 1:
+                            raise ValueError('SV AXI-Lite data clock/reset boundary changed')
+                        adapter = adapter.replace(old, new, 1)
 
     # instance_code may be a tuple when VHDL: (instance, assign_list, create_signals, component_declarations, use_clauses)
     component_declarations = ''

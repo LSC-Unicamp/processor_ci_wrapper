@@ -68,9 +68,9 @@ def test_public_vhdl_true_only_adds_the_core_generic(tmp_path):
 
 @pytest.mark.parametrize("interface,match", [
     ({"bus_type": "AXI-Lite", "memory_interface": "Dual",
-      "decoupled_write_opt_in": True}, "AXI-Lite Single"),
+      "decoupled_write_opt_in": True}, "does not support VHDL"),
     ({"bus_type": "AXI", "memory_interface": "Single",
-      "decoupled_write_opt_in": False}, "AXI-Lite Single"),
+      "decoupled_write_opt_in": False}, "AXI-Lite Single or Dual"),
     ({"bus_type": "AXI-Lite", "decoupled_write_opt_in": True}, "complete authored"),
     ({"bus_type": "AXI-Lite", "memory_interface": "Single",
       "decoupled_write_opt_in": 1}, "JSON Boolean"),
@@ -99,7 +99,7 @@ def test_public_vhdl_invalid_opt_in_fails_before_staging(tmp_path, interface, ma
 
 def test_direct_vhdl_dual_opt_in_is_rejected(tmp_path):
     output = tmp_path / "output"
-    with pytest.raises(ValueError, match="single AXI-Lite core"):
+    with pytest.raises(ValueError, match="no VHDL dual adapter"):
         generate_wrapper("fixture", "", "AXI-Lite", True, str(output),
                          is_vhdl=True, decoupled_write_opt_in=True)
     assert not output.exists()
