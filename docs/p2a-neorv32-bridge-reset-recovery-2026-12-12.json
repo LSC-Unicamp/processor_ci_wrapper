@@ -1,0 +1,66 @@
+{
+  "foundation": "6d519b6",
+  "package_sha256": "16440c28c8d9f2757416d5d6ac78b60b752241a551c90a64cb9fa8629b310b8c",
+  "ghdl_sha256": "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d",
+  "bridge_source_sha256": "0b32d8b5667ca340161c1cf87d07379f75cbb2e0a22e77c776d29273e8939701",
+  "bench_sha256": "16db8fa6fa16a882896b0f65e17d3ed84dec8c0f81d8b87fee9d87edb238fc7a",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--work=neorv32",
+        "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "",
+      "time": "elapsed_s=0.00 peak_rss_kib=7664\n",
+      "scratch_bytes": 9598
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "-P.",
+        "/tmp/wrapper-neorv32-bridge-reset-run/test_neorv32_pending_reset_and0/tb_bridge_reset.vhd"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "",
+      "time": "elapsed_s=0.00 peak_rss_kib=7816\n",
+      "scratch_bytes": 10663
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "-P.",
+        "tb_bridge_reset"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "",
+      "time": "elapsed_s=0.01 peak_rss_kib=9096\n",
+      "scratch_bytes": 11052
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "-P.",
+        "tb_bridge_reset",
+        "--stop-time=200ns"
+      ],
+      "returncode": 0,
+      "stdout": "/tmp/wrapper-neorv32-bridge-reset-run/test_neorv32_pending_reset_and0/tb_bridge_reset.vhd:243:5:@106ns:(report note): NEORV32_RESET_RECOVERY_PASS canceled=2 idle_old_ack=2 fresh=2\nsimulation finished @106ns\n",
+      "stderr": "",
+      "time": "elapsed_s=0.03 peak_rss_kib=13664\n",
+      "scratch_bytes": 11368
+    }
+  ]
+}
