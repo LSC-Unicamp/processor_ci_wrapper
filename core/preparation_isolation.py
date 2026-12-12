@@ -3,6 +3,7 @@
 import hashlib
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -33,6 +34,35 @@ def selected_input_hashes(config_path: Path, config_data: dict, source_root: Pat
     for entry in entries:
         name = entry if isinstance(entry, str) else entry['file']
         paths.append(source_root / name)
+    if 'include_files' in config_data:
+        include_files = config_data['include_files']
+        if not isinstance(include_files, list):
+            raise RuntimeError('Unsupported preparation: include_files must be a list')
+        included = set()
+        for name in include_files:
+            if (not isinstance(name, str) or not name or '\\' in name or '\x00' in name or
+                    any(part in ('', '.', '..') for part in name.split('/')) or
+                    Path(name).is_absolute()):
+                raise RuntimeError(f'Unsupported preparation: invalid include_files path: {name!r}')
+            path = source_root / name
+            # Resolve no links here: every authored component must identify the
+            # same source-root entry that is hashed and later checked.
+            current = source_root
+            for part in name.split('/'):
+                current = current / part
+                try:
+                    mode = current.lstat().st_mode
+                except OSError as error:
+                    raise RuntimeError(f'Unsupported preparation: missing include_files path: {path}') from error
+                if stat.S_ISLNK(mode):
+                    raise RuntimeError(f'Unsupported preparation: symlink include_files path: {path}')
+            if not stat.S_ISREG(mode):
+                raise RuntimeError(f'Unsupported preparation: nonregular include_files path: {path}')
+            canonical = path.resolve(strict=True)
+            if canonical in included:
+                raise RuntimeError(f'Unsupported preparation: duplicate include_files path: {path}')
+            included.add(canonical)
+            paths.append(canonical)
     result = {}
     for path in paths:
         canonical = path.resolve()
