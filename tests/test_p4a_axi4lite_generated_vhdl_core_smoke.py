@@ -17,9 +17,9 @@ import main
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "f191fed397ab2dfbc42d2d11f439cd996f4dc772253eb488850bcb69f6153d13",
-    "core/make_wrapper.py": "f33b60709199e9c34adbdccc642695a6474e025e35114fa0c0ca354e14e2bbbb",
-    "core/bus_defines.py": "8c373efb37667bb374631585dfe73664f83e71fc146bf787fd2a5300f4bb2e67",
+    "main.py": "80059df99177de37dd865ebc52c6c51a1104765039ed4e4843694ac9407c2975",
+    "core/make_wrapper.py": "d2edf981cae52aa1c849aaaa160f1593e0c4f0e8fd61153015f54b6924d9962b",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "2aeb33a8d5ff876fd3536b00b2e70e9e28d5ae3740aee299933b5f3d4f9d4ea9",
     "internal/axi4lite_to_wishbone.vhd": "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b",
 }
