@@ -139,7 +139,7 @@ class ValidateVhdlCliTests(unittest.TestCase):
                 for args, phrase in (
                     (('--rtl-file', str(sv)), 'VHDL .vhd/.vhdl'),
                     (('--simulation-mode', 'strict'), 'not supported for VHDL'),
-                    (('--data-memory-file', str(data)), 'not supported for VHDL'),
+                    (('--data-memory-file', str(data)), 'requires --second-memory'),
                 ):
                     with self.subTest(args=args):
                         validator.reset_mock()

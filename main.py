@@ -1181,8 +1181,6 @@ def _run_validate_route(
             parser.error(f'--vhdl-generic requires canonical boolean or decimal integer: {assignment!r}')
     if is_vhdl and args.simulation_mode == 'strict':
         parser.error('--simulation-mode strict is not supported for VHDL')
-    if is_vhdl and args.data_memory_file is not None:
-        parser.error('--data-memory-file is not supported for VHDL')
 
     rtl_files = []
     for entry in args.rtl_file or []:

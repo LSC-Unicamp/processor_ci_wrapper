@@ -106,7 +106,7 @@ class PerTestValidationTests(unittest.TestCase):
                 TestCase("second", image, 10, 10, data_memory_file=image),
             )
             with mock.patch("core.per_test_validation.validate_wrapper_simulation") as validator:
-                for second_memory, is_vhdl in ((False, False), (True, True)):
+                for second_memory, is_vhdl in ((False, False), (False, True)):
                     with self.subTest(second_memory=second_memory, is_vhdl=is_vhdl):
                         build_root = root / f"builds-{second_memory}-{is_vhdl}"
                         with self.assertRaisesRegex(ValueError, "data_memory_file requires"):
@@ -118,6 +118,24 @@ class PerTestValidationTests(unittest.TestCase):
                             )
                         validator.assert_not_called()
                         self.assertFalse(build_root.exists())
+
+    def test_explicit_vhdl_split_image_forwards_per_case(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-vhdl-data-") as temp:
+            root = Path(temp)
+            instruction = root / "instruction.hex"
+            data = root / "data.hex"
+            instruction.write_bytes(MEMORY.read_bytes())
+            data.write_bytes(MEMORY.read_bytes())
+            cases = (TestCase("split", instruction, 10, 10, data_memory_file=data),)
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation",
+                            return_value={"status": "pass"}) as validator:
+                results = run_per_test_validation(
+                    cases, cpu_name="synthetic", files_list=[], include_flags=[],
+                    wrapper_path="wrapper.vhd", build_dir=root / "builds",
+                    second_memory=True, is_vhdl=True,
+                )
+            self.assertEqual(results["split"]["status"], "pass")
+            self.assertEqual(validator.call_args.kwargs["data_memory_file"], data)
 
     def test_result_is_preserved_per_id_and_caller_lists_are_untouched(self):
         with tempfile.TemporaryDirectory(prefix="wrapper-per-test-mock-") as temp:

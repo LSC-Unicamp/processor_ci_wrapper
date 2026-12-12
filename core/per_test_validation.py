@@ -63,9 +63,9 @@ def run_per_test_validation(
         seen.add(case.test_id)
         if not isinstance(case.memory_file, (str, Path)) or not Path(case.memory_file).is_file():
             raise ValueError(f"missing memory image for {case.test_id!r}: {case.memory_file!r}")
-        if case.data_memory_file is not None and (not second_memory or is_vhdl):
+        if case.data_memory_file is not None and not second_memory:
             raise ValueError(
-                f"data_memory_file requires second_memory=True and is_vhdl=False "
+                f"data_memory_file requires second_memory=True "
                 f"for {case.test_id!r}"
             )
         if case.data_memory_file is not None and (

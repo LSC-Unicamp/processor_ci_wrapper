@@ -58,7 +58,7 @@ class SeparateMemoryImagesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='separate-memory-setup-') as tmp:
             root = Path(tmp)
             missing = root / 'missing-data.hex'
-            for second_memory, is_vhdl in ((False, False), (True, True)):
+            for second_memory, is_vhdl in ((False, False), (False, True)):
                 with self.subTest(second_memory=second_memory, is_vhdl=is_vhdl):
                     with self.assertRaisesRegex(ValueError, 'data_memory_file requires'):
                         validate_wrapper_simulation(

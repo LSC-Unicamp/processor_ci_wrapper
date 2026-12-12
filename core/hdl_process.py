@@ -454,8 +454,8 @@ def validate_wrapper_simulation(
             'VHDL validation supports only data_memory_width=32: '
             'verification_top.vhd and memory.vhd have fixed 32-bit data ports'
         )
-    if data_memory_file is not None and (not second_memory or is_vhdl):
-        raise ValueError('data_memory_file requires second_memory=True and is_vhdl=False')
+    if data_memory_file is not None and not second_memory:
+        raise ValueError('data_memory_file requires second_memory=True')
     directed_vhdl = vhdl_expected_ack_events is not None or vhdl_final_write is not None
     if directed_vhdl:
         if not is_vhdl:
@@ -524,6 +524,9 @@ def validate_wrapper_simulation(
             f'Signature test memory file does not exist: {test_memory}', vcd_path=vcd_path,
         )
     test_data_memory = Path(data_memory_file).resolve() if data_memory_file is not None else None
+    if is_vhdl and test_data_memory is not None and any(
+            char in str(test_data_memory) for char in '"\r\n'):
+        raise ValueError('VHDL data_memory_file path contains an invalid character')
     if test_data_memory is not None and not test_data_memory.is_file():
         return _result(
             cpu_name, wrapper, config_path, 'missing_memory_file', 'setup',
@@ -544,6 +547,18 @@ def validate_wrapper_simulation(
 
         rendered_verification_top = build_path / 'verification_top.vhd'
         rendered_text = _render_vhdl_verification_top(second_memory)
+        if test_data_memory is not None:
+            second_instance = 'SecondMemory : entity work.Memory'
+            image_token = 'MEMORY_FILE => "",'
+            instance_at = rendered_text.find(second_instance)
+            if (rendered_text.count(second_instance) != 1 or instance_at < 0
+                    or rendered_text[instance_at:].count(image_token) != 1):
+                raise ValueError('Expected one SecondMemory empty MEMORY_FILE token')
+            rendered_text = (
+                rendered_text[:instance_at]
+                + rendered_text[instance_at:].replace(
+                    image_token, f'MEMORY_FILE => "{test_data_memory}",', 1)
+            )
         if vhdl_generics:
             assignments = []
             for name, value in vhdl_generics.items():
