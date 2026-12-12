@@ -1,0 +1,79 @@
+{
+  "commands": [
+    {
+      "argv": [
+        "verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--trace",
+        "--no-assert",
+        "--timing",
+        "--bbox-unsup",
+        "-Wno-fatal",
+        "-DSIMULATION",
+        "-DSYNTHESIS",
+        "-DSYNTH",
+        "-DEN_EXCEPT",
+        "-DEN_RVZICSR",
+        "-Wall",
+        "-Wno-PROCASSWIRE",
+        "-Wno-UNOPTFLAT",
+        "-Wno-IMPLICIT",
+        "-Wno-TIMESCALEMOD",
+        "-Wno-UNUSED",
+        "-Wno-EOFNEWLINE",
+        "-Wno-DECLFILENAME",
+        "-Wno-DEFOVERRIDE",
+        "-Wno-PINCONNECTEMPTY",
+        "-Wno-PINMISSING",
+        "-Wno-WIDTHEXPAND",
+        "-Wno-IMPLICITSTATIC",
+        "-Wno-MODDUP",
+        "-Wno-style",
+        "-Wno-BLKANDNBLK",
+        "-Wno-SYMRSVDWORD",
+        "-Wno-STMTDLY",
+        "-Wno-SELRANGE",
+        "--top-module",
+        "verification_top",
+        "--quiet",
+        "--Mdir",
+        "build",
+        "/tmp/wrapper-p2c-real-include-guard/internal/soc_main.cpp",
+        "/var/tmp/wrapper-source-uijg8fuh/source/top.sv",
+        "/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/build/verification_top.sv",
+        "/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/.wrapper-candidate-zfucl9u4/chip.sv",
+        "/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/build/memory.sv",
+        "/tmp/wrapper-p2c-real-include-guard/internal/axi4_to_wishbone.sv",
+        "/tmp/wrapper-p2c-real-include-guard/internal/axi4lite_to_wishbone.sv",
+        "/tmp/wrapper-p2c-real-include-guard/internal/ahblite_to_wishbone.sv",
+        "-I/var/tmp/wrapper-source-uijg8fuh/source/selected",
+        "-I/var/tmp/wrapper-source-uijg8fuh/source",
+        "-I/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/.wrapper-candidate-zfucl9u4",
+        "-CFLAGS",
+        "-std=c++17"
+      ],
+      "cwd": "/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/build",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/build/build/Vverification_top",
+        "+MEMORY_HEX=/tmp/wrapper-p2c-real-include-guard/internal/memory.hex"
+      ],
+      "cwd": "/tmp/pytest-of-gabcro/pytest-278/test_real_private_preprocess_a0/build",
+      "returncode": 0
+    }
+  ],
+  "validator": [
+    {
+      "status": "pass",
+      "stage": "runtime",
+      "signature_found": true,
+      "smoke_only": true,
+      "reason": "Signature found (smoke-only/signature-only); trace-level consistency evidence (ordered transactions + end-of-sim marker); not protocol validation."
+    }
+  ],
+  "private_source": "/var/tmp/wrapper-source-uijg8fuh/source"
+}
