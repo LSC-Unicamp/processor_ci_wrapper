@@ -15,7 +15,7 @@ from test_p4a_axi4lite_generated_sv_dual_smoke import CHANNELS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "7180a9b29a834dbb8ad4e3568aad40fd305e2fff6db1929d0fe2f35252657a52",
+    "main.py": "ebb3fae15b18d0b6bc5cafac12e9c774f4faa3b32059707c0916e5d4b8c0200c",
     "core/make_wrapper.py": "08453d2ad1d3738f0c703fdf8875d4a1c191ecad60817f73e6cc85e138cd6be8",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_sv.j2": "24adb04934e9a4371d361797e46bbbe5adedb7c0c5da3733eb2a84a03d498b90",
