@@ -1,4 +1,4 @@
-"""Observe one held VHDL simple-AXI4 read response after WB data release."""
+"""Compare legacy and opt-in held VHDL simple-AXI4 read responses."""
 
 import hashlib
 import shutil
@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
-ADAPTER_SHA256 = "60e104269a9ddd676cd26ffa893e865fe67bfa8d54fcdbfefb64bf67b589e8db"
+ADAPTER_SHA256 = "37c717153d5e495ee708a3c8a570c5400ee34a9c19b9c786fdfe6047a313d28e"
 
 BENCH = r"""
 library ieee;
@@ -19,6 +19,7 @@ use ieee.std_logic_1164.all;
 use std.env.all;
 
 entity tb_simple_axi_read_hold is
+  generic (OPT_IN : boolean := false);
 end entity;
 
 architecture sim of tb_simple_axi_read_hold is
@@ -35,6 +36,7 @@ architecture sim of tb_simple_axi_read_hold is
   signal request_count, ack_count : integer := 0;
 begin
   dut : entity work.axi4_to_wishbone_simple
+    generic map (HOLD_READ_DATA_OPT_IN => OPT_IN)
     port map (
       clk => clk, rst_n => rst_n,
       AXI_AWID => (others => '0'), AXI_AWADDR => (others => '0'),
@@ -116,12 +118,25 @@ begin
     tick; -- ACK consumed; sink releases WB data after request drops
     assert request_count = 1 and ack_count = 1 and wb_cyc = '0' and
            rvalid = '1' and rid = "0011" and rresp = "00" and
-           wb_rdata = x"DEADBEEF" and rdata = x"DEADBEEF" and rready = '0'
-      report "source-derived held-read data divergence not observed" severity failure;
-    report "VHDL_SIMPLE_AXI_READ_MISMATCH expected=0x11223344 actual=0xDEADBEEF requests=1 acks=1" severity note;
+           wb_rdata = x"DEADBEEF" and rready = '0'
+      report "held-read setup mismatch" severity failure;
+    if OPT_IN then
+      assert rdata = x"11223344"
+        report "opt-in RDATA did not retain ACK value" severity failure;
+      report "VHDL_SIMPLE_AXI_READ_HOLD_PASS expected=0x11223344 actual=0x11223344 requests=1 acks=1" severity note;
+    else
+      assert rdata = x"DEADBEEF"
+        report "legacy held-read data divergence not observed" severity failure;
+      report "VHDL_SIMPLE_AXI_READ_MISMATCH expected=0x11223344 actual=0xDEADBEEF requests=1 acks=1" severity note;
+    end if;
     tick; -- RREADY still low; the divergent data remains exposed
-    assert rvalid = '1' and rdata = x"DEADBEEF" and ack_count = 1
-      report "held-response observation changed" severity failure;
+    assert rvalid = '1' and ack_count = 1
+      report "held-response validity changed" severity failure;
+    if OPT_IN then
+      assert rdata = x"11223344" report "opt-in held RDATA changed" severity failure;
+    else
+      assert rdata = x"DEADBEEF" report "legacy held RDATA changed" severity failure;
+    end if;
     rready <= '1';
     tick; -- response consumed
     assert rvalid = '0' and request_count = 1 and ack_count = 1
@@ -138,7 +153,7 @@ end architecture;
 """
 
 
-def test_vhdl_simple_axi4_read_data_changes_under_held_response():
+def test_vhdl_simple_axi4_read_data_legacy_and_optin():
     digest = hashlib.sha256(ADAPTER.read_bytes()).hexdigest()
     assert digest == ADAPTER_SHA256, f"simple VHDL AXI4 source pin changed: {digest}"
     ghdl = shutil.which("ghdl")
@@ -148,18 +163,22 @@ def test_vhdl_simple_axi4_read_data_changes_under_held_response():
         work = Path(directory)
         bench = work / "tb_simple_axi_read_hold.vhd"
         bench.write_text(BENCH)
-        commands = (
+        setup_commands = (
             [ghdl, "-a", "--std=08", str(ADAPTER), str(bench)],
             [ghdl, "-e", "--std=08", "tb_simple_axi_read_hold"],
-            [ghdl, "-r", "--std=08", "tb_simple_axi_read_hold",
-             "--assert-level=error", "--stop-time=100ns"],
         )
-        for command in commands:
+        for command in setup_commands:
             result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=30)
             assert result.returncode == 0, f"{command!r}\n{result.stdout}\n{result.stderr}"
-            if "-r" in command:
-                assert (
-                    "VHDL_SIMPLE_AXI_READ_MISMATCH expected=0x11223344 "
-                    "actual=0xDEADBEEF requests=1 acks=1"
-                ) in result.stdout
+        for selected, marker in (
+            ("false", "VHDL_SIMPLE_AXI_READ_MISMATCH expected=0x11223344 "
+             "actual=0xDEADBEEF requests=1 acks=1"),
+            ("true", "VHDL_SIMPLE_AXI_READ_HOLD_PASS expected=0x11223344 "
+             "actual=0x11223344 requests=1 acks=1"),
+        ):
+            command = [ghdl, "-r", "--std=08", "tb_simple_axi_read_hold",
+                       f"-gOPT_IN={selected}", "--assert-level=error", "--stop-time=100ns"]
+            result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=30)
+            assert result.returncode == 0, f"{command!r}\n{result.stdout}\n{result.stderr}"
+            assert marker in result.stdout
     assert hashlib.sha256(ADAPTER.read_bytes()).hexdigest() == ADAPTER_SHA256

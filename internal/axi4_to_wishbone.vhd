@@ -6,7 +6,8 @@ entity axi4_to_wishbone_simple is
   generic (
     ADDR_WIDTH : natural := 32;
     DATA_WIDTH : natural := 32;
-    ID_WIDTH   : natural := 4
+    ID_WIDTH   : natural := 4;
+    HOLD_READ_DATA_OPT_IN : boolean := false
   );
   port (
     clk   : in  std_logic;
@@ -88,6 +89,7 @@ architecture rtl of axi4_to_wishbone_simple is
   --------------------------------------------------------------------------
   signal addr_reg  : std_logic_vector(ADDR_WIDTH-1 downto 0);
   signal wdata_reg : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal rdata_reg : std_logic_vector(DATA_WIDTH-1 downto 0);
   signal wstrb_reg : std_logic_vector((DATA_WIDTH/8)-1 downto 0);
   signal id_reg    : std_logic_vector(ID_WIDTH-1 downto 0);
 
@@ -120,7 +122,11 @@ begin
 
     AXI_RVALID <= '0';
     AXI_RRESP  <= "00";
-    AXI_RDATA  <= WB_RDATA;
+    if HOLD_READ_DATA_OPT_IN and state = WB_READ_RESP then
+      AXI_RDATA <= rdata_reg;
+    else
+      AXI_RDATA <= WB_RDATA;
+    end if;
     AXI_RID    <= id_reg;
 
     WB_CYC   <= '0';
@@ -202,6 +208,7 @@ begin
 
       addr_reg  <= (others => '0');
       wdata_reg <= (others => '0');
+      rdata_reg <= (others => '0');
       wstrb_reg <= (others => '0');
       id_reg    <= (others => '0');
 
@@ -213,6 +220,10 @@ begin
       AXI_ARREADY <= '0';
       AXI_AWREADY <= '0';
       AXI_WREADY  <= '0';
+
+      if state = WB_READ and WB_ACK = '1' then
+        rdata_reg <= WB_RDATA;
+      end if;
 
       if state = IDLE then
 
