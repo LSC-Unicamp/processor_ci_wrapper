@@ -1,0 +1,9 @@
+# P4-A VHDL AXI4-Lite opt-in 64-bit lane check, 2026-12-12
+
+The focused fixture pins `internal/axi4lite_to_wishbone.vhd` at SHA-256 `5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b`. It instantiates `DECOUPLED_WRITE_OPT_IN=true`, `ADDR_WIDTH=32`, and `DATA_WIDTH=64` with a synthetic AXI4-Lite master and independent one-word 64-bit Wishbone sink. The sink ACKs after two stable falling-edge request samples and applies the observed eight-bit byte mask to its own storage. No adapter or existing test was edited.
+
+The operation writes `0xAABBCCDDEEFF0011` at aligned byte address `0x1000` with `WSTRB=0xA5` over initial storage `0x1122334455667788`, then reads the same address. Selected lanes 7, 5, 2, and 0 yield expected stored/read `0xAA22CC4455FF7711`. The master sends AW before W, changes both live buses after their handshakes, and checks that the selected WB address, 64-bit data and eight-bit SEL stay stable through the delayed ACK. It checks one write and one read request/ACK, no early response, and B/R VALID hold while READY is low before one consumption each. The VHDL adapter launches the saved write on the rising edge after both channel captures; the fixture asserts that phase explicitly.
+
+`python -m pytest -q tests/test_p4a_axi4lite_vhdl_64bit.py` passed: one GHDL 6.0.0 VHDL-2008 analysis, one elaboration and one short simulation. The run emitted `AXI64_PASS stored=AA22CC4455FF7711 read=AA22CC4455FF7711 sel=A5`; its edge and count assertions passed. `python -m py_compile` and whitespace checks passed. No earlier compile or simulation attempt failed.
+
+This is one aligned address, one mask, one write/read order and one selected 64-bit opt-in path. Other masks, address alignments, concurrent channels, errors, reset phases, production selection, CFG-02 and full AXI4-Lite/P4-A support remain open.
