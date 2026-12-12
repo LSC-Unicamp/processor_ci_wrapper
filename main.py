@@ -489,9 +489,13 @@ def build_wrapper(
         if patch_path is None:
             raise ValueError('Typed VHDL binding requires an authored patch')
         manifest_path = Path(typed_vhdl_binding).resolve(strict=True)
-        manifest = load_typed_vhdl_binding_manifest(manifest_path)
         selected = Path(vhdl_overlay).resolve(strict=True)
         neutral = Path(neutral_core_config).resolve(strict=True)
+        typed_input_hashes = {
+            path: hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in (neutral, manifest_path, selected)
+        }
+        manifest = load_typed_vhdl_binding_manifest(manifest_path)
         revision = subprocess.run(
             ['git', 'rev-parse', 'HEAD'], cwd=resolved_processor_path,
             capture_output=True, text=True, check=True,
@@ -528,10 +532,7 @@ def build_wrapper(
             legacy_config=config_path, neutral_config=neutral, patch=patch_path,
         )
         _check_typed_overlay_port_map(selected, receipt.port_map)
-        typed_input_hashes = {
-            path: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in (neutral, manifest_path, selected)
-        }
+        assert_input_hashes(typed_input_hashes)
     if f03x_checked_binding:
         if processor != 'F03x' or config_data.get('top_module') != 'klessydra_f0_3th_core':
             raise ValueError('F03x checked binding requires F03x selected klessydra_f0_3th_core')

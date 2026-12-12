@@ -100,6 +100,28 @@ class TypedInputRehashTests(unittest.TestCase):
                     self.assertEqual(OVERLAY.read_bytes(), self.original['overlay'])
                     path.write_bytes(self.original[name])
 
+    def test_preflight_drift_rejects_before_staging(self):
+        real_consume = main.consume_typed_vhdl_binding
+        for name, path in self.inputs.items():
+            with self.subTest(name=name):
+                def consume_then_mutate(*args, **kwargs):
+                    receipt = real_consume(*args, **kwargs)
+                    path.write_bytes(self.original[name] + b'\n')
+                    return receipt
+
+                with mock.patch.object(main, 'consume_typed_vhdl_binding',
+                                       side_effect=consume_then_mutate), \
+                        mock.patch.object(main, '_build_wrapper') as build, \
+                        mock.patch.object(main.os, 'replace') as promote:
+                    with self.assertRaisesRegex(RuntimeError,
+                                                'Canonical preparation input changed'):
+                        main.build_wrapper(**self.kwargs)
+                build.assert_not_called()
+                promote.assert_not_called()
+                self.assertEqual(self.known_good.read_bytes(), b'known-good wrapper\n')
+                self.assertEqual(list(self.root.glob('.wrapper-candidate-*')), [])
+                path.write_bytes(self.original[name])
+
     def test_unchanged_inputs_promote_exact_overlay(self):
         def stage(**kwargs):
             self.assertIsNotNone(kwargs['typed_receipt'])
