@@ -1,0 +1,27 @@
+{
+  "compile_argv": [
+    "ghdl",
+    "-i",
+    "--std=08",
+    "--work=work",
+    "--workdir=/tmp/wrapper-t02x-sink-cli-run/build",
+    "-P/tmp/wrapper-t02x-sink-cli-run/build",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/PKG_RiscV_Klessydra_thread_parameters.vhd",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/PKG_RiscV_Klessydra.vhd",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/STR-Klessydra_top.vhd",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/RTL-Processing_Pipeline.vhd",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/RTL-Program_Counter_unit.vhd",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/RTL-CSR_Unit.vhd",
+    "/var/tmp/wrapper-source-v9kqa413/source/klessydra-t0-2th/RTL-Debug_Unit.vhd",
+    "/tmp/wrapper-t02x-sink-cli-run/.wrapper-candidate-7101m6p0/T02x.vhd",
+    "/tmp/wrapper-t02x-sink-cli-run/build/t02x_bundled_memory.vhd",
+    "/tmp/wrapper-t02x-sink-cli-run/build/verification_top.vhd",
+    "/tmp/wrapper-t02x-sink-cli-run/build/verification_tb.vhd"
+  ],
+  "compiled_memory_path": "/tmp/wrapper-t02x-sink-cli-run/build/t02x_bundled_memory.vhd",
+  "memory_path": "/tmp/wrapper-t02x-sink-cli-requal/internal/memory.vhd",
+  "memory_sha256": "a476936d633c9620468a414ad440c6e051dfb06aa87578e05e0bc150d60e783d",
+  "rendered_top_sha256": "54285d05f4945e118fcd4c069d96edbbc783bb38c48c54f26342f15ffab3b3a7",
+  "scope": "selected T02x bundled VHDL verification memory only",
+  "top_template_sha256": "08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc"
+}
