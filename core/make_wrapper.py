@@ -1264,6 +1264,14 @@ def generate_wrapper(
                         axi4_lite_adapter_vhd, 'u_AXI4Lite_to_Wishbone :')
                     data_decl, data_instance = selected_instance(
                         axi4_lite_data_adapter_vhd, 'u_data_AXI4Lite_to_Wishbone :')
+                    for old, new, instance in (
+                        ("wb_err_i => '0'", 'wb_err_i => core_err', core_instance),
+                        ("wb_err_i => '0'", 'wb_err_i => data_mem_err', data_instance),
+                    ):
+                        if instance.count(old) != 1:
+                            raise ValueError('VHDL AXI-Lite dual error binding changed')
+                    core_instance = core_instance.replace("wb_err_i => '0'", 'wb_err_i => core_err', 1)
+                    data_instance = data_instance.replace("wb_err_i => '0'", 'wb_err_i => data_mem_err', 1)
                     adapter_declarations = core_decl + '\n' + data_decl
                     adapter = ('DATA_ACLK <= clk_core;\n'
                                'DATA_ARESETN <= not rst_core;\n'
@@ -1336,6 +1344,8 @@ def generate_wrapper(
             'processor_instance': processor_instance,
             'bus_type': bus_type,
             'second_memory': second_memory,
+            'vhdl_dual_error_ports': is_vhdl and bus_type == 'AXI-Lite'
+                and second_memory and decoupled_write_opt_in,
             'bus_adapter': adapter,
             'bus_adapter_declarations': adapter_declarations,
             'signal_mappings': signal_mappings,
