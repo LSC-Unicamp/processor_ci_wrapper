@@ -388,6 +388,31 @@ def _regular_validation_source_digest(source: Path) -> str:
         raise RuntimeError(f'Resolved validation RTL source is missing or not a regular file: {source}') from exc
 
 
+def _regular_candidate_digest(candidate: Path) -> str:
+    """Hash staged wrapper bytes without accepting a final symlink."""
+    try:
+        fd = os.open(candidate, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, 'rb') as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                raise RuntimeError(f'Staged wrapper candidate is not a regular file: {candidate}')
+            return hashlib.sha256(file.read()).hexdigest()
+    except OSError as exc:
+        raise RuntimeError(f'Staged wrapper candidate is missing or not a regular file: {candidate}') from exc
+
+
+def _validate_staged_wrapper(candidate: Path, snapshots: dict[Path, str] | None,
+                             *args, **kwargs) -> None:
+    """Bind the candidate bytes seen by a public validator to promotion."""
+    if snapshots is None:
+        simulate_to_check(*args, **kwargs)
+        return
+    before = _regular_candidate_digest(candidate)
+    simulate_to_check(*args, **kwargs)
+    if _regular_candidate_digest(candidate) != before:
+        raise RuntimeError(f'Staged wrapper candidate changed during validation: {candidate}')
+    snapshots[candidate] = before
+
+
 def _strict_preflight_output_is_vhdl(config_data: dict,
                                      override_hdl_type: bool) -> bool:
     """Mirror the deterministic HDL-type selection of ``_build_wrapper``.
@@ -594,6 +619,7 @@ def build_wrapper(
         source_root = resolved_processor_path
         resolved_source_hashes: dict[Path, str] = {}
         generated_validation_sources: set[Path] = set()
+        candidate_validation_hashes: dict[Path, str] = {}
         if needs_preparation:
             source_temp = preparation_scope.enter_context(
                 tempfile.TemporaryDirectory(prefix='wrapper-source-', dir='/var/tmp')
@@ -627,6 +653,7 @@ def build_wrapper(
                 preparation_output=Path(staging) if needs_preparation else None,
                 resolved_source_hashes=resolved_source_hashes,
                 generated_validation_sources=generated_validation_sources,
+                candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
             )
         finally:
@@ -639,6 +666,8 @@ def build_wrapper(
                 f'Expected exactly one validated wrapper artifact for {processor}, '
                 f'found {len(candidates)}'
             )
+        if candidate_validation_hashes and set(candidate_validation_hashes) != {candidates[0]}:
+            raise RuntimeError('Expected exactly one validated wrapper candidate snapshot')
         assert_input_hashes(canonical_hashes)
         if receipt is not None:
             if hashlib.sha256(candidates[0].read_bytes()).hexdigest() != receipt.wrapper_sha256:
@@ -650,6 +679,9 @@ def build_wrapper(
             current_digest = _regular_validation_source_digest(source)
             if current_digest != digest:
                 raise RuntimeError(f'Resolved validation RTL source changed: {source}')
+        if (candidate_validation_hashes and
+                _regular_candidate_digest(candidates[0]) != candidate_validation_hashes[candidates[0]]):
+            raise RuntimeError(f'Staged wrapper candidate changed before promotion: {candidates[0]}')
         os.replace(candidates[0], output_dir / candidates[0].name)
 
 
@@ -674,6 +706,7 @@ def _build_wrapper(
     strict_mapping: bool = False,
     resolved_source_hashes: dict[Path, str] | None = None,
     generated_validation_sources: set[Path] | None = None,
+    candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
 ) -> None:
     logging.info('Reading processor configuration...')
@@ -863,7 +896,7 @@ def _build_wrapper(
         shutil.copyfile(selected_sv_overlay, rendered)
         if hashlib.sha256(rendered.read_bytes()).hexdigest() != PINNED_SV_OVERLAYS[processor][1]:
             raise ValueError(f'Pinned SV overlay changed while rendering {processor}')
-        simulate_to_check(
+        _validate_staged_wrapper(rendered, candidate_validation_hashes,
             processor, simulation_files, include_flags, output,
             second_memory=True, is_vhdl=False,
             extra_flags=extra_flags + config_data.get('simulation_extra_flags', []),
@@ -893,7 +926,7 @@ def _build_wrapper(
         }
         if selected_vhdl_generics:
             vhdl_kwargs['vhdl_generics'] = selected_vhdl_generics
-        simulate_to_check(
+        _validate_staged_wrapper(rendered, candidate_validation_hashes,
             processor, simulation_files, include_flags, output,
             second_memory=overlay_second_memory, is_vhdl=True,
             extra_flags=extra_flags + simulation_extra_flags,
@@ -1033,7 +1066,8 @@ def _build_wrapper(
         vhdl_library_kwargs['vhdl_source_libraries'] = vhdl_source_libraries
         if config_data.get('language_version'):
             vhdl_library_kwargs['vhdl_standard'] = config_data['language_version']
-    simulate_to_check(
+    _validate_staged_wrapper(Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}',
+        candidate_validation_hashes,
         processor,
         simulation_files,
         include_flags,
