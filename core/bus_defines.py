@@ -321,6 +321,10 @@ logic [3:0]  AXI_AWID;
 logic [31:0] AXI_AWADDR;
 logic        AXI_AWVALID;
 logic        AXI_AWREADY;
+logic [31:0] AXI_WDATA;
+logic [3:0]  AXI_WSTRB;
+logic        AXI_WVALID;
+logic        AXI_WREADY;
 logic [3:0]  AXI_BID;
 logic [1:0]  AXI_BRESP;
 logic        AXI_BVALID;
@@ -379,6 +383,10 @@ logic [3:0]  DATA_AXI_AWID;
 logic [31:0] DATA_AXI_AWADDR;
 logic        DATA_AXI_AWVALID;
 logic        DATA_AXI_AWREADY;
+logic [31:0] DATA_AXI_WDATA;
+logic [3:0]  DATA_AXI_WSTRB;
+logic        DATA_AXI_WVALID;
+logic        DATA_AXI_WREADY;
 logic [3:0]  DATA_AXI_BID;
 logic [1:0]  DATA_AXI_BRESP;
 logic        DATA_AXI_BVALID;
@@ -397,7 +405,7 @@ axi4_to_wishbone_simple #(
     .ADDR_WIDTH           (32),
     .DATA_WIDTH           (32),
     .ID_WIDTH             (4)
-) u_axi4_to_wishbone_simple (
+) u_data_axi4_to_wishbone_simple (
     .clk                  (clk_core),                      // 1 bit
     .rst_n                (~rst_core),                     // 1 bit
     .AXI_AWID             (DATA_AXI_AWID),                 // ? bits
