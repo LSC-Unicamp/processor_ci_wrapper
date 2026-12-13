@@ -38,6 +38,20 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def stable_source_pins(pins: dict[str, str], repository_root: Path) -> dict[str, str]:
+    """Compare repository files by role while retaining exact external paths."""
+    stable = {}
+    for name, digest in pins.items():
+        path = Path(name)
+        try:
+            role = f'wrapper/{path.relative_to(repository_root)}'
+        except ValueError:
+            role = str(path)
+        assert role not in stable
+        stable[role] = digest
+    return stable
+
+
 def observed_bridge() -> str:
     source = native.WRAPPER.read_text()
     assert source.count('endmodule') == 1
@@ -87,7 +101,11 @@ def test_saved_real_run_replays_accepted_responses_and_terminal_gprs():
     pins = preflight()
     assert sha(SAVED) == SAVED_SHA256
     saved = json.loads(SAVED.read_text())
-    assert saved['source_pins'] == pins
+    assembly_paths = [Path(path) for path in saved['source_pins']
+                      if path.endswith('/tests/fixtures/p1c_pico_alu_raw.S')]
+    assert len(assembly_paths) == 1
+    saved_root = assembly_paths[0].parents[2]
+    assert stable_source_pins(saved['source_pins'], saved_root) == stable_source_pins(pins, ROOT)
     archive = ROOT / 'docs/p1c-pico-alu-raw-2026-12-13.stdout.gz'
     assert sha(archive) == saved['stdout_gz_sha256']
     stdout = gzip.decompress(archive.read_bytes())
