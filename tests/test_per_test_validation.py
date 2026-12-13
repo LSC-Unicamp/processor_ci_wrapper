@@ -1,6 +1,7 @@
 """Bounded P1-D case isolation against the existing signature validator."""
 
 import hashlib
+import json
 import shutil
 import tempfile
 import unittest
@@ -8,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from core.per_test_validation import TestCase, run_per_test_validation
+from core.hdl_process import _result
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +22,60 @@ def digest(path):
 
 
 class PerTestValidationTests(unittest.TestCase):
+    def test_opt_in_versioned_batch_report_preserves_per_case_evidence(self):
+        with tempfile.TemporaryDirectory(prefix='wrapper-per-test-report-') as temp:
+            root = Path(temp)
+            wrapper = root / 'wrapper.sv'
+            source = root / 'core.sv'
+            image = root / 'image.hex'
+            wrapper.write_text('module processorci_top; endmodule\n')
+            source.write_text('module core; endmodule\n')
+            image.write_bytes(b'00000013\n')
+            results = (
+                _result('p', str(wrapper), None, 'pass', 'runtime', 'signature only',
+                        smoke_only=True, signature_found=True),
+                _result('p', str(wrapper), None, 'compile_error', 'compile', 'bad source',
+                        signature_found=False, command=['verilator', '--build']),
+            )
+            report_path = root / 'batch.json'
+            with mock.patch('core.per_test_validation.validate_wrapper_simulation',
+                            side_effect=results) as validator:
+                run_per_test_validation(
+                    (TestCase('smoke', image, 10, 20), TestCase('broken', image, 30, 40)),
+                    cpu_name='p', files_list=[str(source)], include_flags=[],
+                    wrapper_path=wrapper, build_dir=root / 'builds',
+                    report_path=report_path)
+            self.assertEqual(validator.call_count, 2)
+            report = json.loads(report_path.read_text())
+            self.assertEqual(report['schema_version'], 'per-test-validation/v1')
+            self.assertEqual(report['selected_source_sha256'][str(wrapper)], digest(wrapper))
+            self.assertEqual(report['selected_source_sha256'][str(source)], digest(source))
+            self.assertEqual([row['test_id'] for row in report['cases']], ['smoke', 'broken'])
+            self.assertEqual([row['report']['status_level'] for row in report['cases']],
+                             ['smoke', 'failed'])
+            self.assertEqual(report['cases'][1]['report']['command'], ['verilator', '--build'])
+            self.assertEqual(report['first_failure']['test_id'], 'broken')
+            self.assertEqual(report['cases'][0]['instruction_sha256'], digest(image))
+            with self.assertRaisesRegex(ValueError, 'refusing to replace'):
+                run_per_test_validation(
+                    (TestCase('again', image, 10, 20),), cpu_name='p',
+                    files_list=[str(source)], include_flags=[], wrapper_path=wrapper,
+                    build_dir=root / 'another', report_path=report_path)
+            self.assertFalse((root / 'another').exists())
+
+            def change_source(**kwargs):
+                wrapper.write_text('module processorci_top; wire changed; endmodule\n')
+                return results[0]
+
+            with mock.patch('core.per_test_validation.validate_wrapper_simulation',
+                            side_effect=change_source):
+                run_per_test_validation(
+                    (TestCase('drift', image, 10, 20),), cpu_name='p',
+                    files_list=[str(source)], include_flags=[], wrapper_path=wrapper,
+                    build_dir=root / 'drift-build', report_path=root / 'drift.json')
+            drift = json.loads((root / 'drift.json').read_text())
+            self.assertEqual(drift['first_failure']['stage'], 'source_recheck')
+
     @unittest.skipUnless(shutil.which("verilator"), "Verilator unavailable")
     def test_real_signature_smoke_and_missing_are_isolated(self):
         good_wrapper = FIXTURES / "known_good" / "processorci_top.sv"

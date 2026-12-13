@@ -1,0 +1,5 @@
+# P1-D opt-in per-case report
+
+`run_per_test_validation` now accepts an optional `report_path`. Omission preserves its existing return value and commands. Selection pins regular wrapper, source and optional config files before any case runs. The versioned `per-test-validation/v1` JSON records their SHA-256 values, each case's private build directory, timeout, cycle limit and staged instruction/data image hashes, plus the existing `validation-report/v1` projection of that case's result. It identifies the first failed or unknown result and reports a selected-source change found after the batch as `source_recheck`. An existing report is never overwritten.
+
+The focused pure check ran one smoke and one compile-error case through the opt-in path, verified ordered per-case records and first failure, rejected report replacement before staging, and flagged a mutated wrapper after a mocked run. The directly implicated strict per-case checks also passed. No HDL job was repeated for this output-only path. The test does not make a smoke result directed or establish full ACT workload coverage; P1-D remains Open under the frozen criteria.

@@ -6,6 +6,8 @@ Each case receives a byte snapshot of its memory images before any case runs.
 """
 
 from dataclasses import dataclass
+import hashlib
+import json
 from pathlib import Path
 import re
 from collections.abc import Mapping, Sequence
@@ -13,6 +15,8 @@ from collections.abc import Mapping, Sequence
 from core.hdl_process import (EXPECTED_SIGNATURE, _STRICT_FORBIDDEN_CALLER_TOKENS,
                               _strict_forbidden_caller_define, validate_wrapper_simulation)
 from core.vhdl_response_oracle import VhdlAckEvent
+from core.validation_report import from_legacy_result
+from core.contract_json import contract_to_json
 
 
 _SAFE_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*\Z", re.ASCII)
@@ -50,6 +54,7 @@ def run_per_test_validation(
     vhdl_generics: dict[str, object] | None = None,
     vhdl_source_libraries: Sequence[str | None] | None = None,
     vhdl_standard: str | None = None,
+    report_path: str | Path | None = None,
 ) -> dict[str, dict]:
     """Run preflighted cases in deterministic child builds, keyed by test ID.
 
@@ -152,6 +157,20 @@ def run_per_test_validation(
                 raise ValueError(f"Expected ACK plan must include signature and end with the selected completion write for {case.test_id!r}")
         prepared.append(case)
 
+    selected_sources: dict[str, str] = {}
+    report_target = None
+    if report_path is not None:
+        if not isinstance(report_path, (str, Path)):
+            raise ValueError('report_path must be a path')
+        report_target = Path(report_path).resolve()
+        if report_target.exists():
+            raise ValueError('refusing to replace an existing per-test report')
+        for selected in (wrapper_path, *files_list, *((config_path,) if config_path is not None else ())):
+            path = Path(selected)
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f'per-test report source must be a regular file: {path}')
+            selected_sources[str(path.resolve())] = hashlib.sha256(path.read_bytes()).hexdigest()
+
     # Capture the whole batch before the first simulator invocation. Otherwise
     # an earlier case (or a concurrent writer) can change the image used by a
     # later case even though the two build directories are distinct.
@@ -209,4 +228,34 @@ def run_per_test_validation(
             vhdl_final_write=case.vhdl_final_write,
             vhdl_completion_on_signature=case.vhdl_completion_on_signature,
         )
+    if report_target is not None:
+        first_failure = None
+        rows = []
+        for case, instruction, data in snapshots:
+            result = results[case.test_id]
+            projected = json.loads(contract_to_json(from_legacy_result(result)))
+            if first_failure is None and projected['status_level'] in ('failed', 'unknown'):
+                first_failure = {'test_id': case.test_id, 'status_level': projected['status_level'],
+                                 'stage': projected['stage'], 'reason': projected['reason']}
+            rows.append({
+                'test_id': case.test_id,
+                'build_dir': str(root / case.test_id),
+                'timeout': case.timeout,
+                'simulation_cycles': case.simulation_cycles,
+                'instruction_sha256': hashlib.sha256(instruction).hexdigest(),
+                'data_sha256': hashlib.sha256(data).hexdigest() if data is not None else None,
+                'report': projected,
+            })
+        for selected, expected_hash in selected_sources.items():
+            path = Path(selected)
+            if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
+                first_failure = {'test_id': None, 'status_level': 'unknown',
+                                 'stage': 'source_recheck', 'reason': f'selected source changed: {selected}'}
+                break
+        payload = {'schema_version': 'per-test-validation/v1',
+                   'simulation_mode': simulation_mode,
+                   'selected_source_sha256': selected_sources,
+                   'cases': rows, 'first_failure': first_failure}
+        report_target.parent.mkdir(parents=True, exist_ok=True)
+        report_target.write_text(json.dumps(payload, sort_keys=True, indent=2) + '\n')
     return results
