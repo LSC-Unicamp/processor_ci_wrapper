@@ -46,6 +46,35 @@ def test_t06_retired_beq_jal_destinations_and_jalr_link_fail_closed():
     assert breadth.compare_retired_control_flow([row(0x100, 0x0080006f)])[
         'first_mismatch']['kind'] == 'unpaired_control_transfer'
 
+    with_target = copy.deepcopy(retired)
+    with_target[3]['rs1_rdata'] = '00000400'
+    with_target[3]['pc_wdata'] = '00000400'
+    checked_target = breadth.compare_retired_control_flow(with_target)
+    assert checked_target['first_mismatch'] is None
+    assert checked_target['counts']['jalr_targets_checked'] == 1
+    assert checked_target['jalr_target'] == 'checked'
+    changed_base = copy.deepcopy(with_target)
+    changed_base[3]['rs1_rdata'] = '00000404'
+    assert breadth.compare_retired_control_flow(changed_base)['first_mismatch']['kind'] == 'jalr_destination'
+    changed_next = copy.deepcopy(with_target)
+    changed_next[3]['pc_wdata'] = '00000404'
+    assert breadth.compare_retired_control_flow(changed_next)['first_mismatch']['kind'] == 'jalr_destination'
+
+
+def test_t06_private_next_pc_records_bind_unique_retirement_order():
+    rows = [{'order': 1}, {'order': 2}]
+    breadth.attach_jalr_target_records(
+        'RVFI_NEXT:1,00000100,00000200\nRVFI_NEXT:2,00000300,00000400\n', rows)
+    assert rows == [{'order': 1, 'pc_wdata': '00000100', 'rs1_rdata': '00000200'},
+                    {'order': 2, 'pc_wdata': '00000300', 'rs1_rdata': '00000400'}]
+    with pytest.raises(RuntimeError, match='duplicate'):
+        breadth.attach_jalr_target_records(
+            'RVFI_NEXT:1,00000100,00000200\nRVFI_NEXT:1,00000100,00000200\n',
+            [{'order': 1}])
+    with pytest.raises(RuntimeError, match='count'):
+        breadth.attach_jalr_target_records('RVFI_NEXT:1,00000100,00000200\n',
+                                           [{'order': 1}, {'order': 2}])
+
 
 def test_i_sw_saved_response_and_full_sail_signature_with_mutants():
     package_path = breadth.PACKAGE_ROOT / 'I-sw-00.json'

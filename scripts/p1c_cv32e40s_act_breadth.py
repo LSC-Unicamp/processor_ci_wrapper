@@ -147,9 +147,24 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
     return manifest, cases, top, cpp, baseline_tohost, files, includes
 
 
-def observed_top(base: str, tohost: int) -> str:
+def observed_top(base: str, tohost: int, *, capture_jalr: bool = False) -> str:
     from run_act4_cv32e40s_rtl import COHERENT_MEMORY
     top = passive.monitor_top(map_private_top(base, COHERENT_MEMORY), tohost)
+    if capture_jalr:
+        top = replace_once(top,
+            'logic [31:0] rvfi_pc_mon, rvfi_insn_mon, rvfi_rd_wdata_mon;',
+            'logic [31:0] rvfi_pc_mon, rvfi_insn_mon, rvfi_rd_wdata_mon;\n'
+            '  logic [31:0] rvfi_pc_wdata_mon, rvfi_rs1_rdata_mon;')
+        top = replace_once(top,
+            '.rvfi_pc_rdata           ( rvfi_pc_mon ),',
+            '.rvfi_pc_rdata           ( rvfi_pc_mon ),\n'
+            '         .rvfi_pc_wdata           ( rvfi_pc_wdata_mon ),\n'
+            '         .rvfi_rs1_rdata          ( rvfi_rs1_rdata_mon ),')
+        top = replace_once(top,
+            'rvfi_rd_addr_mon, rvfi_rd_wdata_mon, |rvfi_mem_wmask_local);',
+            'rvfi_rd_addr_mon, rvfi_rd_wdata_mon, |rvfi_mem_wmask_local);\n'
+            '    $display("RVFI_NEXT:%0d,%08x,%08x", rvfi_order_mon,\n'
+            '      rvfi_pc_wdata_mon, rvfi_rs1_rdata_mon);')
     observer = r'''
   // Private edge receipt: each entry has request fields and coincident ACK/data.
   integer edge_tick = 0;
@@ -198,6 +213,26 @@ def parse_edge_records(stdout: str) -> dict:
     if len({item['address'] for item in final_words}) != len(final_words):
         raise RuntimeError('duplicate final memory word')
     return {'response_edges': edges, 'final_written_words': final_words}
+
+
+def attach_jalr_target_records(stdout: str, retired: list[dict]) -> None:
+    """Bind the private next-PC and rs1 records to every RVFI retirement."""
+    rows = {}
+    for line in stdout.splitlines():
+        if not line.startswith('RVFI_NEXT:'):
+            continue
+        order, pc_wdata, rs1_rdata = line[10:].split(',')
+        ordinal = int(order)
+        if ordinal in rows:
+            raise RuntimeError(f'duplicate RVFI next-PC record {ordinal}')
+        rows[ordinal] = (pc_wdata, rs1_rdata)
+    if len(rows) != len(retired):
+        raise RuntimeError(f'RVFI next-PC record count {len(rows)} != {len(retired)} retirements')
+    for entry in retired:
+        try:
+            entry['pc_wdata'], entry['rs1_rdata'] = rows[entry['order']]
+        except KeyError as error:
+            raise RuntimeError(f'missing RVFI next-PC record {entry["order"]}') from error
 
 
 def compare_reference_image(image: bytes, edges: dict, start: int,
@@ -289,12 +324,14 @@ def compare_retired_writes(edges: list[dict], retired: list[dict]) -> dict:
 def compare_retired_control_flow(retired: list[dict]) -> dict:
     """Check the BEQ/JAL targets exposed by the pinned passive RVFI fields.
 
-    JALR's base-register value and RVFI pc_wdata are not in this receipt, so
-    its destination remains unproved. Its architectural link value is checked.
+    JALR's destination is checked only in the opt-in receipt that captures
+    its base-register value and RVFI pc_wdata. Earlier receipts stay limited
+    to the architectural link value.
     """
     counts = {'beq_taken_forward': 0, 'beq_taken_backward': 0,
               'beq_not_taken': 0, 'beq_ambiguous': 0, 'jal_forward': 0,
               'jal_backward': 0, 'jalr_seen': 0, 'jalr_links_checked': 0,
+              'jalr_targets_checked': 0,
               'unpaired': 0, 'trapped': 0}
     first_mismatch = None
 
@@ -324,6 +361,21 @@ def compare_retired_control_flow(retired: list[dict]) -> dict:
                     first_mismatch = {'index': index, 'kind': 'jalr_link',
                                       'pc': pc, 'observed': int(entry['value'], 16),
                                       'expected': expected_link}
+            has_base = 'rs1_rdata' in entry
+            has_next = 'pc_wdata' in entry
+            if has_base != has_next and first_mismatch is None:
+                first_mismatch = {'index': index, 'kind': 'partial_jalr_target_record'}
+            if has_base and has_next:
+                counts['jalr_targets_checked'] += 1
+                immediate = signed((insn >> 20) & 0xFFF, 12)
+                target = (int(entry['rs1_rdata'], 16) + immediate) & 0xFFFFFFFE
+                recorded = int(entry['pc_wdata'], 16)
+                following = (int(retired[index + 1]['pc'], 16)
+                             if index + 1 < len(retired) else None)
+                if (recorded != target or following != target) and first_mismatch is None:
+                    first_mismatch = {'index': index, 'kind': 'jalr_destination',
+                                      'pc': pc, 'recorded': recorded,
+                                      'following': following, 'target': target}
             continue
         if index + 1 == len(retired):
             counts['unpaired'] += 1
@@ -358,7 +410,8 @@ def compare_retired_control_flow(retired: list[dict]) -> dict:
                 first_mismatch = {'index': index, 'kind': 'jal_destination', 'pc': pc,
                                   'observed': next_pc, 'target': target}
     return {'counts': counts, 'first_mismatch': first_mismatch,
-            'jalr_target': 'unproved_without_rs1_or_pc_wdata'}
+            'jalr_target': ('checked' if counts['jalr_targets_checked'] == counts['jalr_seen']
+                            and counts['jalr_seen'] else 'unproved_without_rs1_or_pc_wdata')}
 
 
 def run_case(bench: Path, name: str, output: Path) -> int:
@@ -377,7 +430,7 @@ def run_case(bench: Path, name: str, output: Path) -> int:
               'sail_signature_sha256': item['sail_signature_sha256'],
               'signature_range': [item['signature_start'], item['signature_end']],
               'resource_gate': gate, 'commands': []}
-    top = observed_top(base_top, item['tohost'])
+    top = observed_top(base_top, item['tohost'], capture_jalr=name == 'I-jalr-00')
     cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
                        f'top.addr == {item["tohost"]}')
     cpp = passive.monitor_cpp_after_tohost(cpp, item['tohost'])
@@ -430,6 +483,8 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                           validator_reason=outcome['reason'][:1000])
             if len(report['commands']) == 2 and all(entry['returncode'] == 0 for entry in report['commands']):
                 report.update(passive.parse_retire(raw_stdout))
+                if name == 'I-jalr-00':
+                    attach_jalr_target_records(raw_stdout, report['retired'])
                 report.update(parse_edge_records(raw_stdout))
                 report['terminal_bus'] = passive.prior.parse_run(raw_stdout)['final_state']
                 report['memory_map'] = 'act_ram_exact_printer'

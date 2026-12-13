@@ -32,3 +32,17 @@ the agreed single Wrapper simulator slot. Preserve each first mismatch and raw
 receipt. A named package is not a T06 pass until its actual accepted responses,
 control flow, completion and final state have been reviewed; exact JALR target
 evidence requires a later source-pinned RVFI extension.
+
+## I-jalr target capture extension
+
+The pinned upstream `bhv/cv32e40s_rvfi.sv` SHA-256
+`c5380691ee2581678afcd471af287766885e1a14ee07d230ad8cdf1752f08fa3`
+declares 32-bit `rvfi_rs1_rdata` and `rvfi_pc_wdata` outputs. The private
+I-jalr top alone now connects them and emits one additional record per RVFI
+retirement. Its source-only generated top SHA-256 is
+`51f70c9fdd40197b73cafaadea0d674b8d980a70c32642435b9dff5c8687475b`.
+The earlier I-beq and I-jal top hashes remain byte-identical to their saved
+receipts. A pure unique-order check rejects missing or duplicate extra
+records; the comparator checks each JALR target against signed I-immediate
+plus `rs1_rdata`, the recorded `pc_wdata`, and the next retired PC. This is a
+preflighted observation path, not a simulated result yet.
