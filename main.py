@@ -1523,6 +1523,24 @@ def _run_validate_route(
             vhdl_generics[name] = int(value)
         else:
             parser.error(f'--vhdl-generic requires canonical boolean or decimal integer: {assignment!r}')
+    strict_warning_waivers = {}
+    for assignment in args.strict_warning_waiver or []:
+        name, separator, reason = assignment.partition('=')
+        if (not separator or re.fullmatch(r'[A-Za-z0-9_-]+', name) is None
+                or not reason.strip() or name == 'fatal'):
+            parser.error('--strict-warning-waiver requires WARNING=nonempty reason')
+        flag = f'-Wno-{name}'
+        if flag in strict_warning_waivers:
+            parser.error(f'duplicate --strict-warning-waiver: {name}')
+        strict_warning_waivers[flag] = reason
+    if args.strict_warning_waiver is not None:
+        if args.simulation_mode != 'strict' or is_vhdl:
+            parser.error('--strict-warning-waiver requires strict SystemVerilog validation')
+        selected_waivers = {
+            flag for flag in args.extra_flag or [] if flag.startswith('-Wno-')
+        }
+        if selected_waivers != set(strict_warning_waivers):
+            parser.error('--strict-warning-waiver must match every caller -Wno-* flag exactly')
     if args.sv_dual_bundled_sink_contract:
         if is_vhdl or not args.second_memory:
             parser.error('--sv-dual-bundled-sink-contract requires an SV Dual wrapper and --second-memory')
@@ -1604,6 +1622,8 @@ def _run_validate_route(
         kwargs['vhdl_source_libraries'] = list(args.vhdl_source_library)
     if args.vhdl_generic is not None:
         kwargs['vhdl_generics'] = vhdl_generics
+    if args.strict_warning_waiver is not None:
+        kwargs['strict_warning_waivers'] = strict_warning_waivers
 
     logging.info(
         'Validating existing wrapper with the model-free validator; '
@@ -1867,6 +1887,14 @@ def main() -> None:
              'a dash)',
     )
     parser.add_argument(
+        '--strict-warning-waiver',
+        action='append',
+        default=None,
+        metavar='WARNING=REASON',
+        help='(--validate, strict SystemVerilog only) Review reason for an exact '
+             'caller -Wno-WARNING flag; repeatable',
+    )
+    parser.add_argument(
         '--second-memory',
         action='store_true',
         help='(--validate) Enable the second-memory harness define',
@@ -1969,6 +1997,8 @@ def main() -> None:
         parser.error('--validate-data-memory-sha256 applies only to --validate')
     if args.report_contract_v1:
         parser.error('--report-contract-v1 applies only to --validate')
+    if args.strict_warning_waiver is not None:
+        parser.error('--strict-warning-waiver applies only to --validate')
 
     # Legacy generation route: preserve the required processor-path behavior.
     if not args.processor_path:
