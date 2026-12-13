@@ -77,6 +77,7 @@ AXI4_VHDL_SIMPLE_FORWARD_WIDTHS = {
     'AXI_BREADY': 1, 'AXI_ARID': 4, 'AXI_ARADDR': 32,
     'AXI_ARVALID': 1, 'AXI_RREADY': 1,
 }
+AXI4_SV_FORWARD_WIDTHS = AXI4_VHDL_DUAL_FORWARD_WIDTHS
 AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS = {
     'AWADDR': 32, 'AWPROT': 3, 'AWVALID': 1,
     'WDATA': 32, 'WSTRB': 4, 'WVALID': 1, 'BREADY': 1,
@@ -431,7 +432,7 @@ def generate_instance(
     chunks = _split_top_level_commas(ports_block)
     ports = []
     current_dir = None
-    feedback_declaration_widths = {}
+    selected_declaration_widths = {}
 
     for chunk in chunks:
         s = chunk.strip()
@@ -473,13 +474,17 @@ def generate_instance(
         if (name in AXI4LITE_CORE_FEEDBACK_WIDTHS or
                 name in AXI4LITE_DATA_FEEDBACK_WIDTHS or
                 name in AXI4_CORE_FEEDBACK_WIDTHS or
-                name in AXI4_DATA_FEEDBACK_WIDTHS):
+                name in AXI4_DATA_FEEDBACK_WIDTHS or
+                (axi4_core_feedback and
+                 (name in AXI4_SV_FORWARD_WIDTHS or
+                  (second_memory and name.startswith('DATA_') and
+                   name[5:] in AXI4_SV_FORWARD_WIDTHS)))):
             # An unpacked dimension after the port name is not a flat bus.
             # Unknown packed bounds must not silently become width one.
             name_end = re.search(rf'\b{re.escape(name)}\b', rest).end()
             if '[' in rest[name_end:]:
                 resolved_width = False
-            feedback_declaration_widths.setdefault(name, []).append(
+            selected_declaration_widths.setdefault(name, []).append(
                 width if resolved_width else None)
         ports.append((current_dir, name, width))
 
@@ -510,7 +515,7 @@ def generate_instance(
             matches = [direction for direction, name, _ in ports if name == signal]
             if matches != ['input']:
                 raise ValueError(f'{feedback_label} feedback requires one input port {signal}')
-            actual_widths = feedback_declaration_widths.get(signal)
+            actual_widths = selected_declaration_widths.get(signal)
             expected_width = feedback_widths[signal]
             if actual_widths != [expected_width]:
                 raise ValueError(
@@ -518,6 +523,36 @@ def generate_instance(
                     f'{expected_width}, got {actual_widths}')
             if sum(value == signal for value in mapping.values()) != 1:
                 raise ValueError(f'{feedback_label} feedback has ambiguous mapping for {signal}')
+        if axi4_core_feedback:
+            forward_widths = dict(AXI4_SV_FORWARD_WIDTHS)
+            if second_memory:
+                forward_widths.update({
+                    'DATA_' + name: width
+                    for name, width in AXI4_SV_FORWARD_WIDTHS.items()
+                })
+            allowed_ports = set(feedback_ports) | set(forward_widths)
+            for _, name, _ in ports:
+                if (name.startswith(('AXI_', 'DATA_AXI_')) and
+                        name not in allowed_ports):
+                    raise ValueError(
+                        f'simple AXI4 source port {name} is unsupported by the adapter')
+            for signal, expected_width in forward_widths.items():
+                if mapping.get(signal) != signal:
+                    raise ValueError(
+                        f'simple AXI4 forward requires {signal} mapped to itself')
+                matches = [direction for direction, name, _ in ports
+                           if name == signal]
+                if matches != ['output']:
+                    raise ValueError(
+                        f'simple AXI4 forward requires one output port {signal}')
+                actual_widths = selected_declaration_widths.get(signal)
+                if actual_widths != [expected_width]:
+                    raise ValueError(
+                        f'simple AXI4 forward requires {signal} width '
+                        f'{expected_width}, got {actual_widths}')
+                if sum(value == signal for value in mapping.values()) != 1:
+                    raise ValueError(
+                        f'simple AXI4 forward has ambiguous mapping for {signal}')
 
     # -----------------------
     # lógica de sinais não mapeados
