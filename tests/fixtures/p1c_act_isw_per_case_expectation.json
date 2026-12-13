@@ -1,0 +1,16 @@
+{
+  "case": "I-sw-00",
+  "derivation": "The first three explicit RVTEST_TESTDATA_LOAD_INT/SW values in pinned I-sw assembly equal Sail signature words 1, 3, 5 at signature_start + 4*index. The independent full Sail signature is compared after replay of all ACKed writes.",
+  "gate": "T03",
+  "receipt": "docs/p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.gz",
+  "schema": "p1c-act-isw-expectation/v1",
+  "sha256": {
+    "assembly": "28c243c12e49452b753a7123580577f32f5a4cf5a162ac51bb14dca3f37e64f8",
+    "manifest": "cc2946c3dfe992c40f3da996e5c83b5e26046c7d348a81f8c57ac5ab84807e91",
+    "p1c_act_memory_map.py": "86a2b6105363352b4c7831dbe0af5a7a08c008f4845d8f0b3717f77faa318806",
+    "p1c_cv32e40s_act_breadth.py": "2a87771438f0373d120da50fc11fa8aba4e80408c8a9343d2b171fc8c5efce8a",
+    "package": "fff99542cab67b7e2b6061c3a5d07465f0e3095b20902f9bf2baf23ddc86fbd9",
+    "receipt": "dbd38778d81c20facf48c627795bcd2addd7fca25f1240db2fbdacecb17516bd",
+    "sail": "a0b3768f48876bff4f42f1a3999a1a115fed061dea24f400d2f6ecf493a638ec"
+  }
+}
