@@ -35,31 +35,40 @@ def test_wait_transform_preserves_zero_delay_receipt_and_map():
         assert top.count('WAIT_SAMPLE:') == 2
     assert 'localparam integer ACT_WAIT = 2;' in fixed
     assert 'localparam integer ACT_WAIT = -1;' in seeded
+    assert breadth.sha(fixed.encode()) == (
+        'cd0a3fc8644bdeda1ffd0f044bbe381b97cc8bd0119767cb314237841291bde0')
+    diagnostic = breadth.observed_top(base, cases['I-sw-00']['tohost'],
+                                      wait_profile='fixed2', diagnose_fixed2=True)
+    assert diagnostic != fixed and diagnostic.count('OBI_DIAG:') == 1
+    assert diagnostic.count('TRAP_DIAG:') == 1
+    assert diagnostic.count('ptop.instr_rvalid_q') == 1
     with pytest.raises(ValueError, match='unsupported'):
         breadth.observed_top(base, cases['I-sw-00']['tohost'], wait_profile='fixed0')
     with pytest.raises(ValueError, match='pinned'):
         delayed_top(zero + '\n', 'fixed2')
 
 
-def test_fixed_wait_rearms_changed_fields_cancels_and_never_duplicates_held_request():
+def test_fixed_wait_rearms_identical_obi_handshakes_and_cancels_ungranted_request():
     def row(tick, port, request, ack, address):
         return f'WAIT_SAMPLE:{tick},{port},{request},{ack},{address:08x},0,f,00000000'
 
     core = [(1, 0, 0), (1, 0, 0), (1, 1, 0), (1, 0, 0),
-            (1, 0, 4), (1, 0, 4), (1, 1, 4), (0, 0, 4)]
+            (1, 0, 0), (1, 1, 0), (1, 0, 4), (1, 0, 4),
+            (1, 1, 4), (0, 0, 4)]
     data = [(1, 0, 8), (0, 0, 8), (1, 0, 12), (1, 0, 12),
-            (1, 1, 12), (1, 0, 12), (0, 0, 12), (0, 0, 12)]
+            (1, 1, 12), (1, 0, 12), (0, 0, 12), (0, 0, 12),
+            (0, 0, 12), (0, 0, 12)]
     raw = '\n'.join(row(tick, 'C', *c) + '\n' + row(tick, 'D', *d)
                     for tick, (c, d) in enumerate(zip(core, data)))
     samples = parse_wait_samples(raw)
     result = verify_wait_samples(samples, 'fixed1')
     assert result['first_mismatch'] is None
     assert result['ports'] == {
-        'C': {'captures': 2, 'grants': 2, 'cancellations': 0},
-        'D': {'captures': 2, 'grants': 1, 'cancellations': 1}}
+        'C': {'captures': 3, 'grants': 3, 'cancellations': 0},
+        'D': {'captures': 3, 'grants': 1, 'cancellations': 2}}
 
     held_duplicate = [dict(sample) for sample in samples]
-    held_duplicate[6]['ack'] = 1  # same CORE request after its first grant
+    held_duplicate[6]['ack'] = 1  # new identical CORE request has not waited
     assert verify_wait_samples(held_duplicate, 'fixed1')['first_mismatch']['tick'] == 3
     early_change = [dict(sample) for sample in samples]
     early_change[2]['address'] = 4  # CORE changes before its first ACK

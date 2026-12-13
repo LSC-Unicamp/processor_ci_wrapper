@@ -74,7 +74,7 @@ DELAY_MEMORY = r'''
       if (!core_request) begin
         core_seen <= 0;
         core_served <= 0;
-      end else if (!core_seen || (core_served && !core_same)) begin
+      end else if (!core_seen || core_served) begin
         core_seen <= 1;
         core_served <= 0;
         core_addr_hold <= core_addr;
@@ -93,7 +93,7 @@ DELAY_MEMORY = r'''
       if (!data_request) begin
         data_seen <= 0;
         data_served <= 0;
-      end else if (!data_seen || (data_served && !data_same)) begin
+      end else if (!data_seen || data_served) begin
         data_seen <= 1;
         data_served <= 0;
         data_addr_hold <= data_mem_addr;
@@ -199,7 +199,7 @@ def verify_wait_samples(samples: list[dict], profile: str) -> dict:
             if state['seen'] and not state['served']:
                 state['cancellations'] += 1
             state['seen'] = state['served'] = False
-        elif not state['seen'] or (state['served'] and not same):
+        elif not state['seen'] or state['served']:
             state['seen'], state['served'], state['fields'] = True, False, fields
             state['rng'] = next_rng(state['rng'])
             state['remaining'] = (state['rng'] % 11 if profile == 'seeded'
