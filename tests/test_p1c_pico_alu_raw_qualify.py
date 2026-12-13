@@ -20,6 +20,10 @@ RAW = ROOT / 'docs/p1c-pico-alu-raw-2026-12-13.stdout.gz'
 RAW_SHA256 = 'e5de9b4efc7a0859c16ec41d5f17ba8879485f7a27daeab9922da56bae190397'
 REPORT = ROOT / 'docs/p1c-pico-alu-raw-live-2026-12-13.json'
 REPORT_SHA256 = '1a0a48e8c14d16ac29683ee573537886a4fde02d42256bd4cf391fc655472d1d'
+SIGNED_REPORT = ROOT / 'docs/p1c-pico-signed-srai-2026-12-13.json'
+SIGNED_REPORT_SHA256 = '35c04824476b0987871ea36798f62bcfce4a770a9a1d599afd8956bfc11f06b2'
+SIGNED_RAW = ROOT / 'docs/p1c-pico-signed-srai-2026-12-13.stdout.gz'
+SIGNED_RAW_SHA256 = 'd53f394df2fb5f361ae761f49a8c23079668ef67476e72657506bf3323cc247e'
 
 
 def test_candidate_pins_and_fresh_oracle_reject_changed_terminal_register():
@@ -46,6 +50,34 @@ def test_new_candidate_receipt_replays_under_final_exact_count_oracle():
         gzip.decompress(RAW.read_bytes())).hexdigest()
     assert qualify.assess(gzip.decompress(RAW.read_bytes()).decode(),
                           report['smoke_result'], report['calls']) is None
+
+
+def test_signed_srai_profile_changes_only_operands_and_distinguishes_shifts():
+    pins, _ = qualify.preflight(CANDIDATE, CANDIDATE_SHA256, 'signed_srai')
+    assert pins['tests/fixtures/p1c_pico_alu_raw_signed.hex'] == (
+        '22309d2963dc345cf7bb22fef50336bf93947c7d1290db7bce767d5faad314ce')
+    old = (ROOT / 'tests/fixtures/p1c_pico_alu_raw.hex').read_text().splitlines()
+    new = qualify.SIGNED_IMAGE.read_text().splitlines()
+    assert [index for index, pair in enumerate(zip(old, new)) if pair[0] != pair[1]] == [1, 2]
+    assert qualify.SIGNED_GPRS[3] == 0x7FFFFFEA  # SRLI clears the sign
+    assert qualify.SIGNED_GPRS[4] == 0xFFFFFFEA  # SRAI retains it
+    stdout = gzip.decompress(RAW.read_bytes()).decode()
+    mismatch = qualify.assess(stdout, {'status': 'pass', 'smoke_only': True},
+                              [{'returncode': 0}, {'returncode': 0}], 'signed_srai')
+    assert mismatch['path'] == 'data_events' and mismatch['index'] == 5
+
+
+def test_signed_srai_real_receipt_replays_distinct_logical_arithmetic_results():
+    assert hashlib.sha256(SIGNED_REPORT.read_bytes()).hexdigest() == SIGNED_REPORT_SHA256
+    assert hashlib.sha256(SIGNED_RAW.read_bytes()).hexdigest() == SIGNED_RAW_SHA256
+    report = json.loads(SIGNED_REPORT.read_text())
+    stdout = gzip.decompress(SIGNED_RAW.read_bytes()).decode()
+    assert report['status'] == 'directed' and report['first_mismatch'] is None
+    assert report['profile'] == 'signed_srai'
+    assert report['accepted_count'] == report['completion_count'] == 70
+    assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
+    assert qualify.assess(stdout, report['smoke_result'], report['calls'], 'signed_srai') is None
+    assert 'P1C_GPR:00000012,fffffff5,ffffffd4,7fffffea,ffffffea,' in stdout
 
 
 def test_candidate_hash_and_selected_structure_fail_before_build(tmp_path):

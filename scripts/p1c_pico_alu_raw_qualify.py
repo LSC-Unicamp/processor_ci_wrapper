@@ -30,6 +30,7 @@ BENCH = Path('/home/gabcro/Code/Processor_CI/RV-Bench')
 CORE = BENCH / 'cores/picorv32/picorv32.v'
 CONFIG = BENCH / 'config/cores/picorv32.json'
 IMAGE = ROOT / 'tests/fixtures/p1c_pico_alu_raw.hex'
+SIGNED_IMAGE = ROOT / 'tests/fixtures/p1c_pico_alu_raw_signed.hex'
 SOURCE_PINS = {
     'core/hdl_process.py': '475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8',
     'core/wishbone_response_monitor.py': 'ff67afdf1a9d175c0b92bae2a3353584fab78c1a8d1e59f73adcbd3f73722d6b',
@@ -47,6 +48,26 @@ EXPECTED_DATA = ((True, 0x100, 18), (False, 0x100, 18), (False, 0x100, 18),
                  (True, 0x104, 36), (False, 0x104, 36),
                  (True, 0xFC, 25), (False, 0xFC, 25), (True, 0x3C, 5))
 EXPECTED_ACCEPTED = 70
+SIGNED_GPRS = (18, 0xFFFFFFF5, 0xFFFFFFD4, 0x7FFFFFEA,
+               0xFFFFFFEA, 0xFFFFFFE7, 0xFFFFFFFD, 16,
+               18, 18, 36, 36, 0xFFFFFFE7)
+SIGNED_DATA = ((True, 0x100, 18), (False, 0x100, 18), (False, 0x100, 18),
+               (True, 0x104, 36), (False, 0x104, 36),
+               (True, 0xFC, 0xFFFFFFE7), (False, 0xFC, 0xFFFFFFE7),
+               (True, 0x3C, 5))
+PROFILES = {
+    'baseline': {'image': IMAGE, 'gprs': EXPECTED_GPRS, 'data': EXPECTED_DATA,
+                 'pins': {}},
+    'signed_srai': {
+        'image': SIGNED_IMAGE, 'gprs': SIGNED_GPRS, 'data': SIGNED_DATA,
+        'pins': {
+            'tests/fixtures/p1c_pico_alu_raw_signed.S':
+                '01f643a0e651ead6bea38977284c99171764f51f00925c78f157739c49e72a27',
+            'tests/fixtures/p1c_pico_alu_raw_signed.hex':
+                '22309d2963dc345cf7bb22fef50336bf93947c7d1290db7bce767d5faad314ce',
+        },
+    },
+}
 
 
 class UnsupportedCandidate(ValueError):
@@ -83,7 +104,10 @@ endmodule'''
     return candidate.replace('endmodule', snapshot)
 
 
-def preflight(candidate: Path, expected_sha256: str) -> tuple[dict, str]:
+def preflight(candidate: Path, expected_sha256: str,
+              profile: str = 'baseline') -> tuple[dict, str]:
+    if profile not in PROFILES:
+        raise UnsupportedCandidate('unsupported selected Pico workload profile')
     if (not re.fullmatch(r'[0-9a-f]{64}', expected_sha256)
             or candidate.is_symlink() or not candidate.is_file()):
         raise ValueError('candidate must be a regular file with explicit SHA-256')
@@ -91,7 +115,11 @@ def preflight(candidate: Path, expected_sha256: str) -> tuple[dict, str]:
     if sha(raw) != expected_sha256:
         raise ValueError('candidate SHA-256 differs')
     selected = {}
-    for role, expected in SOURCE_PINS.items():
+    source_pins = dict(SOURCE_PINS)
+    if profile == 'signed_srai':
+        source_pins.pop('tests/fixtures/p1c_pico_alu_raw.hex')
+        source_pins.update(PROFILES[profile]['pins'])
+    for role, expected in source_pins.items():
         path = Path(role) if role.startswith('/') else ROOT / role
         if path.is_symlink() or not path.is_file() or sha(path.read_bytes()) != expected:
             raise ValueError(f'selected source changed: {role}')
@@ -109,8 +137,12 @@ def preflight(candidate: Path, expected_sha256: str) -> tuple[dict, str]:
     return selected, instrument(raw.decode())
 
 
-def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
+def assess(stdout: str, outcome: dict, calls: list[dict],
+           profile: str = 'baseline') -> dict | None:
     """Compare one fresh run with the independent finite workload plan."""
+    if profile not in PROFILES:
+        return {'path': 'profile', 'reason': 'unsupported selected workload'}
+    plan = PROFILES[profile]
     if len(calls) != 2 or any(row['returncode'] != 0 for row in calls):
         return {'path': 'job.stages', 'reason': 'compile or run did not complete'}
     response = monitor(stdout)
@@ -127,7 +159,7 @@ def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
     selected = [(event.we, event.addr, event.wdata if event.we else event.rdata)
                 for event in response.completions
                 if event.we or event.addr in (0x100, 0x104, 0xFC)]
-    mismatch = first_mismatch(selected, EXPECTED_DATA, 'data_events')
+    mismatch = first_mismatch(selected, plan['data'], 'data_events')
     if mismatch is not None:
         return mismatch
     if any(event.sel != 15 for event in response.completions if event.we):
@@ -140,7 +172,7 @@ def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
         observed = [int(value, 16) for value in snapshots[0].split(',')]
     except ValueError:
         return {'path': 'terminal.gprs', 'reason': 'malformed GPR snapshot'}
-    mismatch = first_mismatch(observed, EXPECTED_GPRS, 'terminal.gprs')
+    mismatch = first_mismatch(observed, plan['gprs'], 'terminal.gprs')
     if mismatch is not None:
         return mismatch
     if outcome.get('status') != 'pass' or outcome.get('smoke_only') is not True:
@@ -148,16 +180,18 @@ def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
     return None
 
 
-def qualify(candidate: Path, candidate_sha256: str, run_root: Path) -> dict:
+def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
+            profile: str = 'baseline') -> dict:
     """Run once in a new root, retaining raw outputs and exact job identity."""
     result = {'schema': 'p1c-pico-alu-raw-qualification/v1', 'status': 'failed',
               'case': 'PicoRV32-ALU-RAW', 'qualification_mode': 'fresh',
               'candidate': str(candidate), 'candidate_sha256': candidate_sha256,
+              'profile': profile,
               'run_root': str(run_root), 'first_mismatch': None,
               'legacy_signature_status': 'smoke_only'}
     calls = []
     try:
-        source_pins, observed = preflight(candidate, candidate_sha256)
+        source_pins, observed = preflight(candidate, candidate_sha256, profile)
         result['source_pins'] = source_pins
         available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
         mem_kib = int(available.group(1)) if available else 0
@@ -192,14 +226,14 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path) -> dict:
             outcome = hdl_process.validate_wrapper_simulation(
                 'picorv32', [str(CORE)], [], wrapper_path=private_wrapper,
                 config_path=CONFIG, build_dir=run_root / 'build',
-                memory_file=IMAGE, simulation_cycles=700, timeout=120,
+                memory_file=PROFILES[profile]['image'], simulation_cycles=700, timeout=120,
                 second_memory=False, validation_backing='single_shared')
         result['calls'] = calls
         result['smoke_result'] = {'status': outcome.get('status'),
                                   'smoke_only': outcome.get('smoke_only'),
                                   'stage': outcome.get('stage')}
         stdout = (run_root / 'call-2.stdout').read_text() if len(calls) >= 2 else ''
-        result['first_mismatch'] = assess(stdout, outcome, calls)
+        result['first_mismatch'] = assess(stdout, outcome, calls, profile)
         response = monitor(stdout)
         accepted = reconcile_accepted(stdout)
         result['accepted_count'] = accepted.accepted_count
@@ -225,12 +259,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', type=Path, required=True)
     parser.add_argument('--candidate-sha256', required=True)
+    parser.add_argument('--profile', choices=tuple(PROFILES), default='baseline')
     parser.add_argument('--run-root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists():
         parser.error('output already exists')
-    result = qualify(args.candidate, args.candidate_sha256, args.run_root)
+    result = qualify(args.candidate, args.candidate_sha256, args.run_root, args.profile)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('x') as output:
         json.dump(result, output, indent=2, sort_keys=True)
