@@ -1,7 +1,6 @@
 from dataclasses import replace
 
-from core.ghdl_port_evidence import PortEvidence as VhdlPortEvidence
-from core.interface_plan import InterfaceSpec, PortSpec
+from core.ghdl_port_evidence import observe_vhdl_top
 from core.interface_topology import assess_tool_observed_roles
 from core.verilator_port_evidence import observe_sv_top
 
@@ -40,15 +39,29 @@ def test_selected_split_topology_keeps_legacy_and_storage_separate(tmp_path):
     assert stale.port_names_by_role == ()
 
 
-def test_vhdl_observation_shape_preserves_unified_disagreement():
-    # The VHDL observer's resolved-port behavior is covered by its own real GHDL test.
-    observed = VhdlPortEvidence(
-        "ok", "resolved", InterfaceSpec("interface-spec/v1", "wishbone-classic",
-            (PortSpec("addr_o", "output", 32, "unified"),)),
-        (("ghdl", "file-to-xml", "top.vhd"),), ("top.vhd",),
+def test_vhdl_observation_pins_remain_fresh_at_topology_admission(tmp_path):
+    source = tmp_path / "top.vhd"
+    source.write_text(
+        "library ieee; use ieee.std_logic_1164.all; "
+        "entity bus_top is port (clk: in std_logic; "
+        "addr_o: out std_logic_vector(31 downto 0)); end; "
+        "architecture rtl of bus_top is begin addr_o <= (others => clk); end;\n",
+        encoding="utf-8",
     )
+    observed = observe_vhdl_top((source,), "bus_top", protocol="wishbone-classic",
+                                roles={"clk": "clock", "addr_o": "unified"})
+    assert observed.status == "ok", observed.reason
+    assert len(observed.source_hashes) == 1
     result = assess_tool_observed_roles(observed, legacy_two_memory=True)
     assert result.status == "observed_unified_role"
     assert result.legacy_role_disagreement is True
     assert result.physical_storage == "unknown"
     assert result.observation_kind == "ghdl_xml_synth_json"
+    assert assess_tool_observed_roles(replace(observed, source_hashes=())).status == "unknown"
+
+    source.write_text(source.read_text(encoding="utf-8") + "-- changed after observation\n",
+                      encoding="utf-8")
+    stale = assess_tool_observed_roles(observed, legacy_two_memory=True)
+    assert stale.status == "unknown"
+    assert stale.legacy_role_disagreement is None
+    assert stale.port_names_by_role == ()

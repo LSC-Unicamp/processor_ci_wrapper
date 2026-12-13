@@ -107,7 +107,7 @@ def assess_tool_observed_roles(
         provenance = bool(observation.argv and observation.source_hashes)
     elif isinstance(observation, VhdlPortEvidence):
         kind = "ghdl_xml_synth_json"
-        provenance = bool(observation.argv and observation.sources)
+        provenance = bool(observation.argv and observation.sources and observation.source_hashes)
     else:
         return TopologyEvidence("unsupported", "Expected Verilator or GHDL port evidence.",
                                 (), legacy_two_memory)
@@ -120,20 +120,24 @@ def assess_tool_observed_roles(
             "unknown", "Selected-top tool observation lacks interface or provenance.",
             (), legacy_two_memory, observation_kind=kind,
         )
-    if isinstance(observation, SvPortEvidence):
-        try:
-            for path, expected in observation.source_hashes:
-                if (not isinstance(path, str) or not Path(path).is_absolute()
-                        or not isinstance(expected, str)
-                        or not re.fullmatch(r"[0-9a-f]{64}", expected)
-                        or path not in observation.argv
-                        or _hash_regular_source(Path(path)) != expected):
-                    raise ValueError(f"selected source pin is stale or malformed: {path!r}")
-        except (OSError, TypeError, ValueError) as exc:
-            return TopologyEvidence(
-                "unknown", f"Selected-top SV source freshness failed: {exc}.",
-                (), legacy_two_memory, observation_kind=kind,
-            )
+    try:
+        pinned_paths = tuple(path for path, _ in observation.source_hashes)
+        if isinstance(observation, VhdlPortEvidence) and pinned_paths != observation.sources:
+            raise ValueError("VHDL selected source list does not match source pins")
+        for path, expected in observation.source_hashes:
+            in_command = (path in observation.argv if isinstance(observation, SvPortEvidence)
+                          else any(path in command for command in observation.argv))
+            if (not isinstance(path, str) or not Path(path).is_absolute()
+                    or not isinstance(expected, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", expected)
+                    or not in_command
+                    or _hash_regular_source(Path(path)) != expected):
+                raise ValueError(f"selected source pin is stale or malformed: {path!r}")
+    except (OSError, TypeError, ValueError) as exc:
+        return TopologyEvidence(
+            "unknown", f"Selected-top source freshness failed: {exc}.",
+            (), legacy_two_memory, observation_kind=kind,
+        )
     roles = assess_interface_roles(observation.interface, legacy_two_memory=legacy_two_memory)
     disagreement = None
     if legacy_two_memory is not None:

@@ -15,7 +15,7 @@ from typing import Mapping, Sequence
 import xml.etree.ElementTree as ET
 
 from core.interface_plan import InterfaceSpec, PortSpec
-from core.verilator_port_evidence import observe_sv_top
+from core.verilator_port_evidence import observe_sv_top, _hash_regular_source
 
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -31,6 +31,7 @@ class PortEvidence:
     interface: InterfaceSpec | None = None
     argv: tuple[tuple[str, ...], ...] = ()
     sources: tuple[str, ...] = ()
+    source_hashes: tuple[tuple[str, str], ...] = ()
 
 
 def _run(argv: tuple[str, ...], cwd: str, timeout: float) -> subprocess.CompletedProcess[str]:
@@ -70,8 +71,12 @@ def observe_vhdl_top(
         if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name) or type(value) is not int:
             return PortEvidence("unsupported", f"Generic override {name!r} must have a safe name and integer value.")
     try:
-        paths = tuple(str(Path(source).resolve(strict=True)) for source in sources)
-    except (TypeError, ValueError, OSError) as exc:
+        source_inputs = tuple(Path(source).absolute() for source in sources)
+        if any(path.is_symlink() for path in source_inputs):
+            raise ValueError("selected source has a final symlink")
+        paths = tuple(str(path.resolve(strict=True)) for path in source_inputs)
+        source_hashes = tuple((path, _hash_regular_source(Path(path))) for path in paths)
+    except (TypeError, ValueError, OSError, RuntimeError) as exc:
         return PortEvidence("error", f"Invalid source path: {exc}.")
     commands: list[tuple[str, ...]] = []
     with TemporaryDirectory(prefix="ghdl-port-evidence-") as directory:
@@ -158,5 +163,15 @@ def observe_vhdl_top(
             if not isinstance(role, str) or role not in _ROLES:
                 return PortEvidence("unsupported", f"Port {port.name!r}: role {role!r} is unsupported.", argv=tuple(commands), sources=paths)
             ports.append(PortSpec(port.name.lower(), port.direction, port.width, role))
+        try:
+            for source_input, (path, before) in zip(source_inputs, source_hashes):
+                if source_input.is_symlink() or str(source_input.resolve(strict=True)) != path:
+                    raise ValueError(f"selected source path changed: {source_input}")
+                if _hash_regular_source(Path(path)) != before:
+                    raise ValueError(f"selected source bytes changed: {path}")
+        except (ValueError, OSError, RuntimeError) as exc:
+            return PortEvidence("error", f"Selected source changed during GHDL observation: {exc}.",
+                                argv=tuple(commands), sources=paths)
         return PortEvidence("ok", "Original GHDL types and synthesized resolved widths agree.",
-                            InterfaceSpec("interface-spec/v1", protocol, tuple(ports)), tuple(commands), paths)
+                            InterfaceSpec("interface-spec/v1", protocol, tuple(ports)), tuple(commands),
+                            paths, source_hashes)
