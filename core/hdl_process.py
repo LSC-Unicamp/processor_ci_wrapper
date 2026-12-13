@@ -376,6 +376,28 @@ def _render_vhdl_verification_top(second_memory: bool,
     return text
 
 
+def _require_vhdl_memory_byte_select_wrapper(wrapper: Path,
+                                             second_memory: bool) -> None:
+    """Admit only explicit 4-bit select outputs on the selected VHDL wrapper."""
+    if wrapper.is_symlink() or not wrapper.is_file():
+        raise ValueError('VHDL byte-select wrapper must be a regular file')
+    source = re.sub(r'--[^\n]*', '', wrapper.read_text(encoding='utf-8'))
+    entities = re.findall(
+        r'\bentity\s+processorci_top\s+is\b(.*?)'
+        r'\bend\s+(?:entity\s*)?(?:processorci_top\s*)?;',
+        source, re.I | re.S,
+    )
+    if len(entities) != 1:
+        raise ValueError('VHDL byte-select requires one processorci_top entity')
+    for name in (('core_sel', 'data_mem_sel') if second_memory else ('core_sel',)):
+        declaration = re.compile(
+            rf'^\s*{name}\s*:\s*out\s+std_logic_vector\s*'
+            r'\(\s*3\s+downto\s*0\s*\)\s*(?:;|$)', re.I | re.M,
+        )
+        if len(declaration.findall(entities[0])) != 1:
+            raise ValueError(f'VHDL byte-select requires one 4-bit output {name}')
+
+
 def _vhdl_directed_bench(top_text: str, tb_text: str, *, report_path: Path,
                          final_write: tuple[int, int], cycles: int) -> tuple[str, str]:
     """Add a private edge observer; the wrapper's stdout is never evidence."""
@@ -482,6 +504,7 @@ def validate_wrapper_simulation(
     vhdl_final_write: tuple[int, int] | None = None,
     t02x_bundled_sink_contract: bool = False,
     sv_dual_bundled_sink_contract: bool = False,
+    vhdl_memory_byte_select: bool = False,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -529,6 +552,10 @@ def validate_wrapper_simulation(
         raise ValueError('t02x_bundled_sink_contract must be a Boolean')
     if type(sv_dual_bundled_sink_contract) is not bool:
         raise ValueError('sv_dual_bundled_sink_contract must be a Boolean')
+    if type(vhdl_memory_byte_select) is not bool:
+        raise ValueError('vhdl_memory_byte_select must be a Boolean')
+    if vhdl_memory_byte_select and not is_vhdl:
+        raise ValueError('vhdl_memory_byte_select requires a VHDL wrapper')
     for source_name, caller_flags in (
         ('extra_flags', extra_flags), ('include_flags', include_flags),
     ):
@@ -572,6 +599,12 @@ def validate_wrapper_simulation(
             'VHDL validation supports only data_memory_width=32: '
             'verification_top.vhd and memory.vhd have fixed 32-bit data ports'
         )
+    if vhdl_memory_byte_select:
+        selected_wrapper = Path(wrapper_path) if wrapper_path else (
+            current_dir / output_dir / f'{cpu_name}.vhd')
+        if not selected_wrapper.is_absolute():
+            selected_wrapper = current_dir / selected_wrapper
+        _require_vhdl_memory_byte_select_wrapper(selected_wrapper, second_memory)
     if data_memory_file is not None and not second_memory:
         raise ValueError('data_memory_file requires second_memory=True')
     directed_vhdl = vhdl_expected_ack_events is not None or vhdl_final_write is not None
@@ -718,7 +751,8 @@ def validate_wrapper_simulation(
             work_file.unlink()
 
         rendered_verification_top = build_path / 'verification_top.vhd'
-        rendered_text = _render_vhdl_verification_top(second_memory)
+        rendered_text = _render_vhdl_verification_top(
+            second_memory, byte_mask_opt_in=vhdl_memory_byte_select)
         if test_data_memory is not None:
             second_instance = 'SecondMemory : entity work.Memory'
             image_token = 'MEMORY_FILE => "",'

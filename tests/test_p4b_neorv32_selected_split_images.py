@@ -33,7 +33,7 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _snapshots(vcd: Path) -> list[dict[str, str]]:
+def _snapshots(vcd: Path, extra_names=()) -> list[dict[str, str]]:
     """Settled rising-edge values for the exact public top's scalar nets."""
     names = {
         'clk', 'rst_n', 'core_cyc', 'core_stb', 'core_we', 'core_addr[31:0]',
@@ -41,6 +41,7 @@ def _snapshots(vcd: Path) -> list[dict[str, str]]:
         'data_mem_we', 'data_mem_addr[31:0]', 'data_mem_data_in[31:0]',
         'data_mem_data_out[31:0]', 'data_mem_ack',
     }
+    names.update(extra_names)
     lines = vcd.read_text().splitlines()
     stack: list[str] = []
     codes: dict[str, str] = {}

@@ -1494,6 +1494,8 @@ def _run_validate_route(
         for label, value in vhdl_options:
             if value is not None:
                 parser.error(f'{label} requires a VHDL wrapper')
+    if args.vhdl_memory_byte_select and not is_vhdl:
+        parser.error('--vhdl-memory-byte-select requires a VHDL wrapper')
     library_identifier = re.compile(r'[A-Za-z][A-Za-z0-9_]*\Z')
     for label, names in (
         ('--vhdl-work-library', [args.vhdl_work_library] if args.vhdl_work_library is not None else []),
@@ -1580,6 +1582,8 @@ def _run_validate_route(
     }
     if args.t02x_bundled_sink_contract:
         kwargs['t02x_bundled_sink_contract'] = True
+    if args.vhdl_memory_byte_select:
+        kwargs['vhdl_memory_byte_select'] = True
     if args.sv_dual_bundled_sink_contract:
         kwargs['sv_dual_bundled_sink_contract'] = True
     if args.simulation_cycles is not None:
@@ -1829,6 +1833,8 @@ def main() -> None:
     )
     parser.add_argument('--vhdl-standard', choices=('08', '93c'), default=None,
                         help='(--validate) Explicit VHDL language standard')
+    parser.add_argument('--vhdl-memory-byte-select', action='store_true',
+                        help='(--validate) Bind reviewed 4-bit VHDL CORE/DATA byte selects to bundled Memory')
     parser.add_argument('--vhdl-work-library', default=None,
                         help='(--validate) VHDL source work library')
     parser.add_argument('--vhdl-source-library', action='append', default=None,
@@ -1944,6 +1950,8 @@ def main() -> None:
 
     if args.sv_dual_bundled_sink_contract:
         parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
+    if args.vhdl_memory_byte_select:
+        parser.error('--vhdl-memory-byte-select applies only to --validate')
     if args.validate_wrapper_sha256 is not None:
         parser.error('--validate-wrapper-sha256 applies only to --validate')
     if args.validate_rtl_sha256 is not None:
