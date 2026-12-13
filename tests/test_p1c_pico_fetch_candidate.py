@@ -14,6 +14,10 @@ import p1c_pico_fetch_candidate as case
 
 CANDIDATE = ROOT / 'tests/fixtures/p1b_picorv32_native_single.sv'
 CANDIDATE_SHA = '64845ec8e98e9a7415bdcf3bfc704c04dfc6d8addecd46a300aee2d098b2b65f'
+NONZERO_REPORT = ROOT / 'docs/p1c-pico-fetch-nonzero-2026-12-13.json'
+NONZERO_REPORT_SHA = '964ef0a842ea63d03aabbdb54aa8c3b70d37ec9ff37a427638e5820d32aa9e97'
+NONZERO_RAW = ROOT / 'docs/p1c-pico-fetch-nonzero-2026-12-13.stdout.gz'
+NONZERO_RAW_SHA = 'afc5a1d549d6d762ae7a448b4f7032b928a8fb90706ae4c2329db20eb87c4bd8'
 
 
 def test_selected_candidate_and_explicit_image():
@@ -22,6 +26,28 @@ def test_selected_candidate_and_explicit_image():
     assert instrumented.count('P1C_FETCH_GPR:') == 1
     assert case.image_text().splitlines()[64:66] == ['00000005', '00000000']
     assert case.PROGRAM[0] == 0x10000093
+
+
+def test_nonzero_reset_base_moves_program_and_rejects_zero_base_fetch():
+    pins, instrumented = case.preflight(CANDIDATE, CANDIDATE_SHA, 'nonzero_0x80')
+    assert pins[str(case.CORE)] == case.PINS[case.CORE]
+    assert "#(.PROGADDR_RESET(32'h00000080)) u_core" in instrumented
+    assert case.image_text(0x80).splitlines()[32:38] == [
+        f'{word:08x}' for word in case.PROGRAM]
+    assert case.image_text(0x80).splitlines()[64] == '00000005'
+    assert case.core_plan(0x80)[0][1] == 0x80
+
+
+def test_nonzero_base_real_run_replays_exact_relocated_fetch_and_state():
+    assert hashlib.sha256(NONZERO_REPORT.read_bytes()).hexdigest() == NONZERO_REPORT_SHA
+    assert hashlib.sha256(NONZERO_RAW.read_bytes()).hexdigest() == NONZERO_RAW_SHA
+    report = json.loads(NONZERO_REPORT.read_text())
+    stdout = gzip.decompress(NONZERO_RAW.read_bytes()).decode()
+    assert report['profile'] == 'nonzero_0x80'
+    assert report['status'] == 'directed' and report['first_mismatch'] is None
+    assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
+    assert case.assess(stdout, report['smoke_result'], report['calls'], 'nonzero_0x80') is None
+    assert case.assess(stdout, report['smoke_result'], report['calls'], 'zero')['path'] == 'post_terminal'
 
 
 def test_candidate_bytes_and_structure_fail_closed(tmp_path):

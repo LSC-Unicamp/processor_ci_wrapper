@@ -1,6 +1,6 @@
 """Qualify one small PicoRV32 Single reset/fetch candidate, independently of smoke.
 
-This selected RV32I profile starts at address zero and has a single memory image.
+The selected RV32I profiles use reset PC zero or 0x80 and one memory image.
 The candidate is explicit; no ACT runner or reference signature is imported.
 """
 
@@ -40,11 +40,19 @@ PINS = {
 # sw x3,0x3c(x0); jal x0,0. Initial word at 0x100 is 5.
 PROGRAM = (0x10000093, 0x0000A103, 0x0020A223,
            0x0040A183, 0x02302E23, 0x0000006F)
+BASES = {'zero': 0, 'nonzero_0x80': 0x80}
 # The selected Pico core may fetch the next word before a DATA response.
 # Each per-port ordered plan is independent of that legal interleaving.
-CORE_PLAN = tuple((False, 4 * index, word) for index, word in enumerate(PROGRAM))
 DATA_PLAN = ((False, 0x100, 5), (True, 0x104, 5),
              (False, 0x104, 5), (True, 0x3C, 5))
+
+
+def core_plan(base: int) -> tuple:
+    return tuple((False, base + 4 * index, word)
+                 for index, word in enumerate(PROGRAM))
+
+
+CORE_PLAN = core_plan(0)
 
 
 def sha(path: Path) -> str:
@@ -60,11 +68,16 @@ def first_difference(observed: list, expected: tuple, path: str) -> dict | None:
     return None
 
 
-def instrument(source: str) -> str:
+def instrument(source: str, base: int = 0) -> str:
     if (source.count('module processorci_top (') != 1 or
             source.count('picorv32_wb u_core (') != 1 or
             source.count('endmodule') != 1):
         raise ValueError('unsupported selected Pico Single candidate structure')
+    if base not in BASES.values():
+        raise ValueError('unsupported selected reset base')
+    if base:
+        source = source.replace('picorv32_wb u_core (',
+                                f"picorv32_wb #(.PROGADDR_RESET(32'h{base:08x})) u_core (")
     snapshot = '''
     always @(posedge sys_clk)
       if (rst_n && core_cyc && core_stb && core_ack && core_we &&
@@ -77,7 +90,10 @@ endmodule'''
     return source.replace('endmodule', snapshot)
 
 
-def preflight(candidate: Path, candidate_sha256: str) -> tuple[dict, str]:
+def preflight(candidate: Path, candidate_sha256: str,
+              profile: str = 'zero') -> tuple[dict, str]:
+    if profile not in BASES:
+        raise ValueError('unsupported selected fetch profile')
     if (not re.fullmatch(r'[0-9a-f]{64}', candidate_sha256) or
             candidate.is_symlink() or not candidate.is_file()):
         raise ValueError('candidate must be a regular file with explicit SHA-256')
@@ -91,15 +107,22 @@ def preflight(candidate: Path, candidate_sha256: str) -> tuple[dict, str]:
             or config.get('files') != ['picorv32.v']):
         raise ValueError('selected Pico Single config changed')
     hdl_process._require_sv_validation_backing_roles(candidate, False)
-    return {str(path): digest for path, digest in PINS.items()}, instrument(candidate.read_text())
+    return {str(path): digest for path, digest in PINS.items()}, instrument(candidate.read_text(), BASES[profile])
 
 
-def image_text() -> str:
-    words = list(PROGRAM) + [0] * (0x100 // 4 - len(PROGRAM)) + [5, 0]
+def image_text(base: int = 0) -> str:
+    if base not in BASES.values():
+        raise ValueError('unsupported selected reset base')
+    words = ([0] * (base // 4) + list(PROGRAM) +
+             [0] * ((0x100 - base) // 4 - len(PROGRAM)) + [5, 0])
     return ''.join(f'{word:08x}\n' for word in words)
 
 
-def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
+def assess(stdout: str, outcome: dict, calls: list[dict],
+           profile: str = 'zero') -> dict | None:
+    if profile not in BASES:
+        return {'path': 'profile', 'reason': 'unsupported selected fetch profile'}
+    plan = core_plan(BASES[profile])
     if len(calls) != 2 or any(call['returncode'] != 0 for call in calls):
         return {'path': 'job.stages', 'reason': 'compile or run did not complete'}
     response, accepted = monitor(stdout), reconcile_accepted(stdout)
@@ -116,13 +139,13 @@ def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
                 core_observed.append(item)
             else:
                 data_observed.append(item)
-        elif item != CORE_PLAN[-1]:
-            return {'path': 'post_terminal', 'expected': CORE_PLAN[-1], 'observed': item}
+        elif item != plan[-1]:
+            return {'path': 'post_terminal', 'expected': plan[-1], 'observed': item}
         if event.we and event.addr == 0x3C:
             terminal_count += 1
         if event.we and event.sel != 0xF:
             return {'path': 'write_select', 'observed': event.sel}
-    mismatch = first_difference(core_observed, CORE_PLAN, 'core_fetch')
+    mismatch = first_difference(core_observed, plan, 'core_fetch')
     if mismatch:
         return mismatch
     mismatch = first_difference(data_observed, DATA_PLAN, 'data_events')
@@ -145,14 +168,15 @@ def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
     return None
 
 
-def qualify(candidate: Path, candidate_sha256: str, run_root: Path) -> dict:
+def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
+            profile: str = 'zero') -> dict:
     receipt = {'schema': 'p1c-pico-fetch-candidate/v1', 'status': 'failed',
                'candidate': str(candidate), 'candidate_sha256': candidate_sha256,
-               'first_mismatch': None, 'smoke_status': 'separate'}
+               'profile': profile, 'first_mismatch': None, 'smoke_status': 'separate'}
     calls: list[dict] = []
     created = False
     try:
-        pins, instrumented = preflight(candidate, candidate_sha256)
+        pins, instrumented = preflight(candidate, candidate_sha256, profile)
         receipt['source_pins'] = pins
         available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
         memory_kib = int(available.group(1)) if available else 0
@@ -165,7 +189,7 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path) -> dict:
         private = run_root / 'candidate.sv'
         private.write_text(instrumented)
         image = run_root / 'image.hex'
-        image.write_text(image_text())
+        image.write_text(image_text(BASES[profile]))
         receipt['private_sha256'] = sha(private)
         receipt['image_sha256'] = sha(image)
         original = hdl_process._run_capture
@@ -196,7 +220,7 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path) -> dict:
         receipt['smoke_result'] = {'status': outcome.get('status'),
                                    'smoke_only': outcome.get('smoke_only'),
                                    'stage': outcome.get('stage')}
-        receipt['first_mismatch'] = assess(stdout, outcome, calls)
+        receipt['first_mismatch'] = assess(stdout, outcome, calls, profile)
         receipt['status'] = 'directed' if receipt['first_mismatch'] is None else 'failed'
         receipt['peak_child_rss_kib'] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         receipt['scratch_bytes'] = sum(path.stat().st_size for path in run_root.rglob('*')
@@ -219,13 +243,14 @@ def main() -> int:
     parser.add_argument('--candidate', type=Path, required=True)
     parser.add_argument('--candidate-sha256', required=True)
     parser.add_argument('--run-root', type=Path, required=True)
+    parser.add_argument('--profile', choices=tuple(BASES), default='zero')
     parser.add_argument('--preflight-only', action='store_true')
     args = parser.parse_args()
     if args.preflight_only:
-        pins, _ = preflight(args.candidate, args.candidate_sha256)
+        pins, _ = preflight(args.candidate, args.candidate_sha256, args.profile)
         print(json.dumps({'source_pins': pins, 'candidate_sha256': args.candidate_sha256}, sort_keys=True))
         return 0
-    result = qualify(args.candidate, args.candidate_sha256, args.run_root)
+    result = qualify(args.candidate, args.candidate_sha256, args.run_root, args.profile)
     print(json.dumps(result, sort_keys=True))
     return 0 if result['status'] == 'directed' else 1
 
