@@ -1,0 +1,242 @@
+"""Run one fresh selected PicoRV32 Single ALU/RAW candidate qualification.
+
+This opt-in route reports a directed result only from completed bus responses,
+independent program values, final readback and a terminal GPR snapshot. The
+legacy signature remains smoke evidence.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import resource
+import shutil
+import sys
+import time
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from core import hdl_process
+from core.wishbone_response_monitor import monitor, reconcile_accepted
+
+
+BENCH = Path('/home/gabcro/Code/Processor_CI/RV-Bench')
+CORE = BENCH / 'cores/picorv32/picorv32.v'
+CONFIG = BENCH / 'config/cores/picorv32.json'
+IMAGE = ROOT / 'tests/fixtures/p1c_pico_alu_raw.hex'
+SOURCE_PINS = {
+    'core/hdl_process.py': '475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8',
+    'core/wishbone_response_monitor.py': 'ff67afdf1a9d175c0b92bae2a3353584fab78c1a8d1e59f73adcbd3f73722d6b',
+    'internal/memory.sv': 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a',
+    'internal/verification_top.sv': '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb',
+    'internal/soc_main.cpp': '335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d',
+    'tests/fixtures/p1c_pico_alu_raw.hex': 'ed3ab06a4a3cf12a8a442d71a036e5c71d563c1a786a0bb9a4793ca1fcae5da4',
+    str(CORE): '0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622',
+    str(CONFIG): '5d1ebde8a445dccafb619c42a8c10780b9bbcf96d79c13728da13091216d50d1',
+    '/usr/bin/verilator': 'd74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9',
+}
+REGISTERS = (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+EXPECTED_GPRS = (18, 11, 44, 22, 22, 25, 15, 2, 18, 18, 36, 36, 25)
+EXPECTED_DATA = ((True, 0x100, 18), (False, 0x100, 18), (False, 0x100, 18),
+                 (True, 0x104, 36), (False, 0x104, 36),
+                 (True, 0xFC, 25), (False, 0xFC, 25), (True, 0x3C, 5))
+EXPECTED_ACCEPTED = 70
+
+
+class UnsupportedCandidate(ValueError):
+    """The candidate does not expose this selected core/bridge profile."""
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def first_mismatch(observed: list, expected: tuple, path: str) -> dict | None:
+    for index in range(max(len(observed), len(expected))):
+        actual = observed[index] if index < len(observed) else None
+        wanted = expected[index] if index < len(expected) else None
+        if actual != wanted:
+            return {'path': path, 'index': index, 'expected': wanted, 'observed': actual}
+    return None
+
+
+def instrument(candidate: str) -> str:
+    """Add a read-only terminal snapshot to the selected core instance."""
+    if (candidate.count('module processorci_top (') != 1
+            or candidate.count('picorv32_wb u_core (') != 1
+            or candidate.count('endmodule') != 1):
+        raise UnsupportedCandidate('unsupported selected Pico Single candidate structure')
+    registers = ', '.join(f'u_core.picorv32_core.cpuregs[{number}]'
+                          for number in REGISTERS)
+    snapshot = f'''
+    always @(posedge sys_clk)
+      if (rst_n && core_cyc && core_stb && core_ack && core_we &&
+          core_addr == 32'h0000003c)
+        $display("P1C_GPR:{','.join('%08x' for _ in REGISTERS)}", {registers});
+endmodule'''
+    return candidate.replace('endmodule', snapshot)
+
+
+def preflight(candidate: Path, expected_sha256: str) -> tuple[dict, str]:
+    if (not re.fullmatch(r'[0-9a-f]{64}', expected_sha256)
+            or candidate.is_symlink() or not candidate.is_file()):
+        raise ValueError('candidate must be a regular file with explicit SHA-256')
+    raw = candidate.read_bytes()
+    if sha(raw) != expected_sha256:
+        raise ValueError('candidate SHA-256 differs')
+    selected = {}
+    for role, expected in SOURCE_PINS.items():
+        path = Path(role) if role.startswith('/') else ROOT / role
+        if path.is_symlink() or not path.is_file() or sha(path.read_bytes()) != expected:
+            raise ValueError(f'selected source changed: {role}')
+        selected[role] = expected
+    config = json.loads(CONFIG.read_bytes())
+    if (config.get('two_memory') is not False or
+            config.get('top_module') != 'picorv32' or
+            config.get('files') != ['picorv32.v']):
+        raise ValueError('selected Pico Single config changed')
+    core = CORE.read_text()
+    if ('reg [31:0] cpuregs [0:regfile_size-1];' not in core or
+            ') picorv32_core (' not in core):
+        raise ValueError('selected GPR source path changed')
+    hdl_process._require_sv_validation_backing_roles(candidate, False)
+    return selected, instrument(raw.decode())
+
+
+def assess(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
+    """Compare one fresh run with the independent finite workload plan."""
+    if len(calls) != 2 or any(row['returncode'] != 0 for row in calls):
+        return {'path': 'job.stages', 'reason': 'compile or run did not complete'}
+    response = monitor(stdout)
+    accepted = reconcile_accepted(stdout)
+    if response.status != 'pass':
+        return {'path': 'wb.responses', 'reason': response.reason}
+    if accepted.status != 'pass':
+        return {'path': 'wb.accepted', 'reason': accepted.reason}
+    if (accepted.accepted_count != EXPECTED_ACCEPTED or
+            accepted.completion_count != EXPECTED_ACCEPTED):
+        return {'path': 'wb.counts', 'expected': EXPECTED_ACCEPTED,
+                'accepted': accepted.accepted_count,
+                'completed': accepted.completion_count}
+    selected = [(event.we, event.addr, event.wdata if event.we else event.rdata)
+                for event in response.completions
+                if event.we or event.addr in (0x100, 0x104, 0xFC)]
+    mismatch = first_mismatch(selected, EXPECTED_DATA, 'data_events')
+    if mismatch is not None:
+        return mismatch
+    if any(event.sel != 15 for event in response.completions if event.we):
+        return {'path': 'write_select', 'reason': 'non-full selected write'}
+    snapshots = re.findall(r'^P1C_GPR:([0-9a-f,]+)$', stdout, re.M)
+    if len(snapshots) != 1:
+        return {'path': 'terminal.gprs', 'reason': 'expected one terminal GPR snapshot',
+                'observed': len(snapshots)}
+    try:
+        observed = [int(value, 16) for value in snapshots[0].split(',')]
+    except ValueError:
+        return {'path': 'terminal.gprs', 'reason': 'malformed GPR snapshot'}
+    mismatch = first_mismatch(observed, EXPECTED_GPRS, 'terminal.gprs')
+    if mismatch is not None:
+        return mismatch
+    if outcome.get('status') != 'pass' or outcome.get('smoke_only') is not True:
+        return {'path': 'terminal.completion', 'reason': 'selected smoke completion absent'}
+    return None
+
+
+def qualify(candidate: Path, candidate_sha256: str, run_root: Path) -> dict:
+    """Run once in a new root, retaining raw outputs and exact job identity."""
+    result = {'schema': 'p1c-pico-alu-raw-qualification/v1', 'status': 'failed',
+              'case': 'PicoRV32-ALU-RAW', 'qualification_mode': 'fresh',
+              'candidate': str(candidate), 'candidate_sha256': candidate_sha256,
+              'run_root': str(run_root), 'first_mismatch': None,
+              'legacy_signature_status': 'smoke_only'}
+    calls = []
+    try:
+        source_pins, observed = preflight(candidate, candidate_sha256)
+        result['source_pins'] = source_pins
+        available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
+        mem_kib = int(available.group(1)) if available else 0
+        tmp_free = shutil.disk_usage('/tmp').free
+        result['resource_preflight'] = {'mem_available_kib': mem_kib,
+                                        'tmp_free_bytes': tmp_free}
+        if mem_kib < 12 * 1024 * 1024 or tmp_free < 4 * 1024**3:
+            raise ValueError('insufficient memory or /tmp space')
+        run_root.mkdir(parents=True, exist_ok=False)
+        private_wrapper = run_root / 'processorci_pico_alu_raw.sv'
+        private_wrapper.write_text(observed)
+        result['instrumented_wrapper_sha256'] = sha(private_wrapper.read_bytes())
+        original = hdl_process._run_capture
+
+        def capture(cmd, cwd, env=None, timeout=None):
+            started = time.monotonic()
+            completed = original(cmd, cwd, env=env, timeout=timeout)
+            number = len(calls) + 1
+            stdout_path = run_root / f'call-{number}.stdout'
+            stderr_path = run_root / f'call-{number}.stderr'
+            stdout_path.write_text(completed.stdout)
+            stderr_path.write_text(completed.stderr)
+            calls.append({'argv': [str(token) for token in cmd], 'cwd': str(cwd),
+                          'timeout': timeout, 'returncode': completed.returncode,
+                          'elapsed_seconds': round(time.monotonic() - started, 3),
+                          'stdout_sha256': sha(stdout_path.read_bytes()),
+                          'stderr_sha256': sha(stderr_path.read_bytes())})
+            return completed
+
+        with mock.patch.object(hdl_process, '_run_capture', side_effect=capture), \
+             mock.patch.dict(os.environ, {'TRACE_WB_EDGES': '1'}):
+            outcome = hdl_process.validate_wrapper_simulation(
+                'picorv32', [str(CORE)], [], wrapper_path=private_wrapper,
+                config_path=CONFIG, build_dir=run_root / 'build',
+                memory_file=IMAGE, simulation_cycles=700, timeout=120,
+                second_memory=False, validation_backing='single_shared')
+        result['calls'] = calls
+        result['smoke_result'] = {'status': outcome.get('status'),
+                                  'smoke_only': outcome.get('smoke_only'),
+                                  'stage': outcome.get('stage')}
+        stdout = (run_root / 'call-2.stdout').read_text() if len(calls) >= 2 else ''
+        result['first_mismatch'] = assess(stdout, outcome, calls)
+        response = monitor(stdout)
+        accepted = reconcile_accepted(stdout)
+        result['accepted_count'] = accepted.accepted_count
+        result['completion_count'] = accepted.completion_count
+        result['wb_edge_count'] = response.edge_count
+        result['peak_child_rss_kib'] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+        result['scratch_bytes'] = sum(path.stat().st_size for path in run_root.rglob('*')
+                                      if path.is_file())
+        result['status'] = 'directed' if result['first_mismatch'] is None else 'failed'
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, UnicodeError) as error:
+        if isinstance(error, UnsupportedCandidate):
+            result['status'] = 'unsupported'
+        result['calls'] = calls
+        if run_root.is_dir():
+            result['scratch_bytes'] = sum(path.stat().st_size for path in run_root.rglob('*')
+                                          if path.is_file())
+        result['first_mismatch'] = {'path': 'preflight_or_run',
+                                    'reason': f'{type(error).__name__}: {error}'}
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--candidate', type=Path, required=True)
+    parser.add_argument('--candidate-sha256', required=True)
+    parser.add_argument('--run-root', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    if args.output.exists():
+        parser.error('output already exists')
+    result = qualify(args.candidate, args.candidate_sha256, args.run_root)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open('x') as output:
+        json.dump(result, output, indent=2, sort_keys=True)
+        output.write('\n')
+    return 0 if result['status'] == 'directed' else 2 if result['status'] == 'unsupported' else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
