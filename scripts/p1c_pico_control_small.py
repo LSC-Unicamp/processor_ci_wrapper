@@ -27,13 +27,13 @@ from scripts import p1c_pico_fetch_candidate as selected
 
 IMAGE = ROOT / 'tests/fixtures/p1c_pico_control_small.hex'
 SOURCE = ROOT / 'tests/fixtures/p1c_pico_control_small.S'
-IMAGE_SHA256 = 'd2f9860ee4135d534e8954610ce362ed208d571f3963f89434de7aa4249678b4'
-SOURCE_SHA256 = '2b51acc7b813fb78261c8e367fd4744f7e52fca67ba7f4da4aaed563263d8bf8'
-# Loop branch at 0x10 is taken twice and not taken once.  The 0x14 branch is
-# not taken; the 0x18 branch is taken, skipping the wrong-path store.  JAL at
-# 0x24 enters 0x40, and JALR at 0x44 returns to 0x28.
+IMAGE_SHA256 = 'ef6dfa2dfdb99be238a43ce48da6c24d3b1ccdb3b06fb7ff1f006018275e5aa5'
+SOURCE_SHA256 = '84177da8bc6370c87d546abb9c7f025c2089925996010e1a96a4d1887d57b67e'
+# Source-derived architectural path.  The selected Pico core may issue one
+# read-only fall-through fetch before redirecting a taken branch or jump.
 FETCH_PATH = (0, 4, 8, 12, 16, 12, 16, 12, 16, 20, 24,
-              36, 64, 68, 40, 44, 48, 52, 56)
+              36, 64, 68, 40, 44, 48, 52, 56, 72, 76)
+LOOKAHEAD_BEFORE = {5: 20, 7: 20, 11: 28, 19: 60}
 DATA_PATH = ((True, 0x100, 7), (False, 0x100, 7), (True, 0x3C, 5))
 GPRS = (0x100, 3, 3, 0x28, 7, 7, 11, 5)
 
@@ -48,6 +48,32 @@ def first_difference(actual: list, expected: tuple, path: str) -> dict | None:
         wanted = expected[index] if index < len(expected) else None
         if found != wanted:
             return {'path': path, 'index': index, 'expected': wanted, 'observed': found}
+    return None
+
+
+def check_fetches(events: list) -> dict | None:
+    """Allow only pinned read-only fall-throughs around the expected path."""
+    words = [int(row, 16) for row in IMAGE.read_text().splitlines()]
+    for event in events:
+        if event.addr % 4 or event.addr // 4 >= len(words):
+            return {'path': 'fetch.address', 'observed': event.addr}
+        expected_word = words[event.addr // 4]
+        if event.rdata != expected_word:
+            return {'path': 'fetch.word', 'address': event.addr,
+                    'expected': expected_word, 'observed': event.rdata}
+    addresses = [event.addr for event in events]
+    cursor = 0
+    for index, expected in enumerate(FETCH_PATH):
+        optional = LOOKAHEAD_BEFORE.get(index)
+        if optional is not None and cursor < len(addresses) and addresses[cursor] == optional:
+            cursor += 1
+        observed = addresses[cursor] if cursor < len(addresses) else None
+        if observed != expected:
+            return {'path': 'fetch.path', 'index': index,
+                    'expected': expected, 'observed': observed}
+        cursor += 1
+    if any(address not in (76, 80) for address in addresses[cursor:]):
+        return {'path': 'fetch.post_loop', 'observed': addresses[cursor:]}
     return None
 
 
@@ -89,16 +115,14 @@ def assess(stdout: str, smoke: dict, calls: list[dict]) -> dict | None:
     fetches, data = [], []
     for event in response.completions:
         if not event.we and event.addr < 0x100:
-            fetches.append(event.addr)
+            fetches.append(event)
         else:
             data.append((event.we, event.addr, event.wdata if event.we else event.rdata))
             if event.we and event.sel != 0xF:
                 return {'path': 'data.select', 'address': event.addr, 'observed': event.sel}
-    mismatch = first_difference(fetches[:len(FETCH_PATH)], FETCH_PATH, 'fetch.path')
+    mismatch = check_fetches(fetches)
     if mismatch:
         return mismatch
-    if any(address != 0x3C for address in fetches[len(FETCH_PATH):]):
-        return {'path': 'fetch.post_loop', 'reason': 'unexpected address after terminal loop'}
     mismatch = first_difference(data, DATA_PATH, 'data.events')
     if mismatch:
         return mismatch

@@ -20,9 +20,12 @@ afterreturn:
     sw   x6, 0(x1)
     lw   x7, 0(x1)
     addi x9, x0, 5
-    sw   x9, 60(x0)
-done:
-    jal  x0, done
+    jal  x0, terminal
+    .org 0x40
 subroutine:
     addi x8, x0, 11
     jalr x0, 0(x5)
+terminal:
+    sw   x9, 60(x0)
+done:
+    jal  x0, done

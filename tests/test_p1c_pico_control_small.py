@@ -34,7 +34,8 @@ def test_wrong_branch_fetch_or_terminal_register_fails_directed_oracle():
         return SimpleNamespace(we=we, addr=address, wdata=value if we else 0,
                                rdata=0 if we else value, sel=0xF)
 
-    fetch = [event(False, address, 0) for address in case.FETCH_PATH]
+    words = [int(row, 16) for row in case.IMAGE.read_text().splitlines()]
+    fetch = [event(False, address, words[address // 4]) for address in case.FETCH_PATH]
     data = [event(*item) for item in case.DATA_PATH]
     response = SimpleNamespace(status='pass', reason='', completions=fetch + data)
     accepted = SimpleNamespace(status='pass', reason='', accepted_count=len(fetch + data),
@@ -44,7 +45,7 @@ def test_wrong_branch_fetch_or_terminal_register_fails_directed_oracle():
     with mock.patch.object(case, 'monitor', return_value=response), \
             mock.patch.object(case, 'reconcile_accepted', return_value=accepted):
         assert case.assess(good, {'status': 'pass', 'smoke_only': True}, calls) is None
-        response.completions[11] = event(False, 0x1C, 0)
+        response.completions[11] = event(False, 0x1C, words[0x1C // 4])
         assert case.assess(good, {'status': 'pass', 'smoke_only': True}, calls)['path'] == 'fetch.path'
         response.completions[11] = fetch[11]
         wrong_gpr = good.replace('00000007', '00000008', 1)
@@ -83,3 +84,22 @@ def test_first_run_preserves_partial_control_evidence_without_promoting_t06():
             for event in response.completions if event.we or event.addr == 0x100] == list(case.DATA_PATH)
     assert 'P1C_CONTROL_GPR:00000100,00000003,00000003,00000028,' \
            '00000007,00000007,0000000b,00000005' in stdout
+
+
+def test_corrected_fresh_result_replays_exact_path_data_and_final_state():
+    raw_file = ROOT / 'docs/p1c-pico-control-small-corrected-2026-12-13.stdout.gz'
+    report_file = ROOT / 'docs/p1c-pico-control-small-corrected-2026-12-13.json'
+    assert hashlib.sha256(raw_file.read_bytes()).hexdigest() == (
+        '98b7b5f793c12e76e1c2bc9af67c2cbe7abb77aeddd2e1732a5887b0c30c3c07')
+    assert hashlib.sha256(report_file.read_bytes()).hexdigest() == (
+        'a9b482278b9b4e6c5989b45cec65041d94511e424edf42982ace9c89c4f0df45')
+    stdout = gzip.decompress(raw_file.read_bytes()).decode()
+    report = json.loads(report_file.read_text())
+    assert report['status'] == 'directed' and report['first_mismatch'] is None
+    assert report['candidate_sha256'] == CANDIDATE_SHA
+    assert report['accepted_count'] == report['completion_count'] == 31
+    assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
+    assert case.assess(stdout, report['smoke_result'], report['calls']) is None
+    changed = stdout.replace('P1C_CONTROL_GPR:00000100,00000003',
+                             'P1C_CONTROL_GPR:00000100,00000004', 1)
+    assert case.assess(changed, report['smoke_result'], report['calls'])['path'] == 'terminal.gprs'
