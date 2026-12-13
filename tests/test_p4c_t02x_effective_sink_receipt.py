@@ -56,7 +56,7 @@ def test_pinned_job_receipt_names_compiled_sink_and_two_bindings(tmp_path, monke
     assert receipt["compile_argv"].count(receipt["compiled_memory_path"]) == 1
     assert str(ROOT / "internal/memory.vhd") not in receipt["compile_argv"]
     assert receipt["compile_argv"].count(str(tmp_path / "build/verification_top.vhd")) == 1
-    assert receipt["memory_sha256"] == "cb3098a09e0b60e49fdaad8101e5c591efb64c7bfaa920ae3437f0f7ce791216"
+    assert receipt["memory_sha256"] == "9834489eaf0bb54782d567e6a51928d4bc5aba5827a4a7f2d0675f74d3d9600e"
     assert receipt["top_template_sha256"] == "08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc"
 
 

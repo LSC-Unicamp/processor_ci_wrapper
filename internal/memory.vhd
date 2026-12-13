@@ -11,7 +11,9 @@ entity Memory is
     MEMORY_SIZE : natural := 4096;
     -- Opt-in byte-address validation. The historical truncated address path
     -- remains the default for existing generated wrappers.
-    STRICT_ADDRESS_CHECKS : boolean := false
+    STRICT_ADDRESS_CHECKS : boolean := false;
+    -- Fixed classic Wishbone wait cycles. Zero preserves the legacy response.
+    ACK_DELAY_CYCLES : natural := 0
   );
   port (
     clk    : in  std_logic;
@@ -105,52 +107,89 @@ begin
   ----------------------------------------------------------------------------
   -- Asynchronous Read
   ----------------------------------------------------------------------------
-  strict_response : if STRICT_ADDRESS_CHECKS generate
-    data_o <= memory(
-                to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
-              )
-              when (request_valid and we_i = '0')
-              else (others => '0');
-    ack_o <= '1' when request_valid else '0';
-  end generate;
-
-  legacy_response : if not STRICT_ADDRESS_CHECKS generate
-    data_o <= memory(
-                to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
-              )
-              when (cyc_i = '1' and stb_i = '1' and we_i = '0')
-              else (others => '0');
-
-    --------------------------------------------------------------------------
-    -- Asynchronous ACK
-    --------------------------------------------------------------------------
-    ack_o <= cyc_i and stb_i;
-  end generate;
-
-  ----------------------------------------------------------------------------
-  -- Synchronous Write
-  ----------------------------------------------------------------------------
-  process(clk)
-  begin
-    if rising_edge(clk) then
-
-      if STRICT_ADDRESS_CHECKS and cyc_i = '1' and stb_i = '1' then
+  strict_failure : if STRICT_ADDRESS_CHECKS generate
+    process(clk)
+    begin
+      if rising_edge(clk) and cyc_i = '1' and stb_i = '1' then
         assert word_aligned
           report "Memory: misaligned byte address" severity failure;
         assert beat_in_range
           report "Memory: out-of-range 4-byte access" severity failure;
       end if;
+    end process;
+  end generate;
 
-      if request_valid and
-         (we_i  = '1') then
+  zero_delay : if ACK_DELAY_CYCLES = 0 generate
+    strict_response : if STRICT_ADDRESS_CHECKS generate
+      data_o <= memory(
+                  to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
+                )
+                when (request_valid and we_i = '0')
+                else (others => '0');
+      ack_o <= '1' when request_valid else '0';
+    end generate;
 
-        memory(
-          to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
-        ) <= data_i;
+    legacy_response : if not STRICT_ADDRESS_CHECKS generate
+      data_o <= memory(
+                  to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
+                )
+                when (cyc_i = '1' and stb_i = '1' and we_i = '0')
+                else (others => '0');
+      ack_o <= cyc_i and stb_i;
+    end generate;
 
+    process(clk)
+    begin
+      if rising_edge(clk) then
+        if request_valid and we_i = '1' then
+          memory(
+            to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
+          ) <= data_i;
+        end if;
       end if;
+    end process;
+  end generate;
 
-    end if;
-  end process;
+  delayed : if ACK_DELAY_CYCLES > 0 generate
+    -- One captured classic request. ACK is high in the cycle before the
+    -- completion edge; withdrawal suppresses it immediately and cancels the
+    -- pending write. The master holds its fields through that edge.
+    signal pending   : boolean := false;
+    signal countdown : natural range 0 to ACK_DELAY_CYCLES := 0;
+    signal we_q      : std_logic := '0';
+    signal addr_q    : std_logic_vector(31 downto 0) := (others => '0');
+    signal data_q    : std_logic_vector(31 downto 0) := (others => '0');
+  begin
+    data_o <= memory(to_integer(unsigned(addr_q(BIT_INDEX downto 2))))
+              when (pending and request_valid and we_q = '0')
+              else (others => '0');
+    ack_o <= '1' when (pending and request_valid and countdown = 1) else '0';
+
+    process(clk)
+    begin
+      if rising_edge(clk) then
+        if pending then
+          if not request_valid then
+            pending <= false;
+            countdown <= 0;
+          elsif countdown = 1 then
+            if we_q = '1' then
+              memory(to_integer(unsigned(addr_q(BIT_INDEX downto 2)))) <= data_q;
+            end if;
+            pending <= false;
+            countdown <= 0;
+          else
+            countdown <= countdown - 1;
+          end if;
+        elsif request_valid then
+          pending <= true;
+          countdown <= ACK_DELAY_CYCLES;
+          we_q <= we_i;
+          addr_q <= addr_i;
+          data_q <= data_i;
+        end if;
+      end if;
+    end process;
+  end generate;
 
 end architecture rtl;
