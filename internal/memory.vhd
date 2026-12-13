@@ -8,7 +8,10 @@ use ieee.math_real.all;
 entity Memory is
   generic (
     MEMORY_FILE : string  := "";
-    MEMORY_SIZE : natural := 4096
+    MEMORY_SIZE : natural := 4096;
+    -- Opt-in byte-address validation. The historical truncated address path
+    -- remains the default for existing generated wrappers.
+    STRICT_ADDRESS_CHECKS : boolean := false
   );
   port (
     clk    : in  std_logic;
@@ -85,23 +88,44 @@ architecture rtl of Memory is
   ----------------------------------------------------------------------------
   -- Memory storage
   ----------------------------------------------------------------------------
+  signal word_aligned  : boolean;
+  signal beat_in_range : boolean;
+  signal request_valid : boolean;
   signal memory : memory_array_t := init_memory;
 
 begin
 
+  word_aligned <= addr_i(1 downto 0) = "00";
+  beat_in_range <= unsigned('0' & addr_i) + to_unsigned(4, 33) <=
+                   to_unsigned(MEMORY_SIZE, 33);
+  request_valid <= cyc_i = '1' and stb_i = '1' and
+                   (not STRICT_ADDRESS_CHECKS or
+                    (word_aligned and beat_in_range));
+
   ----------------------------------------------------------------------------
   -- Asynchronous Read
   ----------------------------------------------------------------------------
-  data_o <= memory(
-              to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
-            )
-            when (cyc_i = '1' and stb_i = '1' and we_i = '0')
-            else (others => '0');
+  strict_response : if STRICT_ADDRESS_CHECKS generate
+    data_o <= memory(
+                to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
+              )
+              when (request_valid and we_i = '0')
+              else (others => '0');
+    ack_o <= '1' when request_valid else '0';
+  end generate;
 
-  ----------------------------------------------------------------------------
-  -- Asynchronous ACK
-  ----------------------------------------------------------------------------
-  ack_o <= cyc_i and stb_i;
+  legacy_response : if not STRICT_ADDRESS_CHECKS generate
+    data_o <= memory(
+                to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
+              )
+              when (cyc_i = '1' and stb_i = '1' and we_i = '0')
+              else (others => '0');
+
+    --------------------------------------------------------------------------
+    -- Asynchronous ACK
+    --------------------------------------------------------------------------
+    ack_o <= cyc_i and stb_i;
+  end generate;
 
   ----------------------------------------------------------------------------
   -- Synchronous Write
@@ -110,8 +134,14 @@ begin
   begin
     if rising_edge(clk) then
 
-      if (cyc_i = '1') and
-         (stb_i = '1') and
+      if STRICT_ADDRESS_CHECKS and cyc_i = '1' and stb_i = '1' then
+        assert word_aligned
+          report "Memory: misaligned byte address" severity failure;
+        assert beat_in_range
+          report "Memory: out-of-range 4-byte access" severity failure;
+      end if;
+
+      if request_valid and
          (we_i  = '1') then
 
         memory(
