@@ -447,6 +447,13 @@ class RegressionFixtureTests(unittest.TestCase):
                     wrapper_path=fixture, build_dir=build_root / 'strict',
                     simulation_cycles=40, directed_workload=WORKLOAD_ID,
                     simulation_mode='strict',
+                    strict_warning_waivers={
+                        '-Wno-DECLFILENAME': 'rendered memory and adapter filenames differ from module names',
+                        '-Wno-GENUNNAMED': 'selected memory generate block is unnamed',
+                        '-Wno-WIDTHEXPAND': 'selected memory lane arithmetic expands width',
+                        '-Wno-UNUSEDSIGNAL': 'fixture input and memory address bits are unused',
+                        '-Wno-CASEINCOMPLETE': 'fixture MASKED_STORE is selected only by its opt-in macro',
+                    },
                 )
 
         # Command policy: the compatibility command retains --no-assert (which

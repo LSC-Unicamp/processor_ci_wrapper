@@ -238,6 +238,7 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
                 simulation_mode="strict",
                 extra_flags=["--lint-only", "-DUSER_OPTION=1",
                              "+define+SYNTHESIS_EXTRA=1", "-Wno-UNUSED"],
+                strict_warning_waivers={"-Wno-UNUSED": "reviewed fixture unused signal"},
             )
             cmd = run.call_args.args[0]
 
@@ -252,6 +253,38 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             extra_start = cmd.index("-DUSER_OPTION=1")
             self.assertEqual(extra_start, segment_end + 1)
             self.assertEqual(result["command"], cmd)
+
+    def test_strict_warning_waivers_need_exact_per_run_reasons(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            for source in ("extra_flags", "include_flags"):
+                for waivers in (None, {"-Wno-UNUSED": "different warning"},
+                                {"-Wno-WIDTH": " "}):
+                    with self.subTest(source=source, waivers=waivers):
+                        build = root / f"unreviewed-{source}-{len(str(waivers))}"
+                        with self.assertRaises(ValueError):
+                            self._capture(
+                                {**paths, "build": build}, simulation_mode="strict",
+                                strict_warning_waivers=waivers,
+                                **{source: ["-Wno-WIDTH"]},
+                            )
+                        self.assertFalse(build.exists())
+
+            with self.assertRaisesRegex(ValueError, "unused"):
+                self._capture(
+                    {**paths, "build": root / "unused"}, simulation_mode="strict",
+                    strict_warning_waivers={"-Wno-UNUSED": "not selected"},
+                )
+            self.assertFalse((root / "unused").exists())
+
+            strict, run = self._capture(paths, simulation_mode="strict")
+            self.assertEqual(strict["status"], "compile_error")
+            self.assertNotIn("-Wno-", " ".join(run.call_args.args[0]))
+
+            compat, run = self._capture(paths, extra_flags=["-Wno-WIDTH"])
+            self.assertEqual(compat["status"], "compile_error")
+            self.assertIn("-Wno-WIDTH", run.call_args.args[0])
 
     def test_strict_rejects_historical_caller_defines_before_build(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

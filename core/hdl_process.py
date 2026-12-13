@@ -6,7 +6,7 @@ import shutil
 import stat
 import subprocess
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
@@ -505,6 +505,7 @@ def validate_wrapper_simulation(
     t02x_bundled_sink_contract: bool = False,
     sv_dual_bundled_sink_contract: bool = False,
     vhdl_memory_byte_select: bool = False,
+    strict_warning_waivers: Mapping[str, str] | None = None,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -528,6 +529,9 @@ def validate_wrapper_simulation(
     not interpreted; caller ``-f`` and ``-F`` response-file switches are
     rejected in strict mode before build work. A standalone ``-D`` is also
     rejected so its following macro identifier cannot bypass this guard.
+    A caller ``-Wno-*`` waiver additionally needs an exact entry with a
+    nonempty, per-run review reason in ``strict_warning_waivers``; an unused
+    entry fails closed. Compatibility does not use this review map.
     For VHDL, strict supports only the VHDL-2008 default-library job without
     caller tool flags, library maps or generic overrides, and runs GHDL with
     ``--assert-level=error``. Compatibility retains its historical GHDL argv.
@@ -538,6 +542,28 @@ def validate_wrapper_simulation(
             'simulation_mode must be "compatibility" or "strict", '
             f'got {simulation_mode!r}'
         )
+    if strict_warning_waivers is not None and not isinstance(strict_warning_waivers, Mapping):
+        raise ValueError('strict_warning_waivers must map exact warning flags to reasons')
+    warning_waivers = dict(strict_warning_waivers or {})
+    if warning_waivers and simulation_mode != 'strict':
+        raise ValueError('strict_warning_waivers require strict simulation_mode')
+    for flag, reason in warning_waivers.items():
+        if (not isinstance(flag, str) or not re.fullmatch(r'-Wno-[A-Za-z0-9_-]+', flag) or
+                flag == '-Wno-fatal' or not isinstance(reason, str) or
+                not reason.strip()):
+            raise ValueError('strict_warning_waivers require an exact -Wno-* flag and nonempty reason')
+    if simulation_mode == 'strict':
+        caller_waivers = {
+            flag for flags in (extra_flags, include_flags) for flag in (flags or ())
+            if isinstance(flag, str) and flag.startswith('-Wno-')
+        }
+        unreviewed = caller_waivers - warning_waivers.keys()
+        unused = warning_waivers.keys() - caller_waivers
+        if unreviewed or unused:
+            raise ValueError(
+                'strict warning waivers require exact per-run reasons; '
+                f'unreviewed={sorted(unreviewed)!r}, unused={sorted(unused)!r}'
+            )
     if is_vhdl and simulation_mode == 'strict':
         if vhdl_standard not in (None, '08'):
             raise ValueError('strict VHDL simulation requires VHDL 2008')
