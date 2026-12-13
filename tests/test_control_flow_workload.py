@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from core.hdl_process import validate_wrapper_simulation
+from core.directed_workload import CONTROL_FLOW_WORKLOAD_ID
 from core.transaction_oracle import ExpectedEvent, compare, parse_accepted_events
 from core.wishbone_response_monitor import monitor
 
@@ -125,6 +126,46 @@ def _write_checks(testcase: unittest.TestCase, events) -> None:
 
 
 class ControlFlowWorkloadTest(unittest.TestCase):
+    def test_named_response_control_flow_rejects_wrong_branch(self):
+        """An explicit named plan promotes only the response-correct branch."""
+        with tempfile.TemporaryDirectory(prefix='named-control-flow-') as tmp:
+            root = Path(tmp)
+            core_image = root / 'core.hex'
+            data_image = root / 'data.hex'
+            core_image.write_text(CORE_IMAGE_TEXT, encoding='utf-8')
+            data_image.write_text(DATA_IMAGE_TEXT, encoding='utf-8')
+
+            def run(name: str, flags: list[str]):
+                return validate_wrapper_simulation(
+                    cpu_name='control_flow', files_list=[], include_flags=[],
+                    wrapper_path=FIXTURE, build_dir=root / name,
+                    second_memory=True, memory_file=core_image,
+                    data_memory_file=data_image, simulation_cycles=32,
+                    extra_flags=flags, directed_workload=CONTROL_FLOW_WORKLOAD_ID,
+                )
+
+            positive = run('positive', [])
+            negative = run('wrong-branch', ['-DINJECT_WRONG_BRANCH'])
+
+        self.assertEqual((positive['status'], positive['stage']), ('pass', 'directed'))
+        self.assertFalse(positive['smoke_only'])
+        passed = positive['directed_validation']
+        self.assertEqual((passed['status'], passed['workload_id']),
+                         ('passed', CONTROL_FLOW_WORKLOAD_ID))
+        self.assertEqual((passed['accepted_count'], passed['response_count'],
+                          passed['completion_count']), (5, 5, 1))
+
+        self.assertEqual((negative['status'], negative['stage']),
+                         ('directed_failed', 'directed'))
+        self.assertTrue(negative['signature_found'])
+        self.assertTrue(negative['smoke_only'])
+        failed = negative['directed_validation']
+        self.assertEqual((failed['status'], failed['workload_id'],
+                          failed['oracle_status']),
+                         ('failed', CONTROL_FLOW_WORKLOAD_ID, 'fail'))
+        self.assertIn('event at index 1', failed['reason'])
+        self.assertIn('addr', failed['reason'])
+
     def test_control_flow_positive_and_negative_mutations(self):
         with tempfile.TemporaryDirectory(prefix='control-flow-workload-') as tmp:
             root = Path(tmp)

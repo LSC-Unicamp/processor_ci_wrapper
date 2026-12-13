@@ -2,7 +2,7 @@
 
 This is distinct from the future shared immutable integration report. It does
 not qualify a real core, VHDL, or a different bus timing profile. Exactly
-four explicitly named synthetic profiles exist; the caller must select one by
+five explicitly named synthetic profiles exist; the caller must select one by
 workload ID. The validator never infers or auto-selects a workload from HDL
 flags, trace content, or simulation results.
 """
@@ -19,12 +19,14 @@ WORKLOAD_ID = 'synthetic_classic_store_load_tohost_v1'
 MASKED_DELAY_WORKLOAD_ID = 'synthetic_masked_store_load_tohost_ack2_v1'
 SPLIT_FINAL_STATE_WORKLOAD_ID = 'synthetic_split_final_state_tohost_v1'
 ALU_RESPONSE_WORKLOAD_ID = 'synthetic_response_alu_tohost_v1'
+CONTROL_FLOW_WORKLOAD_ID = 'synthetic_response_branch_jump_tohost_v1'
 TOHOST_ADDR = 0xFC
 TOHOST_DATA = 0xC0DEF00D
 
 # Explicitly named profiles only. Any other ID stays unsupported.
 KNOWN_WORKLOAD_IDS = (WORKLOAD_ID, MASKED_DELAY_WORKLOAD_ID,
-                      SPLIT_FINAL_STATE_WORKLOAD_ID, ALU_RESPONSE_WORKLOAD_ID)
+                      SPLIT_FINAL_STATE_WORKLOAD_ID, ALU_RESPONSE_WORKLOAD_ID,
+                      CONTROL_FLOW_WORKLOAD_ID)
 
 EXPECTED_EVENTS = (
     ExpectedEvent('core', True, 0x20, 0xF, 0xA1B2C3D4, 0, 12),
@@ -73,6 +75,17 @@ ALU_RESPONSE_EXPECTED_EVENTS = (
     ExpectedEvent('data_mem', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 22),
 )
 
+# The synthetic condition read returns bit 0 set, selecting address 0x40.
+# Its response supplies jump target 0x60 for the next read. A fallback-address
+# mutant retains the signature and tohost writes but diverges at event 1.
+CONTROL_FLOW_EXPECTED_EVENTS = (
+    ExpectedEvent('data_mem', False, 0x20, 0xF, 0, 0x00000001, 12),
+    ExpectedEvent('data_mem', False, 0x40, 0xF, 0, 0x00000060, 14),
+    ExpectedEvent('data_mem', False, 0x60, 0xF, 0, 0xDEADBEEF, 16),
+    ExpectedEvent('data_mem', True, 0x3C, 0xF, 0x5, 0, 18),
+    ExpectedEvent('data_mem', True, TOHOST_ADDR, 0xF, TOHOST_DATA, 0, 20),
+)
+
 @dataclass(frozen=True)
 class WorkloadPlan:
     accepted_events: tuple[ExpectedEvent, ...]
@@ -97,6 +110,10 @@ _WORKLOAD_PLANS = {
     ALU_RESPONSE_WORKLOAD_ID: WorkloadPlan(
         ALU_RESPONSE_EXPECTED_EVENTS, ALU_RESPONSE_EXPECTED_EVENTS,
         'response-alu', per_port_response_order=False,
+        compare_all_response_data=False),
+    CONTROL_FLOW_WORKLOAD_ID: WorkloadPlan(
+        CONTROL_FLOW_EXPECTED_EVENTS, CONTROL_FLOW_EXPECTED_EVENTS,
+        'response-branch-jump', per_port_response_order=False,
         compare_all_response_data=False),
 }
 
