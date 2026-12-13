@@ -2,7 +2,7 @@
 
 `assess_tool_observed_roles` accepts the existing selected-top Verilator JSON or
 GHDL XML/synthesis port evidence. It classifies the explicitly assigned roles
-only when observation succeeded and carries its tool command and selected
+only when the successful input observation includes a tool command and selected
 source provenance. An unsuccessful observation retains its unknown,
 unsupported, or error result. The function does not infer protocol or roles.
 
