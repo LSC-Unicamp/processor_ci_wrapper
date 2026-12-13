@@ -67,6 +67,7 @@ def validate_direct_plan(
                 "Only wishbone-classic direct bindings are supported.")
 
         ports: dict[str, PortSpec] = {}
+        timing_roles: dict[str, int] = {"clock": 0, "reset": 0}
         for index, port in enumerate(spec.ports):
             path = f"{label}.ports[{index}]"
             if not isinstance(port.name, str) or not _IDENTIFIER.fullmatch(port.name):
@@ -82,6 +83,16 @@ def validate_direct_plan(
                 add("invalid_width", f"{path}.width", "Width must be a positive integer.")
             if port.role not in _ROLES:
                 add("invalid_role", f"{path}.role", "Role must be an explicit supported role.")
+            if type(port.required) is not bool:
+                add("invalid_required", f"{path}.required", "Required must be boolean.")
+            if port.role in timing_roles:
+                timing_roles[port.role] += 1
+                if port.direction != "input" or port.width != 1:
+                    add("invalid_timing_port", path,
+                        f"A {port.role} role must be a one-bit input.")
+                if timing_roles[port.role] > 1:
+                    add("ambiguous_timing_role", f"{path}.role",
+                        f"More than one {port.role} role is unsupported.")
         return ports
 
     core_ports = inspect_spec("core", core)

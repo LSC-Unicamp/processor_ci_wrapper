@@ -1,0 +1,234 @@
+{
+  "closure_assessment": {
+    "all_old_configs_have_explicit_electrical_defaults": false,
+    "electrical_semantics_complete_for_all_declared_profiles": false,
+    "named_contracts_versioned": true,
+    "p0_b": "Open",
+    "separate_shared_handoff_still_open": true,
+    "shared_consumer_approval_recorded": false,
+    "shared_consumer_approval_required_by_original_p0_b": false
+  },
+  "compatibility_rules": {
+    "flat_selected_connection_explicit_null": "preserve_authored_null; no_automatic_tie_off",
+    "flat_selected_connections_missing": "requires_model_inference_on_legacy_generation_route",
+    "flat_selected_interface_missing": "requires_model_inference_on_legacy_generation_route",
+    "flat_selected_interface_present_invalid": "field_specific_rejection_before_model_inference",
+    "legacy_two_memory": "preserve_boolean_metadata; not_physical_storage_proof",
+    "report_legacy_projection": "opt_in_report_contract_v1; default_json_unchanged",
+    "typed_binding_operation_omitted": "identity",
+    "typed_port_required_omitted": true
+  },
+  "contract_versions": {
+    "interface": "interface-spec/v1",
+    "plan": "connection-plan/v1",
+    "report": "validation-report/v1"
+  },
+  "decision_state": "wrapper_local_candidate_pending_shared_acceptance",
+  "foundation_commit": "04f323a",
+  "historical_flat_configs": [
+    {
+      "case": "ibex",
+      "historical_config_sha256": "4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216",
+      "physical_backing": "unknown",
+      "selected_connections": "requires_inference",
+      "selected_interface": "requires_inference",
+      "two_memory_legacy_metadata": true,
+      "typed_electrical_admission": "unavailable_without_selected_port_and_binding_evidence"
+    },
+    {
+      "case": "neorv32",
+      "historical_config_sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87",
+      "physical_backing": "unknown",
+      "selected_connections": "requires_inference",
+      "selected_interface": "authored_custom_dual",
+      "two_memory_legacy_metadata": false,
+      "typed_electrical_admission": "unavailable_without_selected_port_and_binding_evidence"
+    },
+    {
+      "case": "vexriscv_minimal",
+      "historical_config_sha256": "ad41022cb554b0855e67dcd3a0bef48afba563229eb0e247d352bdae35d49a77",
+      "physical_backing": "unknown",
+      "selected_connections": "requires_inference",
+      "selected_interface": "requires_inference",
+      "two_memory_legacy_metadata": true,
+      "typed_electrical_admission": "unavailable_without_selected_port_and_binding_evidence"
+    },
+    {
+      "case": "F03x",
+      "historical_config_sha256": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+      "physical_backing": "unknown",
+      "selected_connections": "requires_inference",
+      "selected_interface": "authored_custom_dual",
+      "two_memory_legacy_metadata": false,
+      "typed_electrical_admission": "unavailable_without_selected_port_and_binding_evidence"
+    },
+    {
+      "case": "T02x",
+      "historical_config_sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d",
+      "physical_backing": "unknown",
+      "selected_connections": "authored_with_explicit_nulls",
+      "selected_interface": "authored_custom_dual",
+      "two_memory_legacy_metadata": false,
+      "typed_electrical_admission": "unavailable_without_selected_port_and_binding_evidence"
+    }
+  ],
+  "kind": "wrapper-p0b-electrical-compatibility-decision",
+  "non_direct_classifications": [
+    "simple32-id4-onebeat-okay-v1",
+    "historical_custom_vhdl_dual"
+  ],
+  "profiles": [
+    {
+      "address": {
+        "alignment": "word_aligned_under_strict_mode",
+        "backing_index": "address_bits[...:2]",
+        "base_byte": 0,
+        "default_out_of_range": "legacy_truncation",
+        "strict_out_of_range": "reject_before_ack_or_write",
+        "unit": "byte"
+      },
+      "clock": {
+        "edge": "rising",
+        "polarity": "not_applicable",
+        "source": "selected_synthetic_harness"
+      },
+      "contract_status": "bounded_wrapper_local",
+      "controller": {
+        "core_role": "request_master",
+        "default_completion": "combinational_ack_with_edge_write",
+        "delayed_completion": "one_ack_edge_after_held_request",
+        "memory_role": "response_slave",
+        "request": "cyc_and_stb",
+        "write": "we_high"
+      },
+      "endianness": {
+        "configurable": false,
+        "general_core_endianness": "unsupported_without_core_specific_evidence",
+        "observed_lane_order": "lane_zero_maps_to_low_eight_data_bits"
+      },
+      "evidence_limit": "synthetic_32bit_classic_profile_only; no_real_core_generalization",
+      "id": "synthetic-classic32-sv-direct-v1",
+      "mask": {
+        "meaning": "one_bit_per_byte_lane; 1 enables corresponding write byte",
+        "read": "full_word; select_does_not_position_subword"
+      },
+      "port_rules": {
+        "clock_reset": "if_declared_at_most_one_of_each; each_one_bit_input",
+        "core_and_wrapper_directions": "must_match",
+        "core_and_wrapper_roles": "must_match",
+        "core_and_wrapper_widths": "must_match",
+        "operations": [
+          "identity"
+        ],
+        "unbound_required_core_input": "reject",
+        "unbound_required_wrapper_output": "reject"
+      },
+      "protocol": "wishbone-classic",
+      "reset": {
+        "memory_responder": "no_reset_port",
+        "polarity": "unsupported_for_memory_responder; no_reset_port",
+        "transaction_cancellation": "profile_specific; not_general"
+      },
+      "topology": {
+        "bus_roles": "explicit_unified_or_split",
+        "physical_backing": "unknown"
+      },
+      "widths": {
+        "address_bits": 32,
+        "data_bits": 32,
+        "mask_bits": 4
+      }
+    },
+    {
+      "address": {
+        "base_byte": "unqualified_as_P0_contract",
+        "unit": "unqualified_as_P0_contract"
+      },
+      "clock": {
+        "edge": "unqualified_as_P0_contract"
+      },
+      "contract_status": "selected_adapter_capability_only",
+      "controller": {
+        "completion": "unqualified_as_P0_contract",
+        "ownership": "unqualified_as_P0_contract"
+      },
+      "endianness": {
+        "lane_order": "unqualified_as_P0_contract"
+      },
+      "id": "simple32-id4-onebeat-okay-v1",
+      "interface_spec_v1_direct_plan": "unsupported; only wishbone-classic identity is admitted",
+      "mask": {
+        "lane_meaning": "unqualified_as_P0_contract"
+      },
+      "port_rules": {
+        "clock_reset": "no_P0_electrical_contract",
+        "direction_width": "selected_adapter_port_list_only; no_direct_plan_v1_admission"
+      },
+      "protocol": "axi4_like_one_beat_subset",
+      "reset": {
+        "polarity": "unqualified_as_P0_contract"
+      },
+      "unsupported": [
+        "burst",
+        "LAST",
+        "error_response",
+        "other_widths",
+        "general_fairness"
+      ],
+      "widths": {
+        "address_bits": 32,
+        "data_bits": 32,
+        "id_bits": 4
+      }
+    },
+    {
+      "address": {
+        "base_byte": "unqualified_as_P0_contract",
+        "unit": "unqualified_as_P0_contract"
+      },
+      "bus_roles": "authored_Dual_for_neorv32_F03x_T02x",
+      "clock": {
+        "edge": "unqualified_as_P0_contract"
+      },
+      "contract_status": "compatibility_only",
+      "controller": {
+        "completion": "unqualified_as_P0_contract",
+        "ownership": "unqualified_as_P0_contract"
+      },
+      "electrical_contract": "unavailable_without_selected_core_port_binding_and_runtime_evidence",
+      "endianness": {
+        "lane_order": "unqualified_as_P0_contract"
+      },
+      "id": "historical_custom_vhdl_dual",
+      "mask": {
+        "lane_meaning": "unqualified_as_P0_contract"
+      },
+      "physical_backing": "unknown",
+      "port_rules": {
+        "clock_reset": "unqualified_as_P0_contract",
+        "direction_width": "requires_selected_original_top_and_generated_binding_evidence"
+      },
+      "protocol": "Custom",
+      "reset": {
+        "polarity": "unqualified_as_P0_contract"
+      }
+    }
+  ],
+  "schema_version": "wrapper-p0b-decision/v1",
+  "source_sha256": {
+    "core/contract_json.py": "8964c82179c848e7d2b632f02d19e2354dd3a10cfa54dceed27b53a4bd150ce9",
+    "core/interface_plan.py": "29dcdff352d747c5f192fa681a361b9394bbbbe0c4a94928cbfa659a0f6fefe8",
+    "core/interface_topology.py": "742fa8f6c0dd4fa9ba6837afd4717a27ee54e0e68d242e3e06a0157c9e98781b",
+    "docs/p0-classic-interface-semantics.md": "cf4a0424f0bdabdd4baed2211ada1c0663ebe417275f20a7f1603114f00d3de8",
+    "docs/p0b-old-config-compatibility-2026-12-13.json": "c8478658fd096d6581ebc285ef2c84a7338a2ebf3b9144b5c42c8ac423d5b860",
+    "docs/p4a-public-simple-axi4-capability-profile-2026-12-13.md": "465e5e22a91371366813d1a2e407856507ad8199db4e6115c865681dc52cab88",
+    "internal/memory.sv": "eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a",
+    "internal/memory.vhd": "a476936d633c9620468a414ad440c6e051dfb06aa87578e05e0bc150d60e783d",
+    "schema/connection-plan-v1.schema.json": "f2ea93a6a4244d6702d6f4d3aa5dbbf3f0a6b3e02be9585eeb1233db35625c78",
+    "schema/interface-spec-v1.schema.json": "937cc5f63c0ce28dbfbc0e5b21cc70119c8f58115a87fcdb605119bcd510cc5b",
+    "schema/validation-report-v1.schema.json": "68a5961a70124645c3941acc9dda35f1a76ab326156182804f021c831a31183d"
+  },
+  "supported_direct_profiles": [
+    "synthetic-classic32-sv-direct-v1"
+  ]
+}

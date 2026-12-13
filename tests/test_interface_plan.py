@@ -10,6 +10,26 @@ from core.interface_plan import (
 
 
 class DirectPlanTests(unittest.TestCase):
+    def test_timing_roles_and_required_flag_fail_closed(self):
+        empty = InterfaceSpec("interface-spec/v1", "wishbone-classic", ())
+        plan = ConnectionPlan("connection-plan/v1", ())
+        cases = (
+            (PortSpec("clk", "output", 1, "clock", False), "invalid_timing_port"),
+            (PortSpec("rst", "input", 2, "reset", False), "invalid_timing_port"),
+            (PortSpec("clk", "input", 1, "clock", 1), "invalid_required"),
+        )
+        for port, code in cases:
+            with self.subTest(port=port):
+                core = InterfaceSpec("interface-spec/v1", "wishbone-classic", (port,))
+                self.assertIn(code, {issue.code for issue in validate_direct_plan(core, empty, plan)})
+
+        duplicate = InterfaceSpec("interface-spec/v1", "wishbone-classic", (
+            PortSpec("clk_a", "input", 1, "clock", False),
+            PortSpec("clk_b", "input", 1, "clock", False),
+        ))
+        self.assertIn("ambiguous_timing_role",
+                      {issue.code for issue in validate_direct_plan(duplicate, empty, plan)})
+
     def test_valid_classic_instruction_address_and_ack(self):
         core = InterfaceSpec("interface-spec/v1", "wishbone-classic", (
             PortSpec("addr_o", "output", 32, "instruction"),
