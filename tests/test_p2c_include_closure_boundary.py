@@ -187,6 +187,62 @@ class IncludeClosureBoundaryTests(unittest.TestCase):
                     )
             self.assertEqual(known_good.read_bytes(), b'known-good wrapper\n')
 
+    def test_public_promotion_rejects_same_bytes_header_symlink_swap(self) -> None:
+        with tempfile.TemporaryDirectory() as root_name:
+            root = Path(root_name)
+            config_dir = root / 'config'
+            source_dir = root / 'source'
+            include_dir = source_dir / 'include'
+            output_dir = root / 'output'
+            for directory in (config_dir, include_dir, output_dir):
+                directory.mkdir(parents=True)
+            (config_dir / 'chip.json').write_text(json.dumps({
+                'files': ['chip.sv'], 'top_module': 'chip',
+                'include_dirs': ['include'],
+                'include_files': ['include/width.vh'],
+                'interface': {'bus_type': 'Wishbone', 'memory_interface': 'Single'},
+                'connections': {},
+            }), encoding='utf-8')
+            selected = source_dir / 'chip.sv'
+            selected.write_bytes(
+                b'`include "width.vh"\nmodule chip(input wire [`CHIP_WIDTH-1:0] clk); endmodule\n'
+            )
+            header = include_dir / 'width.vh'
+            original = b'`define CHIP_WIDTH 1\n'
+            header.write_bytes(original)
+            (include_dir / 'width-copy.vh').write_bytes(original)
+            destination = output_dir / 'chip.sv'
+            destination.write_bytes(b'known-good wrapper\n')
+
+            def preprocess(command, **_kwargs):
+                self.assertEqual(command[:2], ['verilator', '-E'])
+                return subprocess.CompletedProcess(
+                    command, 0, stdout='module chip(input wire [0:0] clk); endmodule\n',
+                    stderr='',
+                )
+
+            def validate(*_args, **_kwargs):
+                self.assertEqual(header.read_bytes(), original)
+                header.unlink()
+                header.symlink_to('width-copy.vh')
+                self.assertEqual(header.read_bytes(), original)
+
+            with mock.patch.object(hdl_process, 'BUILD_DIR', str(root / 'build')), \
+                    mock.patch.object(hdl_process.subprocess, 'run', side_effect=preprocess), \
+                    mock.patch.object(main, 'simulate_to_check', side_effect=validate):
+                with self.assertRaisesRegex(RuntimeError,
+                                            'Canonical preparation input changed'):
+                    main.build_wrapper(
+                        config=str(config_dir), processor='chip', context=10,
+                        model='unused', processor_path=str(source_dir),
+                        output=str(output_dir), convert=False, format=False,
+                    )
+
+            self.assertTrue(header.is_symlink())
+            self.assertEqual(header.read_bytes(), original)
+            self.assertEqual(destination.read_bytes(), b'known-good wrapper\n')
+            self.assertEqual(list(output_dir.iterdir()), [destination])
+
 
 if __name__ == '__main__':
     unittest.main()

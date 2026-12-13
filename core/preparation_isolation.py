@@ -77,8 +77,21 @@ def selected_input_hashes(config_path: Path, config_data: dict, source_root: Pat
 
 def assert_input_hashes(expected: dict[Path, str | None]) -> None:
     for path, digest in expected.items():
-        actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
-        if actual != digest:
+        try:
+            # O_NOFOLLOW binds the read to a regular final file. A link to
+            # byte-identical contents is still a changed selected input.
+            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            if digest is None:
+                continue
+            raise RuntimeError(f'Canonical preparation input changed: {path}') from None
+        except OSError as error:
+            raise RuntimeError(f'Canonical preparation input changed: {path}') from error
+        with os.fdopen(descriptor, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise RuntimeError(f'Canonical preparation input changed: {path}')
+            actual = hashlib.sha256(stream.read()).hexdigest()
+        if digest is None or actual != digest:
             raise RuntimeError(f'Canonical preparation input changed: {path}')
 
 
