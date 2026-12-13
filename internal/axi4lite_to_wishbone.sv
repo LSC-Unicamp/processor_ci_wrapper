@@ -189,6 +189,10 @@ module AXI4Lite_to_Wishbone #(
                         end else if (ARVALID && ARREADY) begin
                             wb_adr_o <= ARADDR;
                             wb_we_o <= 0;
+                            // A read selects the full returned word. Retaining a
+                            // preceding write strobe would expose a partial read
+                            // to Wishbone sinks that honor SEL on reads.
+                            wb_sel_o <= '1;
                             wb_cyc_o <= 1;
                             wb_stb_o <= 1;
                             state <= READ_WAIT_ACK;
