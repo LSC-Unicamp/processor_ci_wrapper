@@ -1,0 +1,595 @@
+{
+  "cases": [
+    {
+      "artifact_evidence": {
+        "record": "docs/legacy-wrapper-effective-input-baseline.json",
+        "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+      },
+      "command_evidence": {
+        "captured_api_argv": {
+          "executed": false,
+          "json_path": "configs.ibex.commands_normalized",
+          "record": "docs/legacy-wrapper-effective-input-baseline.json",
+          "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+        },
+        "effective_argv": null
+      },
+      "evidence_level": "captured_only",
+      "expected_completion": null,
+      "id": "legacy-api-ibex",
+      "kind": "real_core",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.effective_argv": "The command shape was intercepted before final main.py preparation and wrapper mapping.",
+        "expected_completion": "No simulation completion criterion was exercised.",
+        "pins.program_image_sha256": "No image was executed in this capture.",
+        "pins.source_set_sha256": "The capture lists ordered paths but does not hash a prepared final source set.",
+        "pins.wrapper_sha256": "The baseline records an overlay path, not a selected generated-wrapper digest.",
+        "profile.protocol": "The API capture does not prove a supported selected protocol.",
+        "profile.topology": "Legacy two_memory and selected bus roles are not physical backing proof.",
+        "run_result": "The baseline intercepted validate_wrapper_simulation; no compiler or simulator was executed.",
+        "sink_contract": "No independently executed response sink in this capture."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216",
+        "core_revision": "19592a1fc7ba7e85427906cd4d86b8356b91a45d",
+        "program_image_sha256": null,
+        "source_set_sha256": null,
+        "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+        "wrapper_revision": "08a375a01f5bae55442b28b098823535ec9d739f",
+        "wrapper_sha256": null
+      },
+      "profile": {
+        "protocol": null,
+        "selected_top": "ibex_top",
+        "topology": null
+      },
+      "run_result": null,
+      "sink_contract": null,
+      "source_notes": [
+        "docs/legacy-wrapper-effective-input-baseline.md",
+        "docs/legacy-wrapper-effective-input-baseline.json"
+      ],
+      "subject": "ibex"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/legacy-wrapper-effective-input-baseline.json",
+        "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+      },
+      "command_evidence": {
+        "captured_api_argv": {
+          "executed": false,
+          "json_path": "configs.neorv32.commands_normalized",
+          "record": "docs/legacy-wrapper-effective-input-baseline.json",
+          "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+        },
+        "effective_argv": null
+      },
+      "evidence_level": "captured_only",
+      "expected_completion": null,
+      "id": "legacy-api-neorv32",
+      "kind": "real_core",
+      "language": "vhdl",
+      "missing_reason": {
+        "command_evidence.effective_argv": "The command shape was intercepted before final main.py preparation and wrapper mapping.",
+        "expected_completion": "No simulation completion criterion was exercised.",
+        "pins.program_image_sha256": "No image was executed in this capture.",
+        "pins.source_set_sha256": "The capture lists ordered paths but does not hash a prepared final source set.",
+        "pins.wrapper_sha256": "The baseline records an overlay path, not a selected generated-wrapper digest.",
+        "profile.protocol": "The API capture does not prove a supported selected protocol.",
+        "profile.topology": "Legacy two_memory and selected bus roles are not physical backing proof.",
+        "run_result": "The baseline intercepted validate_wrapper_simulation; no compiler or simulator was executed.",
+        "sink_contract": "No independently executed response sink in this capture."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87",
+        "core_revision": "352535060d629fe2d268020e85b7959b83774581",
+        "program_image_sha256": null,
+        "source_set_sha256": null,
+        "tool_version": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+        "wrapper_revision": "08a375a01f5bae55442b28b098823535ec9d739f",
+        "wrapper_sha256": null
+      },
+      "profile": {
+        "protocol": null,
+        "selected_top": "neorv32_cpu",
+        "topology": null
+      },
+      "run_result": null,
+      "sink_contract": null,
+      "source_notes": [
+        "docs/legacy-wrapper-effective-input-baseline.md",
+        "docs/legacy-wrapper-effective-input-baseline.json"
+      ],
+      "subject": "neorv32"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/legacy-wrapper-effective-input-baseline.json",
+        "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+      },
+      "command_evidence": {
+        "captured_api_argv": {
+          "executed": false,
+          "json_path": "configs.vexriscv_minimal.commands_normalized",
+          "record": "docs/legacy-wrapper-effective-input-baseline.json",
+          "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+        },
+        "effective_argv": null
+      },
+      "evidence_level": "unavailable",
+      "expected_completion": null,
+      "id": "legacy-api-vexriscv_minimal",
+      "kind": "real_core",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.effective_argv": "The command shape was intercepted before final main.py preparation and wrapper mapping.",
+        "expected_completion": "No simulation completion criterion was exercised.",
+        "pins.program_image_sha256": "No image was executed in this capture.",
+        "pins.source_set_sha256": "The capture lists ordered paths but does not hash a prepared final source set.",
+        "pins.wrapper_sha256": "The baseline records an overlay path, not a selected generated-wrapper digest.",
+        "profile.protocol": "The API capture does not prove a supported selected protocol.",
+        "profile.topology": "Legacy two_memory and selected bus roles are not physical backing proof.",
+        "run_result": "Generated VexRiscv.v is absent at the pinned checkout.",
+        "sink_contract": "No independently executed response sink in this capture."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "ad41022cb554b0855e67dcd3a0bef48afba563229eb0e247d352bdae35d49a77",
+        "core_revision": "2130484fe93c04edc0f17a4991108fdef9db89b3",
+        "program_image_sha256": null,
+        "source_set_sha256": null,
+        "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+        "wrapper_revision": "08a375a01f5bae55442b28b098823535ec9d739f",
+        "wrapper_sha256": null
+      },
+      "profile": {
+        "protocol": null,
+        "selected_top": "VexRiscv",
+        "topology": null
+      },
+      "run_result": null,
+      "sink_contract": null,
+      "source_notes": [
+        "docs/legacy-wrapper-effective-input-baseline.md",
+        "docs/legacy-wrapper-effective-input-baseline.json"
+      ],
+      "subject": "vexriscv_minimal"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/legacy-wrapper-effective-input-baseline.json",
+        "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+      },
+      "command_evidence": {
+        "captured_api_argv": {
+          "executed": false,
+          "json_path": "configs.F03x.commands_normalized",
+          "record": "docs/legacy-wrapper-effective-input-baseline.json",
+          "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+        },
+        "effective_argv": null
+      },
+      "evidence_level": "captured_only",
+      "expected_completion": null,
+      "id": "legacy-api-f03x",
+      "kind": "real_core",
+      "language": "vhdl",
+      "missing_reason": {
+        "command_evidence.effective_argv": "The command shape was intercepted before final main.py preparation and wrapper mapping.",
+        "expected_completion": "No simulation completion criterion was exercised.",
+        "pins.program_image_sha256": "No image was executed in this capture.",
+        "pins.source_set_sha256": "The capture lists ordered paths but does not hash a prepared final source set.",
+        "pins.wrapper_sha256": "The baseline records an overlay path, not a selected generated-wrapper digest.",
+        "profile.protocol": "The API capture does not prove a supported selected protocol.",
+        "profile.topology": "Legacy two_memory and selected bus roles are not physical backing proof.",
+        "run_result": "The baseline intercepted validate_wrapper_simulation; no compiler or simulator was executed.",
+        "sink_contract": "No independently executed response sink in this capture."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+        "core_revision": "c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81",
+        "program_image_sha256": null,
+        "source_set_sha256": null,
+        "tool_version": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+        "wrapper_revision": "08a375a01f5bae55442b28b098823535ec9d739f",
+        "wrapper_sha256": null
+      },
+      "profile": {
+        "protocol": null,
+        "selected_top": "klessydra_f0_3th_core",
+        "topology": null
+      },
+      "run_result": null,
+      "sink_contract": null,
+      "source_notes": [
+        "docs/legacy-wrapper-effective-input-baseline.md",
+        "docs/legacy-wrapper-effective-input-baseline.json"
+      ],
+      "subject": "F03x"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/legacy-wrapper-effective-input-baseline.json",
+        "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+      },
+      "command_evidence": {
+        "captured_api_argv": {
+          "executed": false,
+          "json_path": "configs.T02x.commands_normalized",
+          "record": "docs/legacy-wrapper-effective-input-baseline.json",
+          "record_sha256": "b0695f1272aa00d13c94a682bea410d2b6e2cda9dcb62a9af1229e7b3df04567"
+        },
+        "effective_argv": null
+      },
+      "evidence_level": "captured_only",
+      "expected_completion": null,
+      "id": "legacy-api-t02x",
+      "kind": "real_core",
+      "language": "vhdl",
+      "missing_reason": {
+        "command_evidence.effective_argv": "The command shape was intercepted before final main.py preparation and wrapper mapping.",
+        "expected_completion": "No simulation completion criterion was exercised.",
+        "pins.program_image_sha256": "No image was executed in this capture.",
+        "pins.source_set_sha256": "The capture lists ordered paths but does not hash a prepared final source set.",
+        "pins.wrapper_sha256": "The baseline records an overlay path, not a selected generated-wrapper digest.",
+        "profile.protocol": "The API capture does not prove a supported selected protocol.",
+        "profile.topology": "Legacy two_memory and selected bus roles are not physical backing proof.",
+        "run_result": "The baseline intercepted validate_wrapper_simulation; no compiler or simulator was executed.",
+        "sink_contract": "No independently executed response sink in this capture."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d",
+        "core_revision": "9eee6d732b2fd023d5fc3b99d77a9c500b0d2750",
+        "program_image_sha256": null,
+        "source_set_sha256": null,
+        "tool_version": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+        "wrapper_revision": "08a375a01f5bae55442b28b098823535ec9d739f",
+        "wrapper_sha256": null
+      },
+      "profile": {
+        "protocol": null,
+        "selected_top": "klessydra_t0_2th_core",
+        "topology": null
+      },
+      "run_result": null,
+      "sink_contract": null,
+      "source_notes": [
+        "docs/legacy-wrapper-effective-input-baseline.md",
+        "docs/legacy-wrapper-effective-input-baseline.json"
+      ],
+      "subject": "T02x"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/p0c-ibex-validate-cli-2026-12-10.json",
+        "record_sha256": "02df546ec6753667849162a57d447991b60d15401fcc578484aaecd8c6d73cb2"
+      },
+      "command_evidence": {
+        "captured_api_argv": null,
+        "effective_argv": {
+          "executed": true,
+          "json_path": "verilator.actual_argv",
+          "record": "docs/p0c-ibex-validate-cli-2026-12-10.json",
+          "record_sha256": "02df546ec6753667849162a57d447991b60d15401fcc578484aaecd8c6d73cb2"
+        }
+      },
+      "evidence_level": "executed_smoke",
+      "expected_completion": "signature smoke only",
+      "id": "ibex-model-free-cli-smoke",
+      "kind": "real_core",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.captured_api_argv": "This case used an executed CLI job.",
+        "pins.program_image_sha256": "The receipt does not pin a separately named program image.",
+        "pins.wrapper_revision": "The artifact records byte pins, not a single foundation revision for all source.",
+        "profile.topology": "No physical backing topology proved.",
+        "sink_contract": "No independent sink contract recorded for directed qualification."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216",
+        "core_revision": "19592a1fc7ba7e85427906cd4d86b8356b91a45d",
+        "program_image_sha256": null,
+        "source_set_sha256": "9a0eee8de07a23663291b39949ed6d703d1b35830de0fb46750a29f9863e1633",
+        "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+        "wrapper_revision": null,
+        "wrapper_sha256": "795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021"
+      },
+      "profile": {
+        "protocol": "wishbone",
+        "selected_top": "ibex_top",
+        "topology": null
+      },
+      "run_result": {
+        "directed": "unproved",
+        "stage": "runtime",
+        "status": "pass"
+      },
+      "sink_contract": null,
+      "source_notes": [
+        "docs/p0c-ibex-validate-cli-2026-12-10.json",
+        "docs/legacy-wrapper-effective-input-baseline.md"
+      ],
+      "subject": "ibex"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/p0c-f03x-model-free-validate-2026-12-10.json",
+        "record_sha256": "b616fb9f06b1482a836c4e6001f1666b9c05baac93f14d59095bcce3e915408b"
+      },
+      "command_evidence": {
+        "captured_api_argv": null,
+        "effective_argv": {
+          "executed": true,
+          "json_path": "cli.result.command",
+          "record": "docs/p0c-f03x-model-free-validate-2026-12-10.json",
+          "record_sha256": "b616fb9f06b1482a836c4e6001f1666b9c05baac93f14d59095bcce3e915408b"
+        }
+      },
+      "evidence_level": "executed_smoke",
+      "expected_completion": "signature smoke only",
+      "id": "f03x-model-free-cli-smoke",
+      "kind": "real_core",
+      "language": "vhdl",
+      "missing_reason": {
+        "command_evidence.captured_api_argv": "This case used an executed CLI job.",
+        "pins.config_repo_revision": "Not recorded in this receipt.",
+        "pins.core_revision": "Not recorded in this receipt.",
+        "pins.source_set_sha256": "No digest for the full selected prepared source set in this receipt.",
+        "pins.wrapper_revision": "The receipt pins bytes rather than an integrated wrapper revision.",
+        "profile.protocol": "The receipt does not qualify a protocol profile.",
+        "profile.topology": "No physical backing topology proved.",
+        "sink_contract": "No independent response sink contract for directed qualification."
+      },
+      "pins": {
+        "config_repo_revision": null,
+        "config_sha256": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+        "core_revision": null,
+        "program_image_sha256": "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
+        "source_set_sha256": null,
+        "tool_version": "GHDL 6.0.0 (tarball) [Dunoon edition]",
+        "wrapper_revision": null,
+        "wrapper_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575"
+      },
+      "profile": {
+        "protocol": null,
+        "selected_top": "klessydra_f0_3th_core",
+        "topology": null
+      },
+      "run_result": {
+        "directed": "unproved",
+        "status": "validation_pass"
+      },
+      "sink_contract": null,
+      "source_notes": [
+        "docs/p0c-f03x-model-free-validate-2026-12-10.json",
+        "docs/legacy-wrapper-effective-input-baseline.md"
+      ],
+      "subject": "F03x"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz",
+        "record_sha256": "a9c6293d295d42b6b70ce12a821fab447def15fda4308c8e0ceef8da21a276bf"
+      },
+      "command_evidence": {
+        "captured_api_argv": null,
+        "effective_argv": {
+          "executed": true,
+          "json_path": "variants.A.commands",
+          "record": "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz",
+          "record_sha256": "a9c6293d295d42b6b70ce12a821fab447def15fda4308c8e0ceef8da21a276bf"
+        }
+      },
+      "evidence_level": "executed_bounded_noncompletion",
+      "expected_completion": "retired tohost store and terminal memory word 1",
+      "id": "cv32e40s-rvfi-a",
+      "kind": "real_core",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.captured_api_argv": "Executed private RVFI harness, not an intercepted API shape.",
+        "pins.source_set_sha256": "The record lists selected files but no complete digest.",
+        "pins.wrapper_revision": "Pinned wrapper bytes, not a single production revision.",
+        "profile.topology": "Harness backing topology is not a general supported profile.",
+        "sink_contract": "The private coherent harness and RVFI observations do not establish a general independent protocol sink."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8",
+        "core_revision": "9d9cae78b01a11458953133d1173c61933a2ba86",
+        "program_image_sha256": "fad50ce401746303b90b24753f66530ad67d75e0417ae1911ddfee97eaa474fa",
+        "source_set_sha256": null,
+        "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+        "wrapper_revision": null,
+        "wrapper_sha256": "94a9c545600a457515ffde1de363e211899ce08f241d5621146a3a8f39caed84"
+      },
+      "profile": {
+        "protocol": "OBI/Wishbone observed path",
+        "selected_top": "cv32e40s_top",
+        "topology": null
+      },
+      "run_result": {
+        "retirements": 28,
+        "status": "signature_missing",
+        "terminal_class": "bounded noncompletion, not completed wrong final state"
+      },
+      "sink_contract": null,
+      "source_notes": [
+        "docs/p0a-cv32e40s-passive-rvfi-2026-12-12.md",
+        "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz"
+      ],
+      "subject": "CV32E40S A"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz",
+        "record_sha256": "a9c6293d295d42b6b70ce12a821fab447def15fda4308c8e0ceef8da21a276bf"
+      },
+      "command_evidence": {
+        "captured_api_argv": null,
+        "effective_argv": {
+          "executed": true,
+          "json_path": "variants.B.commands",
+          "record": "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz",
+          "record_sha256": "a9c6293d295d42b6b70ce12a821fab447def15fda4308c8e0ceef8da21a276bf"
+        }
+      },
+      "evidence_level": "executed_bounded_noncompletion",
+      "expected_completion": "retired tohost store and terminal memory word 1",
+      "id": "cv32e40s-rvfi-b",
+      "kind": "real_core",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.captured_api_argv": "Executed private RVFI harness, not an intercepted API shape.",
+        "pins.source_set_sha256": "The record lists selected files but no complete digest.",
+        "pins.wrapper_revision": "Pinned wrapper bytes, not a single production revision.",
+        "profile.topology": "Harness backing topology is not a general supported profile.",
+        "sink_contract": "The private coherent harness and RVFI observations do not establish a general independent protocol sink."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8",
+        "core_revision": "9d9cae78b01a11458953133d1173c61933a2ba86",
+        "program_image_sha256": "fad50ce401746303b90b24753f66530ad67d75e0417ae1911ddfee97eaa474fa",
+        "source_set_sha256": null,
+        "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+        "wrapper_revision": null,
+        "wrapper_sha256": "a2f5c65d16837c352d3afa9313c2234713ba7605c0a3f4e172445450c16c1b82"
+      },
+      "profile": {
+        "protocol": "OBI/Wishbone observed path",
+        "selected_top": "cv32e40s_top",
+        "topology": null
+      },
+      "run_result": {
+        "retirements": 2545,
+        "status": "signature_missing",
+        "terminal_class": "bounded noncompletion, not completed wrong final state"
+      },
+      "sink_contract": null,
+      "source_notes": [
+        "docs/p0a-cv32e40s-passive-rvfi-2026-12-12.md",
+        "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz"
+      ],
+      "subject": "CV32E40S B"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/p0a-cv32e40s-passive-rvfi-post-write-checkpoint.json.gz",
+        "record_sha256": "cc5425318020c0722a441db63816a61a96280c10fdea815e4209625bf4fd6cf5"
+      },
+      "command_evidence": {
+        "captured_api_argv": null,
+        "effective_argv": {
+          "executed": true,
+          "json_path": "variants.C.commands",
+          "record": "docs/p0a-cv32e40s-passive-rvfi-post-write-checkpoint.json.gz",
+          "record_sha256": "cc5425318020c0722a441db63816a61a96280c10fdea815e4209625bf4fd6cf5"
+        }
+      },
+      "evidence_level": "executed_reference",
+      "expected_completion": "retired tohost store and terminal memory word 1",
+      "id": "cv32e40s-rvfi-c",
+      "kind": "real_core",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.captured_api_argv": "Executed private RVFI harness, not an intercepted API shape.",
+        "pins.source_set_sha256": "The record lists selected files but no complete digest.",
+        "pins.wrapper_revision": "Pinned wrapper bytes, not a single production revision.",
+        "profile.topology": "Harness backing topology is not a general supported profile.",
+        "sink_contract": "The private coherent harness and RVFI observations do not establish a general independent protocol sink."
+      },
+      "pins": {
+        "config_repo_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+        "config_sha256": "a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8",
+        "core_revision": "9d9cae78b01a11458953133d1173c61933a2ba86",
+        "program_image_sha256": "fad50ce401746303b90b24753f66530ad67d75e0417ae1911ddfee97eaa474fa",
+        "source_set_sha256": null,
+        "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+        "wrapper_revision": null,
+        "wrapper_sha256": "e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2"
+      },
+      "profile": {
+        "protocol": "OBI/Wishbone observed path",
+        "selected_top": "cv32e40s_top",
+        "topology": null
+      },
+      "run_result": {
+        "retirements": 2982,
+        "status": "pass",
+        "terminal_class": "completed positive reference",
+        "tohost_memory_word": "00000001"
+      },
+      "sink_contract": null,
+      "source_notes": [
+        "docs/p0a-cv32e40s-passive-rvfi-2026-12-12.md",
+        "docs/p0a-cv32e40s-passive-rvfi-post-write-checkpoint.json.gz"
+      ],
+      "subject": "CV32E40S C"
+    },
+    {
+      "artifact_evidence": {
+        "record": "docs/p4a-simple-sv-single-masks-receipt-2026-12-13.json",
+        "record_sha256": "75d0dfecc18625708f06d8e972cc493eb9e12d96d94c2be50e937d2d5e6acb7f"
+      },
+      "command_evidence": {
+        "captured_api_argv": null,
+        "effective_argv": {
+          "executed": true,
+          "json_path": "calls[*].argv",
+          "record": "docs/p4a-simple-sv-single-masks-receipt-2026-12-13.json",
+          "record_sha256": "75d0dfecc18625708f06d8e972cc493eb9e12d96d94c2be50e937d2d5e6acb7f"
+        }
+      },
+      "evidence_level": "executed_bounded_fixture",
+      "expected_completion": "bounded mask sequence fixture pass",
+      "id": "synthetic-axi4-sv-single-mask",
+      "kind": "synthetic_fixture",
+      "language": "systemverilog",
+      "missing_reason": {
+        "command_evidence.captured_api_argv": "The fixture executed compile and run.",
+        "pins.config_repo_revision": "Synthetic fixture has no external config repository.",
+        "pins.core_revision": "Synthetic fixture has no real core revision.",
+        "pins.program_image_sha256": "No ISA program image in this synthetic fixture.",
+        "pins.source_set_sha256": "The receipt records component hashes, not a combined source set digest.",
+        "pins.tool_version": "The receipt records executable argv, but not a version string.",
+        "pins.wrapper_revision": "Fixture records selected wrapper bytes, not a reusable core revision."
+      },
+      "pins": {
+        "config_repo_revision": null,
+        "config_sha256": "1638b248c1e9ac68a2df6ae19f30c14d209b3a4bf5a0a92b8853cae4474e18aa",
+        "core_revision": null,
+        "program_image_sha256": null,
+        "source_set_sha256": null,
+        "tool_version": null,
+        "wrapper_revision": null,
+        "wrapper_sha256": "c642710b30227bfeb691f542cd7cc04e8b7aa10d8434015f9c8d6e78e14377ee"
+      },
+      "profile": {
+        "protocol": "simple32-id4-onebeat-okay-v1 subset",
+        "selected_top": "tb",
+        "topology": "core only"
+      },
+      "run_result": {
+        "compile_returncode": 0,
+        "isa": "unproved",
+        "run_returncode": 0
+      },
+      "sink_contract": "Independent fixture sink; see docs/p4a-simple-sv-single-masks-checkpoint-2026-12-13.md",
+      "source_notes": [
+        "docs/p4a-simple-sv-single-masks-checkpoint-2026-12-13.md",
+        "docs/p4a-simple-sv-single-masks-receipt-2026-12-13.json"
+      ],
+      "subject": "generated simple SV AXI4 single mask"
+    }
+  ],
+  "foundation_commit": "ec956234e3f136b6009ea69d28c96e8965555a85",
+  "schema": "wrapper-p0a-representative-case-inventory/v1",
+  "scope": "evidence index; not an executable corpus or P0-A closure"
+}
