@@ -74,12 +74,9 @@ def preflight() -> tuple[list[str], list[str], dict[str, str]]:
                         ".data_addr_o            (data_mem_addr)",
                         ".data_be_o              (data_mem_sel)"):
         assert wrapper.count(association) == 1
-    # The accepted overlay is a valid preprocessor-selected Dual declaration,
-    # but the current raw-text admission guard cannot parse the final port
-    # before `endif. Record this boundary; the runtime below selects the same
-    # two independent harness arrays without claiming public admission.
-    with pytest.raises(ValueError, match="input data_mem_ack"):
-        hdl_process._require_sv_validation_backing_roles(OVERLAY, True)
+    # The original run predated conditional-port admission. Keep its selected
+    # bridge and recorded duplicate-response outcome as historical evidence.
+    hdl_process._require_sv_validation_backing_roles(OVERLAY, True)
     includes = [f"-I{SOURCE}"] + [f"-I{SOURCE / name}" for name in config["include_dirs"]]
     return [str(SOURCE / path) for path in selected], includes, source_hashes
 

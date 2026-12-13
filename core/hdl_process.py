@@ -446,11 +446,65 @@ def _require_sv_validation_backing_roles(wrapper: Path, dual: bool) -> None:
         raise ValueError('validation backing wrapper must be a regular file')
     source = re.sub(r'/\*.*?\*/|//[^\n]*', '',
                     wrapper.read_text(encoding='utf-8'), flags=re.S)
-    modules = re.findall(r'\bmodule\s+processorci_top\s*\((.*?)\)\s*;',
-                         source, re.S)
+    modules = list(re.finditer(r'\bmodule\s+processorci_top\s*\((.*?)\)\s*;',
+                               source, re.S))
     if len(modules) != 1:
         raise ValueError('validation backing requires one ANSI processorci_top module')
-    ports = modules[0]
+    # The validator always builds with SIMULATION, and selects
+    # ENABLE_SECOND_MEMORY for Dual. A wrapper may also define that macro
+    # before the module. Project only these two known header conditionals;
+    # scanning inactive declarations can otherwise admit a role that the
+    # selected compiler job does not expose.
+    macros = {'SIMULATION'} | ({'ENABLE_SECOND_MEMORY'} if dual else set())
+
+    def project(lines: str, *, emit: bool) -> str:
+        active = True
+        frames: list[tuple[bool, bool, bool]] = []
+        selected: list[str] = []
+        for line in lines.splitlines(keepends=True):
+            stripped = line.strip()
+            if not stripped.startswith('`'):
+                if emit and active:
+                    selected.append(line)
+                continue
+            parts = stripped[1:].split()
+            directive = parts[0] if parts else ''
+            if directive in ('ifdef', 'ifndef'):
+                if len(parts) != 2 or parts[1] not in ('SIMULATION', 'ENABLE_SECOND_MEMORY'):
+                    raise ValueError('validation backing has unsupported SV port conditional')
+                condition = parts[1] in macros
+                if directive == 'ifndef':
+                    condition = not condition
+                frames.append((active, condition, False))
+                active = active and condition
+            elif directive == 'else':
+                if len(parts) != 1 or not frames or frames[-1][2]:
+                    raise ValueError('validation backing has malformed SV port conditional')
+                parent, condition, _ = frames[-1]
+                frames[-1] = (parent, condition, True)
+                active = parent and not condition
+            elif directive == 'endif':
+                if len(parts) != 1 or not frames:
+                    raise ValueError('validation backing has malformed SV port conditional')
+                active = frames.pop()[0]
+            elif not emit and directive in ('define', 'undef'):
+                if len(parts) >= 2 and parts[1] in ('SIMULATION', 'ENABLE_SECOND_MEMORY') and active:
+                    if directive == 'undef':
+                        if parts[1] == 'SIMULATION':
+                            raise ValueError('validation backing cannot undefine SIMULATION')
+                        macros.discard(parts[1])
+                    else:
+                        macros.add(parts[1])
+            elif emit:
+                raise ValueError('validation backing has unsupported SV port directive')
+        if frames:
+            raise ValueError('validation backing has unclosed SV port conditional')
+        return ''.join(selected)
+
+    project(source[:modules[0].start()], emit=False)
+    ports = project(modules[0].group(1), emit=True)
+    if '`' in ports:
+        raise ValueError('validation backing has unresolved SV port macro')
     roles = [('sys_clk', 'input', None), ('rst_n', 'input', None)]
     for prefix in (('core', 'data_mem') if dual else ('core',)):
         roles.extend((f'{prefix}_{name}', direction, width) for name, direction, width in (
