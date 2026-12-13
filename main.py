@@ -496,26 +496,47 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
                                      generated_route: bool) -> bool:
     """Select only an authored, complete supported AXI-Lite opt-in."""
     key = 'decoupled_write_opt_in'
+    profile_key = 'axi4lite_capability_profile'
+    profile = 'lite32-serial-okay-cancel-v1'
     if key in config_data:
         raise ValueError(f'{key} must be inside the selected interface')
+    if profile_key in config_data:
+        raise ValueError(f'{profile_key} must be inside the selected interface')
     is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
     selected_key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
     other_key = 'interface_sv' if selected_key == 'interface' else 'interface'
     other = config_data.get(other_key)
-    if isinstance(other, dict) and key in other:
-        raise ValueError(f'{key} in unselected {other_key} is ambiguous')
+    if isinstance(other, dict):
+        for authored_key in (key, profile_key):
+            if authored_key in other:
+                raise ValueError(f'{authored_key} in unselected {other_key} is ambiguous')
     selected = config_data.get(selected_key)
     if not isinstance(selected, dict) or key not in selected:
+        if isinstance(selected, dict) and profile_key in selected:
+            raise ValueError(f'{profile_key} requires {key}=true')
         return False
     value = selected[key]
     if type(value) is not bool:
         raise ValueError(f'{key} must be a JSON Boolean')
+    if not value and profile_key in selected:
+        raise ValueError(f'{profile_key} requires {key}=true')
     if not {'bus_type', 'memory_interface'}.issubset(selected):
         raise ValueError(f'{key} requires complete authored interface metadata')
     if selected['bus_type'] != 'AXI-Lite' or selected['memory_interface'] not in ('Single', 'Dual'):
         raise ValueError(f'{key} requires AXI-Lite Single or Dual interface')
     if not generated_route:
         raise ValueError(f'{key} is unsupported for overlay or typed routes')
+    if profile_key in selected:
+        if type(selected[profile_key]) is not str or selected[profile_key] != profile or not value:
+            raise ValueError(f'{profile_key} requires exact {profile} with {key}=true')
+        unsupported = {'beats', 'max_beats', 'awlen', 'arlen', 'wlast', 'rlast',
+                       'data_width', 'addr_width', 'id_width', 'max_outstanding',
+                       'w_before_aw', 'read_write_overlap', 'uncanceled_late_ack',
+                       'unaligned', 'error_response'}
+        conflicts = sorted(name for name in selected
+                           if name.casefold() in unsupported)
+        if conflicts:
+            raise ValueError(f'{profile_key} conflicts with authored capability {conflicts[0]}')
     return value
 
 
