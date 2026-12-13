@@ -29,6 +29,36 @@ DATA_EVENTS = (
     ('write', 0x104, VALUE),
     ('write', 0x3C, VALUE),
 )
+CV_CPP = r'''#include <verilated.h>
+#include "Vverification_top.h"
+#include <cstdio>
+int main(int argc, char **argv) {
+  Verilated::commandArgs(argc, argv);
+  Vverification_top top;
+  top.clk = 0; top.rst_n = 0;
+  int last_kind = -1; unsigned last_addr = 0, last_value = 0;
+  for (int cycle = 0; cycle < 4000; ++cycle) {
+    top.clk = !top.clk;
+    if (cycle == 10) top.rst_n = 1;
+    top.eval();
+    if (top.clk && top.rst_n && top.cyc && top.stb) {
+      int kind = top.we ? 1 : 0;
+      unsigned value = top.we ? top.data_out : top.data_in;
+      if (kind != last_kind || top.addr != last_addr || value != last_value) {
+        std::printf("P1D_EVENT:%d,%08X,%08X,%d\n", kind, top.addr, value, cycle);
+        last_kind = kind; last_addr = top.addr; last_value = value;
+      }
+      if (kind && top.addr == 0x3C) {
+        std::printf("P1D_COMPLETE:%08X\n", value);
+        std::printf("0x%08X,0x%08X,%d\n", top.addr, value, cycle);
+        return 0;
+      }
+    }
+  }
+  std::puts("P1D_TIMEOUT");
+  return 1;
+}
+'''
 
 
 def sha(path: Path) -> str:
@@ -99,37 +129,7 @@ def cv_case(root: Path) -> None:
     memory_file = internal / 'memory.hex'
     memory_file.write_text(''.join(f'{word:08x}\n' for word in image))
     (internal / 'verification_top.sv').write_text(top)
-    cpp = r'''#include <verilated.h>
-#include "Vverification_top.h"
-#include <cstdio>
-int main(int argc, char **argv) {
-  Verilated::commandArgs(argc, argv);
-  Vverification_top top;
-  top.clk = 0; top.rst_n = 0;
-  int last_kind = -1; unsigned last_addr = 0, last_value = 0;
-  for (int cycle = 0; cycle < 4000; ++cycle) {
-    top.clk = !top.clk;
-    if (cycle == 10) top.rst_n = 1;
-    top.eval();
-    if (top.clk && top.rst_n && top.cyc && top.stb) {
-      int kind = top.we ? 1 : 0;
-      unsigned value = top.we ? top.data_out : top.data_in;
-      if (kind != last_kind || top.addr != last_addr || value != last_value) {
-        std::printf("P1D_EVENT:%d,%08X,%08X,%d\n", kind, top.addr, value, cycle);
-        last_kind = kind; last_addr = top.addr; last_value = value;
-      }
-      if (kind && top.addr == 0x3C) {
-        std::printf("P1D_COMPLETE:%08X\n", value);
-        std::printf("0x%08X,0x%08X,%d\n", top.addr, value, cycle);
-        return 0;
-      }
-    }
-  }
-  std::puts("P1D_TIMEOUT");
-  return 1;
-}
-'''
-    (internal / 'soc_main.cpp').write_text(cpp)
+    (internal / 'soc_main.cpp').write_text(CV_CPP)
     record['image_sha256'] = sha(memory_file)
     record['top_sha256'] = sha(internal / 'verification_top.sv')
     record['cpp_sha256'] = sha(internal / 'soc_main.cpp')
