@@ -4,12 +4,17 @@ from dataclasses import replace
 import hashlib
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 from unittest import mock
 import unittest
 
 from core.checked_sv_instance import render_checked_sv_instance
-from core.interface_plan import ConnectionPlan, DirectBinding, InterfaceSpec, PortSpec
+from core.interface_plan import (
+    ConnectionPlan, DirectBinding, EndpointPolicy, InterfaceSpec,
+    OptionalInputTieOff, PortSpec, UnusedOptionalOutput,
+)
+from core.make_wrapper import generate_wrapper
 
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is unavailable")
@@ -104,6 +109,49 @@ endmodule
                                encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "First parsed module 'helper'.*requested top 'cpu'"):
             self.render()
+
+    def test_explicit_optional_endpoints_render_and_lint(self):
+        code = self.source.read_text(encoding="utf-8")
+        self.source.write_text("`timescale 1ns / 1ps\n" + code.replace(
+            "    input logic ack_i,\n",
+            "    input logic pcpi_wr,\n    output logic pcpi_valid,\n    input logic ack_i,\n",
+        ).replace("    assign cyc_o = 1'b0;", "    assign pcpi_valid = pcpi_wr;\n    assign cyc_o = 1'b0;"),
+            encoding="utf-8")
+        roles = {**self.roles, "pcpi_wr": "other", "pcpi_valid": "other"}
+        policy = EndpointPolicy("endpoint-policy/v1",
+                                (OptionalInputTieOff("pcpi_wr", 1, 0),),
+                                (UnusedOptionalOutput("pcpi_valid", 1),))
+        with self.assertRaisesRegex(ValueError, "unbound_required_core_input|Unbound core ports"):
+            render_checked_sv_instance(self.source, "cpu", roles=roles,
+                                       wrapper_spec=self.wrapper, plan=self.plan)
+        result = render_checked_sv_instance(self.source, "cpu", roles=roles,
+                                            wrapper_spec=self.wrapper, plan=self.plan,
+                                            endpoint_policy=policy)
+        self.assertIn(".pcpi_wr (1'd0)", result.instance)
+        self.assertIn(".pcpi_valid ()", result.instance)
+        self.assertEqual(result.assignments, "")
+        self.assertEqual(result.declarations, "")
+        self.assertTrue(all(port.required for port in result.evidence.interface.ports))
+        original_source = self.source.parent / "source.sv"
+        self.source.rename(original_source)
+        generate_wrapper("cpu", result.instance, "Wishbone", False,
+                         str(self.source.parent), "", "", is_vhdl=False)
+        generated = self.source.parent / "cpu.sv"
+        lint = subprocess.run(
+            [shutil.which("verilator"), "--lint-only", "--top-module",
+             "processorci_top", "-DSIMULATION", str(original_source),
+             str(generated)], capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(lint.returncode, 0, lint.stderr)
+
+        for bad in (replace(policy, input_tie_offs=(OptionalInputTieOff("pcpi_wr", 2, 0),)),
+                    replace(policy, input_tie_offs=(OptionalInputTieOff("pcpi_wr", 1, 2),)),
+                    replace(policy, unused_outputs=()),
+                    replace(policy, unused_outputs=(UnusedOptionalOutput("pcpi_wr", 1),))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                render_checked_sv_instance(original_source, "cpu",
+                                           roles=roles, wrapper_spec=self.wrapper,
+                                           plan=self.plan, endpoint_policy=bad)
 
 
 class CheckedSVSourcePinTests(unittest.TestCase):

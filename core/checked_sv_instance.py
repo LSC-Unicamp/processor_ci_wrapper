@@ -1,12 +1,15 @@
 """Opt-in, direct-only SystemVerilog instance rendering from typed port evidence."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 from pathlib import Path
 import re
 from typing import Mapping, Sequence
 
-from core.interface_plan import ConnectionPlan, InterfaceSpec, validate_direct_plan
+from core.interface_plan import (
+    ConnectionPlan, EndpointPolicy, InterfaceSpec, OptionalInputTieOff,
+    UnusedOptionalOutput, validate_direct_plan,
+)
 from core.make_wrapper import (
     _extract_verilog_module_header,
     _split_top_level_commas,
@@ -43,6 +46,7 @@ def render_checked_sv_instance(
     expected_source_sha256: str | None = None,
     support_sources: Sequence[Path] = (),
     expected_support_sha256: Sequence[str] | None = None,
+    endpoint_policy: EndpointPolicy | None = None,
 ) -> CheckedSVInstance:
     """Render a fully explicit, fixed-width direct instance candidate.
 
@@ -135,14 +139,57 @@ def render_checked_sv_instance(
     ):
         raise ValueError("Unsupported header: parsed ports differ from Verilator port evidence.")
 
-    issues = validate_direct_plan(evidence.interface, wrapper_spec, plan)
+    validated_interface = evidence.interface
+    policy_by_port = {}
+    if endpoint_policy is not None:
+        if not isinstance(endpoint_policy, EndpointPolicy) or endpoint_policy.schema_version != "endpoint-policy/v1":
+            raise ValueError("Expected endpoint-policy/v1 for checked rendering.")
+        if (not isinstance(endpoint_policy.input_tie_offs, tuple) or
+                not isinstance(endpoint_policy.unused_outputs, tuple)):
+            raise ValueError("Endpoint policy entries must be tuples.")
+        direct_ports = {binding.core_port for binding in plan.bindings
+                        if isinstance(binding.core_port, str)}
+        actions = [(entry, "input") for entry in endpoint_policy.input_tie_offs]
+        actions.extend((entry, "output") for entry in endpoint_policy.unused_outputs)
+        for action, direction in actions:
+            expected_type = OptionalInputTieOff if direction == "input" else UnusedOptionalOutput
+            if not isinstance(action, expected_type):
+                raise ValueError(f"Expected {expected_type.__name__} endpoint action.")
+            name = action.core_port
+            port = observed.get(name) if isinstance(name, str) else None
+            if (port is None or port.direction != direction or port.width != action.width or
+                    port.role != "other" or type(action.width) is not int):
+                raise ValueError(f"Endpoint policy does not match observed optional {direction} port {name!r}.")
+            if name in policy_by_port or name in direct_ports:
+                raise ValueError(f"Duplicate core port in endpoint policy or direct plan: {name!r}.")
+            policy_by_port[name] = action
+        validated_interface = replace(
+            evidence.interface,
+            ports=tuple(replace(port, required=False) if port.name in policy_by_port
+                        else port for port in evidence.interface.ports),
+        )
+    issues = validate_direct_plan(validated_interface, wrapper_spec, plan,
+                                  endpoint_policy=endpoint_policy)
     if issues:
         first = issues[0]
         raise ValueError(f"{first.code} at {first.path}: {first.message}")
     by_port = {binding.core_port: binding.wrapper_signal for binding in plan.bindings}
-    if set(by_port) != set(observed):
-        missing = sorted(set(observed) - set(by_port))
+    if set(by_port) | set(policy_by_port) != set(observed):
+        missing = sorted(set(observed) - set(by_port) - set(policy_by_port))
         raise ValueError(f"Unbound core ports are unsupported: {missing!r}.")
+
+    if endpoint_policy is not None:
+        lines = []
+        for name in parsed:
+            if name in by_port:
+                expression = by_port[name]
+            else:
+                action = policy_by_port[name]
+                expression = (f"{action.width}'d{action.value}"
+                              if isinstance(action, OptionalInputTieOff) else "")
+            lines.append(f"    .{name} ({expression})")
+        instance = f"{top} u_instancia (\n" + ",\n".join(lines) + "\n);"
+        return CheckedSVInstance(instance, "", "", evidence)
 
     mapping = {binding.wrapper_signal: binding.core_port for binding in plan.bindings}
     instance, assignments, declarations = generate_instance(

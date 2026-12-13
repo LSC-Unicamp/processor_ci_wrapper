@@ -43,6 +43,26 @@ class ConnectionPlan:
 
 
 @dataclass(frozen=True)
+class OptionalInputTieOff:
+    core_port: str
+    width: int
+    value: int
+
+
+@dataclass(frozen=True)
+class UnusedOptionalOutput:
+    core_port: str
+    width: int
+
+
+@dataclass(frozen=True)
+class EndpointPolicy:
+    schema_version: str
+    input_tie_offs: tuple[OptionalInputTieOff, ...] = ()
+    unused_outputs: tuple[UnusedOptionalOutput, ...] = ()
+
+
+@dataclass(frozen=True)
 class PlanIssue:
     code: str
     path: str
@@ -50,7 +70,8 @@ class PlanIssue:
 
 
 def validate_direct_plan(
-    core: InterfaceSpec, wrapper: InterfaceSpec, plan: ConnectionPlan
+    core: InterfaceSpec, wrapper: InterfaceSpec, plan: ConnectionPlan,
+    *, endpoint_policy: EndpointPolicy | None = None,
 ) -> tuple[PlanIssue, ...]:
     """Return ordered issues for a classic Wishbone identity mapping."""
     issues: list[PlanIssue] = []
@@ -159,6 +180,59 @@ def validate_direct_plan(
             add("role_mismatch", path,
                 f"{binding.core_port!r} and {binding.wrapper_signal!r} have different roles.")
 
+    handled_by_policy: set[str] = set()
+    if endpoint_policy is not None:
+        if not isinstance(endpoint_policy, EndpointPolicy):
+            add("invalid_endpoint_policy", "endpoint_policy", "Expected EndpointPolicy.")
+        elif endpoint_policy.schema_version != "endpoint-policy/v1":
+            add("unsupported_version", "endpoint_policy.schema_version",
+                "Expected endpoint-policy/v1.")
+        elif not isinstance(endpoint_policy.input_tie_offs, tuple) or not isinstance(
+                endpoint_policy.unused_outputs, tuple):
+            add("invalid_endpoint_policy", "endpoint_policy",
+                "Endpoint entries must be tuples.")
+        else:
+            actions = [
+                (f"endpoint_policy.input_tie_offs[{index}]", action, "input")
+                for index, action in enumerate(endpoint_policy.input_tie_offs)
+            ]
+            actions.extend(
+                (f"endpoint_policy.unused_outputs[{index}]", action, "output")
+                for index, action in enumerate(endpoint_policy.unused_outputs)
+            )
+            for path, action, direction in actions:
+                expected_type = OptionalInputTieOff if direction == "input" else UnusedOptionalOutput
+                if not isinstance(action, expected_type):
+                    add("invalid_endpoint_action", path, f"Expected {expected_type.__name__}.")
+                    continue
+                name = action.core_port
+                if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name):
+                    add("invalid_core_port", f"{path}.core_port",
+                        "Core port must be a nonempty HDL identifier.")
+                    continue
+                if name in handled_by_policy or name in seen_core:
+                    add("duplicate_core_port", f"{path}.core_port",
+                        f"Core port {name!r} is already handled.")
+                    continue
+                port = core_ports.get(name)
+                if port is None:
+                    add("unknown_core_port", f"{path}.core_port",
+                        f"Core port {name!r} is not declared.")
+                    continue
+                if (port.direction != direction or port.role != "other" or
+                        port.required is not False or type(action.width) is not int or
+                        action.width != port.width):
+                    add("invalid_endpoint_port", path,
+                        f"Optional {direction} {name!r} must match its observed width and other role.")
+                    continue
+                if direction == "input" and (
+                        type(action.value) is not int or action.value < 0 or
+                        action.value.bit_length() > action.width):
+                    add("invalid_tie_off", f"{path}.value",
+                        f"Input {name!r} needs a nonnegative integer fitting {action.width} bits.")
+                    continue
+                handled_by_policy.add(name)
+
     for index, port in enumerate(core.ports):
         if port.required and port.direction == "input" and port.name not in referenced_core:
             add("unbound_required_core_input", f"core.ports[{index}].name",
@@ -167,5 +241,10 @@ def validate_direct_plan(
         if port.required and port.direction == "output" and port.name not in referenced_wrapper:
             add("unbound_required_wrapper_output", f"wrapper.ports[{index}].name",
                 f"Required wrapper output {port.name!r} has no binding.")
+    if endpoint_policy is not None:
+        for index, port in enumerate(core.ports):
+            if port.name not in referenced_core and port.name not in handled_by_policy:
+                add("unhandled_core_port", f"core.ports[{index}].name",
+                    f"Core port {port.name!r} has no binding or explicit endpoint policy.")
 
     return tuple(issues)
