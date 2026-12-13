@@ -1,0 +1,113 @@
+{
+  "preprocess_argv": [
+    [
+      "verilator",
+      "-E",
+      "--top-module",
+      "chip",
+      "-DSIMULATION",
+      "-DSYNTHESIS",
+      "-DSYNTH",
+      "-DEN_EXCEPT",
+      "-DEN_RVZICSR",
+      "--quiet",
+      "-Wall",
+      "-Wno-fatal",
+      "-Wno-EOFNEWLINE",
+      "-Wno-UNOPTFLAT",
+      "-Wno-IMPLICIT",
+      "-Wno-TIMESCALEMOD",
+      "-Wno-UNUSED",
+      "/var/tmp/wrapper-source-cqk5xyey/source/top.sv",
+      "-I/var/tmp/wrapper-source-cqk5xyey/source/selected",
+      "-I/var/tmp/wrapper-source-cqk5xyey/source"
+    ]
+  ],
+  "validator_calls": [
+    {
+      "argv": [
+        "verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--trace",
+        "--no-assert",
+        "--timing",
+        "--bbox-unsup",
+        "-Wno-fatal",
+        "-DSIMULATION",
+        "-DSYNTHESIS",
+        "-DSYNTH",
+        "-DEN_EXCEPT",
+        "-DEN_RVZICSR",
+        "-Wall",
+        "-Wno-PROCASSWIRE",
+        "-Wno-UNOPTFLAT",
+        "-Wno-IMPLICIT",
+        "-Wno-TIMESCALEMOD",
+        "-Wno-UNUSED",
+        "-Wno-EOFNEWLINE",
+        "-Wno-DECLFILENAME",
+        "-Wno-DEFOVERRIDE",
+        "-Wno-PINCONNECTEMPTY",
+        "-Wno-PINMISSING",
+        "-Wno-WIDTHEXPAND",
+        "-Wno-IMPLICITSTATIC",
+        "-Wno-MODDUP",
+        "-Wno-style",
+        "-Wno-BLKANDNBLK",
+        "-Wno-SYMRSVDWORD",
+        "-Wno-STMTDLY",
+        "-Wno-SELRANGE",
+        "--top-module",
+        "verification_top",
+        "--quiet",
+        "--Mdir",
+        "build",
+        "/tmp/wrapper-p2c-consumed-closure-20261213/internal/soc_main.cpp",
+        "/var/tmp/wrapper-source-cqk5xyey/source/top.sv",
+        "/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/build/verification_top.sv",
+        "/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/.wrapper-candidate-ih9ltyok/chip.sv",
+        "/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/build/memory.sv",
+        "/tmp/wrapper-p2c-consumed-closure-20261213/internal/axi4_to_wishbone.sv",
+        "/tmp/wrapper-p2c-consumed-closure-20261213/internal/axi4lite_to_wishbone.sv",
+        "/tmp/wrapper-p2c-consumed-closure-20261213/internal/ahblite_to_wishbone.sv",
+        "-I/var/tmp/wrapper-source-cqk5xyey/source/selected",
+        "-I/var/tmp/wrapper-source-cqk5xyey/source",
+        "-I/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/.wrapper-candidate-ih9ltyok",
+        "-CFLAGS",
+        "-std=c++17"
+      ],
+      "cwd": "/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/build",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/build/build/Vverification_top",
+        "+MEMORY_HEX=/tmp/wrapper-p2c-consumed-closure-20261213/internal/memory.hex"
+      ],
+      "cwd": "/tmp/pytest-of-gabcro/pytest-550/test_real_private_regeneration0/build",
+      "returncode": 0
+    }
+  ],
+  "validator": {
+    "status": "pass",
+    "stage": "runtime",
+    "signature_found": true,
+    "smoke_only": true,
+    "reason": "Signature found (smoke-only/signature-only); trace-level consistency evidence (ordered transactions + end-of-sim marker); not protocol validation."
+  },
+  "source_pins": {
+    "top.sv": "595c385e677688cba6eefcf8064dd65e6aac378797830c20b81aa318eac055de",
+    "other/shared.vh": "1f5e131fd18cec8946ca95ddb5cf1137bf4fb3c5ba50ef5d0a624ad0d6d99058",
+    "selected/shared.vh": "656cc3a3aa3eceb835e20d87785693b3ab5caa3b088e92f860e86b9f6508f2b4",
+    "selected/nested/deep.vh": "7a022a36e8e45d5246d4d013535ce3568bb5e65a0188ee87d47bac1844875c2b"
+  },
+  "config_sha256": "0397eb8332a663627f45523ffe2802107b2db043026d6cc8b52dcda3bfa072c9",
+  "expected_wrapper_sha256": "6f1c236beea8bef082c9f671b4c72ad2f8f236358f0a3f5d5beba2d6dd54e7cc",
+  "actual_wrapper_sha256": "6f1c236beea8bef082c9f671b4c72ad2f8f236358f0a3f5d5beba2d6dd54e7cc",
+  "scratch_bytes": 1036289,
+  "source_pins_unchanged": true,
+  "config_pin_unchanged": true,
+  "prior_was_distinct": true
+}

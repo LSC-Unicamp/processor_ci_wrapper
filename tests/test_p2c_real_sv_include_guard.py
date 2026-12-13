@@ -35,6 +35,128 @@ SELECTED = b'`include "nested/deep.vh"\n'
 NESTED = b'`define WIDTH 32\n`define MARK 32\'h00000005\n'
 ALTERNATE = b'`define WIDTH 8\n`define MARK 8\'hde\n'
 
+REGEN_TOP = b'''`timescale 1ns / 1ps
+`include "shared.vh"
+module chip (
+    input logic clk_i, rst_i, ack_i,
+    input logic [31:0] rdata_i,
+    output logic cyc_o, stb_o, we_o,
+    output logic [3:0] sel_o,
+    output logic [31:0] addr_o, wdata_o
+);
+    logic [1:0] state;
+    always_ff @(posedge clk_i or posedge rst_i) begin
+        if (rst_i) state <= 0;
+        else if (state == 0) state <= 1;
+        else if (state == 1 && ack_i) state <= 2;
+    end
+    assign cyc_o = state == 1;
+    assign stb_o = cyc_o;
+    assign we_o = cyc_o;
+    assign sel_o = 4'hf;
+    assign addr_o = 32'h3c;
+    assign wdata_o = `MARK;
+endmodule
+'''
+REGEN_INSTANCE = '''chip Processor (
+    .clk_i(clk_core), .rst_i(rst_core),
+    .ack_i(core_ack), .rdata_i(core_data_in),
+    .cyc_o(core_cyc), .stb_o(core_stb), .we_o(core_we),
+    .sel_o(core_sel), .addr_o(core_addr), .wdata_o(core_data_out)
+);'''
+REGEN_WRAPPER_SHA = '6f1c236beea8bef082c9f671b4c72ad2f8f236358f0a3f5d5beba2d6dd54e7cc'
+
+
+def regeneration_fixture(root: Path):
+    config, source, output = (root / name for name in ('config', 'source', 'output'))
+    config.mkdir(); source.mkdir(); output.mkdir()
+    (source / 'selected/nested').mkdir(parents=True)
+    (source / 'other').mkdir()
+    (source / 'top.sv').write_bytes(REGEN_TOP)
+    (source / 'selected/shared.vh').write_bytes(SELECTED)
+    (source / 'selected/nested/deep.vh').write_bytes(NESTED)
+    (source / 'other/shared.vh').write_bytes(ALTERNATE)
+    (config / 'chip.json').write_text(json.dumps({
+        'top_module': 'chip', 'files': ['top.sv'],
+        'include_dirs': ['selected'],
+        'interface': {'bus_type': 'Wishbone', 'memory_interface': 'Single'},
+        'connections': {},
+    }))
+    destination = output / 'chip.sv'
+    destination.write_bytes(b'known-good prior\n')
+    return config, source, output, destination
+
+
+@pytest.mark.skipif(os.environ.get('P2C_REAL_SV_REGEN') != '1',
+                    reason='opt-in pinned model-free regeneration and validation')
+def test_real_private_regeneration_matches_pinned_wrapper_and_validates(tmp_path):
+    mem_kib = next(int(line.split()[1]) for line in Path('/proc/meminfo').read_text().splitlines()
+                   if line.startswith('MemAvailable:'))
+    assert mem_kib >= 12 * 1024 * 1024
+    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
+    assert subprocess.check_output(['verilator', '--version'], text=True).strip() == (
+        'Verilator 5.054 2026-11-01 rev v5.054')
+    config, source, output, destination = regeneration_fixture(tmp_path)
+    initial = destination.read_bytes()
+    source_pins = tree.snapshot_source_tree(source)
+    config_pin = hashlib.sha256((config / 'chip.json').read_bytes()).hexdigest()
+    build = tmp_path / 'build'
+    build.mkdir()
+    captures = {'preprocess_argv': [], 'validator_calls': [], 'validator': None,
+                'source_pins': source_pins, 'config_sha256': config_pin,
+                'expected_wrapper_sha256': REGEN_WRAPPER_SHA}
+    original_process = hdl_process.subprocess.run
+    original_capture = hdl_process._run_capture
+    original_validate = hdl_process.validate_wrapper_simulation
+
+    def command(argv, *args, **kwargs):
+        if argv and Path(str(argv[0])).name == 'verilator' and '-E' in argv:
+            captures['preprocess_argv'].append(list(map(str, argv)))
+        return original_process(argv, *args, **kwargs)
+
+    def capture(argv, cwd, **kwargs):
+        result = original_capture(argv, cwd, **kwargs)
+        captures['validator_calls'].append({
+            'argv': list(map(str, argv)), 'cwd': str(cwd),
+            'returncode': result.returncode,
+        })
+        return result
+
+    def validate(**kwargs):
+        kwargs['timeout'] = 120
+        result = original_validate(**kwargs)
+        captures['validator'] = {key: result[key] for key in
+                                 ('status', 'stage', 'signature_found', 'smoke_only', 'reason')}
+        return result
+
+    with mock.patch.object(main, 'BUILD_DIR', str(build)), \
+         mock.patch.object(hdl_process, 'BUILD_DIR', str(build)), \
+         mock.patch.object(main, 'generate_instance', return_value=(REGEN_INSTANCE, '', '')), \
+         mock.patch.object(hdl_process.subprocess, 'run', side_effect=command), \
+         mock.patch.object(hdl_process, '_run_capture', side_effect=capture), \
+         mock.patch.object(hdl_process, 'validate_wrapper_simulation', side_effect=validate):
+        main.build_wrapper(str(config), 'chip', 0, 'unused', str(source),
+                           str(output), False, False,
+                           source_tree_integrity=True,
+                           expected_wrapper_sha256=REGEN_WRAPPER_SHA)
+    captures['actual_wrapper_sha256'] = hashlib.sha256(destination.read_bytes()).hexdigest()
+    captures['scratch_bytes'] = sum(path.stat().st_size for path in tmp_path.rglob('*')
+                                    if path.is_file())
+    captures['source_pins_unchanged'] = tree.snapshot_source_tree(source) == source_pins
+    captures['config_pin_unchanged'] = (
+        hashlib.sha256((config / 'chip.json').read_bytes()).hexdigest() == config_pin)
+    captures['prior_was_distinct'] = initial != destination.read_bytes()
+    assert captures['actual_wrapper_sha256'] == REGEN_WRAPPER_SHA
+    assert captures['source_pins_unchanged'] and captures['config_pin_unchanged']
+    assert captures['prior_was_distinct']
+    assert captures['validator']['status'] == 'pass'
+    assert captures['validator']['signature_found'] is True
+    assert len(captures['preprocess_argv']) == 1
+    assert [call['returncode'] for call in captures['validator_calls']] == [0, 0]
+    report = os.environ.get('P2C_REAL_SV_REGEN_REPORT')
+    if report:
+        Path(report).write_text(json.dumps(captures, indent=2) + '\n')
+
 
 def fixture(root: Path):
     config, source, output = (root / name for name in ('config', 'source', 'output'))
