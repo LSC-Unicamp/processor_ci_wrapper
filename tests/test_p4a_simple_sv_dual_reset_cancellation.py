@@ -20,7 +20,7 @@ PINS = {
     'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'tests/test_p4a_simple_sv_dual_public_accepted.py':
-        '8d6997308b3abef39acd94ec65a64fa5d212e620f65f89f2f19c8892e48fc9fd',
+        'e00f0db5033aa42032330aa4bca39e857e2bbd25a318e402a7110f32ec09043e',
 }
 RECEIPT_SHA = {
     'first': 'b897883eba5de74e579f660ce2c0cc8d0c81322da03717aa2289e11e96ff9ba3',

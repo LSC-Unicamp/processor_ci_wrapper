@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE = "simple32-id4-onebeat-okay-v1"
 SOURCE_PINS = dict(prior.PINS)
 SOURCE_PINS["tests/test_p4a_simple_vhdl_dual_public_accepted.py"] = (
-    "b62ad798428a46ed254dd8cdbb5c851f9f2e61730878c634a462e768ffc068f1"
+    "2f5a7d813c4b1118db37d2121bd005217d78ca14e34dc8239cea79d5b735d190"
 )
 
 
