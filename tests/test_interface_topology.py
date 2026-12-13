@@ -50,6 +50,31 @@ class InterfaceTopologyTests(unittest.TestCase):
         ))
         self.assertEqual(evidence.status, "unsupported")
 
+    def test_clock_reset_roles_require_one_scalar_input_each(self):
+        bus = PortSpec("bus", "output", 32, "unified")
+        cases = (
+            (PortSpec("clk", "output", 1, "clock"),),
+            (PortSpec("clk", "input", 2, "clock"),),
+            (PortSpec("rst", "output", 1, "reset"),),
+            (PortSpec("rst", "input", 2, "reset"),),
+            (PortSpec("clk_a", "input", 1, "clock"),
+             PortSpec("clk_b", "input", 1, "clock")),
+            (PortSpec("rst_a", "input", 1, "reset"),
+             PortSpec("rst_b", "input", 1, "reset")),
+        )
+        for roles in cases:
+            with self.subTest(roles=roles):
+                evidence = assess_interface_roles(interface(bus, *roles))
+                self.assertEqual(evidence.status, "unsupported")
+                self.assertEqual(evidence.physical_storage, "unknown")
+
+        valid = assess_interface_roles(interface(
+            bus, PortSpec("clk", "input", 1, "clock"),
+            PortSpec("rst", "input", 1, "reset"),
+        ))
+        self.assertEqual(valid.status, "observed_unified_role")
+        self.assertEqual(valid.physical_storage, "unknown")
+
     def test_missing_spec_and_invalid_metadata(self):
         self.assertEqual(assess_interface_roles(None).status, "unknown")
         self.assertEqual(assess_interface_roles(None, legacy_two_memory=0).status,

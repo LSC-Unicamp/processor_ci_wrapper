@@ -58,7 +58,13 @@ def assess_interface_roles(
             return result("unsupported", f"Port {port.name!r} has an invalid role.")
         if type(port.required) is not bool:
             return result("unsupported", f"Port {port.name!r} has an invalid required flag.")
+        if port.role in ("clock", "reset") and (port.direction != "input" or port.width != 1):
+            return result("unsupported", f"Port {port.name!r} has an invalid {port.role} direction or width.")
         groups[port.role].append(port.name)
+
+    for role in ("clock", "reset"):
+        if len(groups[role]) > 1:
+            return result("unsupported", f"Multiple {role} ports have ambiguous roles.")
 
     if spec.schema_version != "interface-spec/v1":
         return result("unsupported", "Only interface-spec/v1 is supported.")
