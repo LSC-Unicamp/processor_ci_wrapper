@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import main
+from core.contract_json import contract_to_json
 from core.verilator_port_evidence import PortEvidence
 from core.interface_plan import (
     ConnectionPlan, DirectBinding, EndpointPolicy, InterfaceSpec,
@@ -149,8 +151,7 @@ def test_public_typed_direct_rejects_conflicting_route_before_config(tmp_path):
     assert not (tmp_path / 'output').exists()
 
 
-@pytest.mark.skipif(shutil.which('verilator') is None, reason='Verilator unavailable')
-def test_public_typed_pinned_pico_explicit_plan_lints_and_rejects_incomplete_selection(tmp_path):
+def _pico_inputs(tmp_path):
     pinned = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v')
     source_root = tmp_path / 'source'
     source_root.mkdir()
@@ -205,6 +206,12 @@ def test_public_typed_pinned_pico_explicit_plan_lints_and_rejects_incomplete_sel
             DirectBinding(signal, port) for signal, port in bindings.items())),
         source_pin, parameters, policy,
     )
+    return config_root, source_root, selection, parameters, policy
+
+
+@pytest.mark.skipif(shutil.which('verilator') is None, reason='Verilator unavailable')
+def test_public_typed_pinned_pico_explicit_plan_lints_and_rejects_incomplete_selection(tmp_path):
+    config_root, source_root, selection, parameters, policy = _pico_inputs(tmp_path)
 
     def build(candidate):
         main.build_wrapper(str(config_root), 'pico', 0, 'unused', str(source_root),
@@ -232,6 +239,134 @@ def test_public_typed_pinned_pico_explicit_plan_lints_and_rejects_incomplete_sel
         build(replace(selection, endpoint_policy=replace(
             policy, unused_outputs=policy.unused_outputs[:-1])))
     assert wrapper.read_bytes() == generated
+
+
+_PICO_FETCH_BENCH = r'''`timescale 1ns / 1ps
+module tb;
+    logic sys_clk = 0, rst_n = 0;
+    logic core_cyc, core_stb, core_we, core_ack = 0;
+    logic [3:0] core_sel;
+    logic [31:0] core_addr, core_data_out, core_data_in = 32'h00000013;
+    processorci_top dut (.*);
+
+    int requests = 0, acks = 0, held = 0, post = 0;
+    logic pending = 0, sent_ack = 0;
+    logic [31:0] held_addr = 0, held_data = 0;
+    logic [3:0] held_sel = 0;
+    logic held_we = 0;
+
+    always #5 sys_clk = ~sys_clk;
+    always @(negedge sys_clk) begin
+        if (!rst_n) begin
+            core_ack = 0;
+            pending = 0;
+            sent_ack = 0;
+            held = 0;
+        end else if (acks >= 2) begin
+            core_ack = 0;
+            if (core_cyc && core_stb && (core_addr == 0 || core_addr == 4))
+                $fatal(1, "duplicate completed fetch address %h", core_addr);
+            post++;
+            if (post == 8) begin
+                if (requests != 2 || acks != 2)
+                    $fatal(1, "request/ACK totals changed");
+                $display("P2B_PICO_TYPED_FETCH_PASS requests=2 acks=2 addresses=0,4 held=2,2");
+                $finish;
+            end
+        end else if (core_cyc && core_stb) begin
+            core_ack = 0;
+            if (!pending) begin
+                held_addr = core_addr;
+                held_data = core_data_out;
+                held_sel = core_sel;
+                held_we = core_we;
+                pending = 1;
+                sent_ack = 0;
+                held = 0;
+                if (core_addr !== (requests == 0 ? 32'd0 : 32'd4))
+                    $fatal(1, "unexpected fetch address %h at request %0d", core_addr, requests);
+                requests++;
+            end
+            if (core_addr !== held_addr || core_data_out !== held_data ||
+                core_sel !== held_sel || core_we !== held_we || core_we !== 1'b0)
+                $fatal(1, "held request changed");
+            held++;
+            if (held > 2) $fatal(1, "request remained active beyond delayed ACK");
+            if (held == 2) begin
+                core_data_in = 32'h00000013; // addi x0,x0,0
+                core_ack = 1;
+                sent_ack = 1;
+            end
+        end else begin
+            core_ack = 0;
+            if (pending && !sent_ack)
+                $fatal(1, "request withdrew before independent ACK");
+            pending = 0;
+            sent_ack = 0;
+            held = 0;
+        end
+    end
+    always @(posedge sys_clk) begin
+        if (rst_n && core_ack) begin
+            if (!pending || !core_cyc || !core_stb || held != 2)
+                $fatal(1, "ACK without accepted stable request");
+            acks <= acks + 1;
+        end
+    end
+    initial begin
+        repeat (3) @(negedge sys_clk); // reset spans three rising edges
+        rst_n = 1;
+        repeat (200) @(negedge sys_clk);
+        $fatal(1, "bounded fetch watchdog requests=%0d acks=%0d", requests, acks);
+    end
+endmodule
+'''
+
+
+@pytest.mark.skipif(os.environ.get('RUN_P2B_PICO_TYPED') != '1',
+                    reason='one coordinated real PicoRV32 public typed runtime run')
+def test_public_typed_pico_two_delayed_fetches(tmp_path):
+    available = re.search(r'^MemAvailable:\s+(\d+)',
+                          Path('/proc/meminfo').read_text(), re.M)
+    assert available and int(available.group(1)) >= 12 * 1024 * 1024
+    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
+    config_root, source_root, selection, _, _ = _pico_inputs(tmp_path)
+    source = source_root / 'picorv32.v'
+    config = config_root / 'pico.json'
+    source_pin = hashlib.sha256(source.read_bytes()).hexdigest()
+    config_pin = hashlib.sha256(config.read_bytes()).hexdigest()
+    plan_pin = hashlib.sha256(contract_to_json(selection.plan)).hexdigest()
+    assert source_pin == selection.expected_source_sha256
+    main.build_wrapper(str(config_root), 'pico', 0, 'unused', str(source_root),
+                       str(tmp_path / 'output'), False, False,
+                       typed_sv_direct=selection)
+    wrapper = tmp_path / 'output' / 'pico.sv'
+    wrapper_pin = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+    bench = tmp_path / 'tb.sv'
+    bench.write_text(_PICO_FETCH_BENCH)
+    obj = tmp_path / 'obj'
+    compile_metrics = tmp_path / 'compile.time'
+    build_argv = ['/usr/bin/time', '-v', '-o', str(compile_metrics),
+                  shutil.which('verilator'), '--binary', '--timing', '-j', '1',
+                  '--top-module', 'tb', '-Wno-fatal', '-DSIMULATION',
+                  '--Mdir', str(obj), str(bench), str(source), str(wrapper)]
+    build = subprocess.run(build_argv, capture_output=True, text=True, timeout=120)
+    assert build.returncode == 0, (build_argv, build.stdout[-1200:], build.stderr[-1200:])
+    run_metrics = tmp_path / 'run.time'
+    run_argv = ['/usr/bin/time', '-v', '-o', str(run_metrics), str(obj / 'Vtb')]
+    run = subprocess.run(run_argv, capture_output=True, text=True, timeout=10)
+    assert run.returncode == 0, (run_argv, run.stdout[-1200:], run.stderr[-1200:])
+    marker = 'P2B_PICO_TYPED_FETCH_PASS requests=2 acks=2 addresses=0,4 held=2,2'
+    assert marker in run.stdout
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == source_pin
+    assert hashlib.sha256(config.read_bytes()).hexdigest() == config_pin
+    assert hashlib.sha256(contract_to_json(selection.plan)).hexdigest() == plan_pin
+    assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == wrapper_pin
+    scratch = sum(path.stat().st_size for path in tmp_path.rglob('*') if path.is_file())
+    print(f'{marker} source={source_pin} config={config_pin} plan={plan_pin} '
+          f'wrapper={wrapper_pin} scratch={scratch} '
+          f'compile_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", compile_metrics.read_text()).group(1)} '
+          f'run_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", run_metrics.read_text()).group(1)}')
 
 
 def test_public_typed_direct_rejects_include_before_observation(tmp_path, monkeypatch):
