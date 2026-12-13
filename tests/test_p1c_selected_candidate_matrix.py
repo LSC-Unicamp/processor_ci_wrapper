@@ -35,9 +35,10 @@ class MatrixControls(unittest.TestCase):
                 return {'decision': {'status_level': 'failed',
                                      'first_mismatch': {'stage': 'ACK', 'index': 1}}}
 
-            def pico(candidate_path, candidate_sha, build):
+            def pico(candidate_path, candidate_sha, build, profile, wait_profile):
                 paths.append(build.parent)
                 return {'status': 'directed', 'first_mismatch': None,
+                        'profile': profile, 'wait_profile': wait_profile,
                         'legacy_signature_status': 'smoke_only'}
 
             def bus(profile, candidate_path, case_root):
@@ -101,6 +102,27 @@ class MatrixControls(unittest.TestCase):
             actual = hashlib.sha256(candidate.read_bytes()).hexdigest()
             unknown = matrix.run_case(dict(base, profile='cv_act', candidate_sha256=actual), root)
             self.assertEqual(unknown['status_level'], 'unsupported')
+
+    def test_signed_fixed2_profile_forwards_without_inference(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            candidate = root / 'candidate.sv'
+            candidate.write_text('selected bytes')
+            case = {'id': 'signed', 'profile': 'pico_alu_raw',
+                    'pico_profile': 'signed_srai', 'pico_wait_profile': 'fixed2',
+                    'candidate': str(candidate),
+                    'candidate_sha256': hashlib.sha256(candidate.read_bytes()).hexdigest()}
+            with mock.patch.object(matrix.pico, 'qualify', return_value={
+                    'status': 'directed', 'profile': 'signed_srai',
+                    'wait_profile': 'fixed2', 'first_mismatch': None}) as delegated:
+                result = matrix.run_case(case, root)
+            self.assertEqual(result['status_level'], 'directed')
+            self.assertEqual(result['selected_wait_profile'], 'fixed2')
+            delegated.assert_called_once_with(candidate, case['candidate_sha256'],
+                                              root / 'signed/build', 'signed_srai', 'fixed2')
+            with mock.patch.object(matrix.pico, 'qualify', side_effect=AssertionError('launched')):
+                unsupported = matrix.run_case(dict(case, id='unknown', pico_wait_profile='fixed9'), root)
+            self.assertEqual(unsupported['status_level'], 'unsupported')
 
     def test_manifest_rejects_unsafe_ids_and_unpinned_paths_before_run(self):
         with tempfile.TemporaryDirectory() as temp:

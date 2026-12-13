@@ -65,7 +65,8 @@ def read_manifest(path: Path) -> list[dict]:
     for case in payload['cases']:
         if (not isinstance(case, dict)
                 or not {'id', 'profile', 'candidate', 'candidate_sha256'} <= case.keys()
-                or case.keys() - {'id', 'profile', 'candidate', 'candidate_sha256'}):
+                or case.keys() - {'id', 'profile', 'candidate', 'candidate_sha256',
+                                  'pico_profile', 'pico_wait_profile'}):
             raise ValueError('invalid matrix case fields')
         key = case['id']
         if not isinstance(key, str) or not _ID.fullmatch(key) or key in seen:
@@ -78,6 +79,10 @@ def read_manifest(path: Path) -> list[dict]:
                 or not isinstance(case['candidate_sha256'], str)
                 or not _SHA.fullmatch(case['candidate_sha256'])):
             raise ValueError('candidate must have an absolute path and lowercase SHA-256')
+        for option in ('pico_profile', 'pico_wait_profile'):
+            if option in case and (case['profile'] != 'pico_alu_raw'
+                                   or not isinstance(case[option], str)):
+                raise ValueError(f'{option} applies only to Pico ALU/RAW')
         cases.append(case)
     return cases
 
@@ -94,7 +99,10 @@ def candidate_issue(case: dict) -> dict | None:
 def _failed(case: dict, issue: dict, *, status: str = 'failed') -> dict:
     return {'id': case['id'], 'profile': case['profile'], 'status_level': status,
             'first_mismatch': issue, 'candidate': case['candidate'],
-            'candidate_sha256': case['candidate_sha256'], 'case_receipt': None}
+            'candidate_sha256': case['candidate_sha256'],
+            'selected_profile': case.get('pico_profile') if case['profile'] == 'pico_alu_raw' else None,
+            'selected_wait_profile': case.get('pico_wait_profile') if case['profile'] == 'pico_alu_raw' else None,
+            'case_receipt': None}
 
 
 def check_argv(profile: str, calls: list[dict], candidate: Path, root: Path) -> dict | None:
@@ -180,6 +188,16 @@ def run_case(case: dict, root: Path) -> dict:
     profile = case['profile']
     if profile not in PROFILES:
         return _failed(case, {'stage': 'profile', 'reason': 'unselected profile'}, status='unsupported')
+    selected_pico = case.get('pico_profile', 'baseline') if profile == 'pico_alu_raw' else None
+    selected_wait = case.get('pico_wait_profile', 'immediate') if profile == 'pico_alu_raw' else None
+    if profile == 'pico_alu_raw' and selected_pico not in pico.PROFILES:
+        return _failed(case, {'stage': 'profile',
+                              'reason': f'Pico qualifier has no selected {selected_pico} profile'},
+                       status='unsupported')
+    if profile == 'pico_alu_raw' and selected_wait not in pico.WAIT_PROFILES:
+        return _failed(case, {'stage': 'wait_profile',
+                              'reason': f'Pico qualifier has no selected {selected_wait} wait profile'},
+                       status='unsupported')
     selected = Path(case['candidate'])
     digest = case['candidate_sha256']
     case_root = root / case['id']
@@ -192,11 +210,13 @@ def run_case(case: dict, root: Path) -> dict:
             status, mismatch = decision['status_level'], decision['first_mismatch']
         elif profile == 'pico_alu_raw':
             receipt = case_root / 'receipt.json'
-            result = pico.qualify(selected, digest, case_root / 'build')
+            result = pico.qualify(selected, digest, case_root / 'build', selected_pico, selected_wait)
             with receipt.open('x') as output:
                 json.dump(result, output, sort_keys=True, indent=2)
                 output.write('\n')
             status, mismatch = result['status'], result['first_mismatch']
+            if result.get('profile') != selected_pico or result.get('wait_profile') != selected_wait:
+                status, mismatch = 'failed', {'stage': 'profile', 'reason': 'delegated Pico profile changed'}
         else:
             receipt = case_root / 'receipt.json'
             result = run_synthetic(profile, selected, case_root)
@@ -216,7 +236,9 @@ def run_case(case: dict, root: Path) -> dict:
         return _failed(case, {'stage': 'decision', 'reason': 'invalid delegated outcome'})
     return {'id': case['id'], 'profile': profile, 'status_level': status,
             'first_mismatch': mismatch, 'candidate': case['candidate'],
-            'candidate_sha256': digest, 'case_receipt': str(receipt)}
+            'candidate_sha256': digest, 'selected_profile': selected_pico,
+            'selected_wait_profile': selected_wait,
+            'case_receipt': str(receipt)}
 
 
 def run_matrix(manifest: Path, output_root: Path) -> dict:
