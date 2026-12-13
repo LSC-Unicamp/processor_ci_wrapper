@@ -49,6 +49,13 @@ class GhdlPortEvidenceTest(unittest.TestCase):
             self.assertEqual(len(result.argv), 3)
             self.assertIn("-gAW=12", result.argv[1])
             self.assertEqual(result.sources, (str(source.resolve()),))
+            stray = observe_vhdl_top((source,), "bus_top", protocol="wishbone-classic",
+                                      roles={**ROLES, "addrr_o": "instruction"},
+                                      generic_overrides={"AW": 12})
+            self.assertEqual(stray.status, "unsupported", stray.reason)
+            self.assertIsNone(stray.interface)
+            self.assertIn("addrr_o", stray.reason)
+            self.assertEqual(len(stray.argv), 1)
             missing = observe_vhdl_top((source,), "bus_top", protocol="wishbone-classic",
                                        roles={"clk": "clock"}, generic_overrides={"AW": 12})
             self.assertEqual(missing.status, "unknown", missing.reason)
@@ -68,6 +75,15 @@ class GhdlPortEvidenceTest(unittest.TestCase):
                                           roles=ROLES, generic_overrides=overrides)
                 self.assertEqual(failed.status, "error", failed.reason)
                 self.assertIsNone(failed.interface)
+
+    def test_role_map_keys_fail_before_ghdl(self):
+        for roles in ({"clk": "clock", "CLK": "clock"},
+                      {"bad-name": "clock"}, {7: "clock"}, ["clock"]):
+            with self.subTest(roles=roles):
+                failed = observe_vhdl_top(("unused.vhd",), "bus_top",
+                                          protocol="wishbone-classic", roles=roles)
+                self.assertEqual(failed.status, "unsupported", failed.reason)
+                self.assertEqual(failed.argv, ())
 
 
 if __name__ == "__main__":

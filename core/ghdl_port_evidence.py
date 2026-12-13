@@ -55,6 +55,16 @@ def observe_vhdl_top(
         return PortEvidence("unsupported", "Top must be a VHDL identifier.")
     if not sources:
         return PortEvidence("error", "No VHDL sources supplied.")
+    if roles is not None and not isinstance(roles, Mapping):
+        return PortEvidence("unsupported", "Port roles must be a mapping.")
+    given_roles: dict[str, str] = {}
+    for name, role in (roles or {}).items():
+        if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name):
+            return PortEvidence("unsupported", f"Unsafe port role name {name!r}.")
+        folded = name.casefold()
+        if folded in given_roles:
+            return PortEvidence("unsupported", f"Duplicate case-insensitive port role name {name!r}.")
+        given_roles[folded] = role
     overrides = generic_overrides or {}
     for name, value in overrides.items():
         if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name) or type(value) is not int:
@@ -111,6 +121,11 @@ def observe_vhdl_top(
         except (ET.ParseError, ValueError, TypeError, AttributeError) as exc:
             return PortEvidence("error", f"GHDL semantic XML is unusable: {exc}", argv=tuple(commands), sources=paths)
 
+        unused_roles = set(given_roles) - {name.casefold() for name, _, _ in original}
+        if unused_roles:
+            return PortEvidence("unsupported", f"Role map names no original top port: {sorted(unused_roles)!r}.",
+                                argv=tuple(commands), sources=paths)
+
         verilog = Path(directory) / "elaborated.v"
         synth_argv = ("ghdl", "--synth", "--std=08", "--out=verilog",
                       *(f"-g{name}={value}" for name, value in sorted(overrides.items())),
@@ -135,10 +150,9 @@ def observe_vhdl_top(
         for port in actual:
             if type(port.width) is not int or port.width <= 0:
                 return PortEvidence("unsupported", f"Port {port.name!r} has no positive resolved width.", argv=tuple(commands), sources=paths)
-        given_roles = {name.lower(): role for name, role in (roles or {}).items()}
         ports: list[PortSpec] = []
         for port in actual:
-            role = given_roles.get(port.name.lower())
+            role = given_roles.get(port.name.casefold())
             if role is None:
                 return PortEvidence("unknown", f"Port {port.name!r}: explicit role is missing.", argv=tuple(commands), sources=paths)
             if not isinstance(role, str) or role not in _ROLES:
