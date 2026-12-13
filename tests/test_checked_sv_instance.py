@@ -194,6 +194,96 @@ endmodule
         with self.assertRaisesRegex(ValueError, "width_mismatch"):
             checked({"ADDR_WIDTH": 16})
 
+    def test_pinned_picorv32_wb_header_admits_exact_selected_ports(self):
+        source = Path("/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v")
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),
+                         "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622")
+        parameters = {
+            "ENABLE_COUNTERS": 1, "ENABLE_COUNTERS64": 1,
+            "ENABLE_REGS_16_31": 1, "ENABLE_REGS_DUALPORT": 1,
+            "TWO_STAGE_SHIFT": 1, "BARREL_SHIFTER": 0,
+            "TWO_CYCLE_COMPARE": 0, "TWO_CYCLE_ALU": 0,
+            "COMPRESSED_ISA": 0, "CATCH_MISALIGN": 1,
+            "CATCH_ILLINSN": 1, "ENABLE_PCPI": 0,
+            "ENABLE_MUL": 0, "ENABLE_FAST_MUL": 0,
+            "ENABLE_DIV": 0, "ENABLE_IRQ": 0,
+            "ENABLE_IRQ_QREGS": 1, "ENABLE_IRQ_TIMER": 1,
+            "ENABLE_TRACE": 0, "REGS_INIT_ZERO": 0,
+            "MASKED_IRQ": 0, "LATCHED_IRQ": 0xffffffff,
+            "PROGADDR_RESET": 0, "PROGADDR_IRQ": 0x10,
+            "STACKADDR": 0xffffffff,
+        }
+        bindings = (
+            ("clk_core", "wb_clk_i", "input", 1, "clock"),
+            ("rst_core", "wb_rst_i", "input", 1, "reset"),
+            ("core_cyc", "wbm_cyc_o", "output", 1, "unified"),
+            ("core_stb", "wbm_stb_o", "output", 1, "unified"),
+            ("core_we", "wbm_we_o", "output", 1, "unified"),
+            ("core_sel", "wbm_sel_o", "output", 4, "unified"),
+            ("core_addr", "wbm_adr_o", "output", 32, "unified"),
+            ("core_data_out", "wbm_dat_o", "output", 32, "unified"),
+            ("core_ack", "wbm_ack_i", "input", 1, "unified"),
+            ("core_data_in", "wbm_dat_i", "input", 32, "unified"),
+        )
+        extra_inputs = (("pcpi_wr", 1), ("pcpi_rd", 32),
+                        ("pcpi_wait", 1), ("pcpi_ready", 1), ("irq", 32))
+        extra_outputs = (("trap", 1), ("pcpi_valid", 1),
+                         ("pcpi_insn", 32), ("pcpi_rs1", 32),
+                         ("pcpi_rs2", 32), ("eoi", 32),
+                         ("trace_valid", 1), ("trace_data", 36),
+                         ("mem_instr", 1))
+        roles = {port: role for _, port, _, _, role in bindings}
+        roles.update({name: "other" for name, _ in (*extra_inputs, *extra_outputs)})
+        wrapper = InterfaceSpec("interface-spec/v1", "wishbone-classic", tuple(
+            PortSpec(signal, direction, width, role)
+            for signal, _, direction, width, role in bindings
+        ))
+        plan = ConnectionPlan("connection-plan/v1", tuple(
+            DirectBinding(signal, port) for signal, port, _, _, _ in bindings
+        ))
+        policy = EndpointPolicy(
+            "endpoint-policy/v1",
+            tuple(OptionalInputTieOff(name, width, 0) for name, width in extra_inputs),
+            tuple(UnusedOptionalOutput(name, width) for name, width in extra_outputs),
+        )
+
+        def render(selected=parameters, endpoints=policy, pin=None):
+            return render_checked_sv_instance(
+                source, "picorv32_wb", roles=roles, wrapper_spec=wrapper,
+                plan=plan, parameter_overrides=selected,
+                expected_source_sha256=pin or hashlib.sha256(source.read_bytes()).hexdigest(),
+                endpoint_policy=endpoints,
+            )
+
+        result = render()
+        self.assertEqual(result.evidence.status, "ok", result.evidence.reason)
+        self.assertEqual(len(result.evidence.interface.ports), 24)
+        self.assertEqual(len(result.evidence.argv), 34)  # 25 -G values, source and JSON argv.
+        self.assertIn(".wbm_adr_o (core_addr)", result.instance)
+        self.assertIn(".pcpi_wr (1'd0)", result.instance)
+        self.assertIn(".pcpi_valid ()", result.instance)
+        self.assertIn(".STACKADDR(4294967295)", result.instance)
+        generate_wrapper("pico", result.instance, "Wishbone", False,
+                         str(self.source.parent), "", "", is_vhdl=False)
+        generated = self.source.parent / "pico.sv"
+        lint = subprocess.run(
+            [shutil.which("verilator"), "--lint-only", "--top-module",
+             "processorci_top", "-DSIMULATION", "-Wno-fatal",
+             str(source), str(generated)], capture_output=True, text=True,
+             timeout=30,
+        )
+        self.assertEqual(lint.returncode, 0, lint.stderr[-1000:])
+
+        with mock.patch("core.checked_sv_instance.observe_sv_top") as observe:
+            with self.assertRaisesRegex(ValueError, "exactly 25 explicit"):
+                render(selected={key: value for key, value in parameters.items()
+                                 if key != "STACKADDR"})
+            with self.assertRaisesRegex(ValueError, "explicit endpoint policy"):
+                render(endpoints=None)
+            with self.assertRaisesRegex(ValueError, "Source SHA-256"):
+                render(pin="0" * 64)
+            observe.assert_not_called()
+
 
 class CheckedSVSourcePinTests(unittest.TestCase):
     """Malformed and stale source pins must fail before observe_sv_top runs."""

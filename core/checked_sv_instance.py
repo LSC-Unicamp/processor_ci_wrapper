@@ -38,6 +38,71 @@ _PARAMETER_WIDTH_PORT = re.compile(
     r"(input|output)\s+(?:(?:wire|logic|reg|bit)\s+)?"
     r"\[\s*([A-Za-z_]\w*)\s*-\s*1\s*:\s*0\s*\]\s*([A-Za-z_]\w*)\s*\Z"
 )
+_PICO_WB_SHA256 = "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622"
+_PICO_PARAMETER_NAMES = (
+    "ENABLE_COUNTERS", "ENABLE_COUNTERS64", "ENABLE_REGS_16_31",
+    "ENABLE_REGS_DUALPORT", "TWO_STAGE_SHIFT", "BARREL_SHIFTER",
+    "TWO_CYCLE_COMPARE", "TWO_CYCLE_ALU", "COMPRESSED_ISA",
+    "CATCH_MISALIGN", "CATCH_ILLINSN", "ENABLE_PCPI", "ENABLE_MUL",
+    "ENABLE_FAST_MUL", "ENABLE_DIV", "ENABLE_IRQ", "ENABLE_IRQ_QREGS",
+    "ENABLE_IRQ_TIMER", "ENABLE_TRACE", "REGS_INIT_ZERO", "MASKED_IRQ",
+    "LATCHED_IRQ", "PROGADDR_RESET", "PROGADDR_IRQ", "STACKADDR",
+)
+_PICO_PARAMETER_DECLARATION = re.compile(
+    r"parameter\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*([A-Za-z_]\w*)\s*=\s*"
+    r"(?:\d+|\d+'h\s*[0-9A-Fa-f_]+)\Z"
+)
+_PICO_PORTS = (
+    ("trap", "output", 1),
+    ("wb_rst_i", "input", 1), ("wb_clk_i", "input", 1),
+    ("wbm_adr_o", "output", 32), ("wbm_dat_o", "output", 32),
+    ("wbm_dat_i", "input", 32), ("wbm_we_o", "output", 1),
+    ("wbm_sel_o", "output", 4), ("wbm_stb_o", "output", 1),
+    ("wbm_ack_i", "input", 1), ("wbm_cyc_o", "output", 1),
+    ("pcpi_valid", "output", 1), ("pcpi_insn", "output", 32),
+    ("pcpi_rs1", "output", 32), ("pcpi_rs2", "output", 32),
+    ("pcpi_wr", "input", 1), ("pcpi_rd", "input", 32),
+    ("pcpi_wait", "input", 1), ("pcpi_ready", "input", 1),
+    ("irq", "input", 32), ("eoi", "output", 32),
+    ("trace_valid", "output", 1), ("trace_data", "output", 36),
+    ("mem_instr", "output", 1),
+)
+
+
+def _selected_pinned_picorv32_header(
+    code: str, source_pin: str | None, overrides: Mapping[str, int] | None,
+    endpoint_policy: EndpointPolicy | None,
+) -> tuple[tuple[str, int], ...]:
+    """Admit only the exact pinned nonformal PicoRV32 Wishbone declaration."""
+    if source_pin != _PICO_WB_SHA256 or hashlib.sha256(code.encode("utf-8")).hexdigest() != _PICO_WB_SHA256:
+        raise ValueError("Pinned picorv32_wb source SHA-256 is required.")
+    if endpoint_policy is None:
+        raise ValueError("Pinned picorv32_wb requires an explicit endpoint policy.")
+    matches = list(re.finditer(r"\bmodule\s+picorv32_wb\s*#\s*\(", code))
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one pinned picorv32_wb module declaration.")
+    header = _extract_verilog_module_header(code[matches[0].start():])
+    if header is None or header[0] != "picorv32_wb":
+        raise ValueError("Pinned picorv32_wb header is unavailable.")
+    if not isinstance(overrides, Mapping):
+        raise ValueError("Pinned picorv32_wb requires all explicit parameter values.")
+    chunks = re.split(r",\s*(?=parameter\b)", header[1].strip())
+    declared: list[tuple[str, int]] = []
+    for chunk in chunks:
+        match = _PICO_PARAMETER_DECLARATION.fullmatch(chunk.strip())
+        if match is None:
+            raise ValueError(f"Unsupported pinned picorv32_wb parameter: {chunk[:80]!r}.")
+        width = abs(int(match[1]) - int(match[2])) + 1
+        declared.append((match[3], width))
+    if tuple(name for name, _ in declared) != _PICO_PARAMETER_NAMES or set(overrides) != set(_PICO_PARAMETER_NAMES):
+        raise ValueError("Pinned picorv32_wb requires exactly 25 explicit parameter values.")
+    selected: list[tuple[str, int]] = []
+    for name, width in declared:
+        value = overrides[name]
+        if type(value) is not int or value < 0 or value.bit_length() > width:
+            raise ValueError(f"Pinned picorv32_wb parameter {name!r} does not fit {width} bits.")
+        selected.append((name, value))
+    return tuple(selected)
 
 
 def _selected_bounded_parameters(params_block: str,
@@ -108,6 +173,14 @@ def render_checked_sv_instance(
                 f"Source SHA-256 pin mismatch for {source}: "
                 f"expected {expected}, actual {actual}."
             )
+    pinned_pico_parameters = None
+    if top == "picorv32_wb":
+        if support_sources:
+            raise ValueError("Pinned picorv32_wb requires its single selected source.")
+        pinned_pico_parameters = _selected_pinned_picorv32_header(
+            initial_bytes.decode("utf-8"), expected_source_sha256,
+            parameter_overrides, endpoint_policy,
+        )
     sources = (source, *(Path(path) for path in support_sources))
     resolved = tuple(path.resolve() for path in sources)
     if len(set(resolved)) != len(resolved):
@@ -146,38 +219,44 @@ def render_checked_sv_instance(
         raise ValueError(f"Port evidence {evidence.status}: {evidence.reason}")
 
     code = initial_bytes.decode("utf-8")
-    header = _extract_verilog_module_header(code)
-    if header is None:
-        raise ValueError(f"Missing parseable module header for requested top {top!r}.")
-    module_name, params_block, ports_block = header
-    if module_name != top:
-        raise ValueError(
-            f"First parsed module {module_name!r} is not requested top {top!r}."
+    if pinned_pico_parameters is None:
+        header = _extract_verilog_module_header(code)
+        if header is None:
+            raise ValueError(f"Missing parseable module header for requested top {top!r}.")
+        module_name, params_block, ports_block = header
+        if module_name != top:
+            raise ValueError(
+                f"First parsed module {module_name!r} is not requested top {top!r}."
+            )
+        selected_parameters = _selected_bounded_parameters(
+            params_block, parameter_overrides, expected_source_sha256,
         )
-    selected_parameters = _selected_bounded_parameters(
-        params_block, parameter_overrides, expected_source_sha256,
-    )
+    else:
+        selected_parameters = pinned_pico_parameters
     selected_widths = dict(selected_parameters)
 
     observed = {port.name: port for port in evidence.interface.ports}
     parsed: dict[str, tuple[str, int]] = {}
-    for chunk in _split_top_level_commas(ports_block):
-        match = _PORT_DECLARATION.fullmatch(chunk.strip())
-        parameter_match = (_PARAMETER_WIDTH_PORT.fullmatch(chunk.strip())
-                           if match is None and selected_parameters else None)
-        if match is None and parameter_match is None:
-            raise ValueError(f"Unsupported fixed-width port declaration: {chunk.strip()!r}.")
-        if match is not None:
-            direction, msb, lsb, name = match.groups()
-            width = abs(int(msb) - int(lsb)) + 1 if msb is not None else 1
-        else:
-            direction, parameter_name, name = parameter_match.groups()
-            if parameter_name not in selected_widths:
-                raise ValueError(f"Port {name!r} uses unselected parameter {parameter_name!r}.")
-            width = selected_widths[parameter_name]
-        if name in parsed:
-            raise ValueError(f"Duplicate parsed port {name!r}.")
-        parsed[name] = (direction, width)
+    if pinned_pico_parameters is not None:
+        parsed.update((name, (direction, width)) for name, direction, width in _PICO_PORTS)
+    else:
+        for chunk in _split_top_level_commas(ports_block):
+            match = _PORT_DECLARATION.fullmatch(chunk.strip())
+            parameter_match = (_PARAMETER_WIDTH_PORT.fullmatch(chunk.strip())
+                               if match is None and selected_parameters else None)
+            if match is None and parameter_match is None:
+                raise ValueError(f"Unsupported fixed-width port declaration: {chunk.strip()!r}.")
+            if match is not None:
+                direction, msb, lsb, name = match.groups()
+                width = abs(int(msb) - int(lsb)) + 1 if msb is not None else 1
+            else:
+                direction, parameter_name, name = parameter_match.groups()
+                if parameter_name not in selected_widths:
+                    raise ValueError(f"Port {name!r} uses unselected parameter {parameter_name!r}.")
+                width = selected_widths[parameter_name]
+            if name in parsed:
+                raise ValueError(f"Duplicate parsed port {name!r}.")
+            parsed[name] = (direction, width)
     if set(parsed) != set(observed) or any(
         parsed[name] != (port.direction, port.width) for name, port in observed.items()
     ):
