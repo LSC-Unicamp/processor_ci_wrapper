@@ -55,7 +55,7 @@ PINNED_VHDL_OVERLAYS = {
     'F03x': ('klessydra_f0_3th_core', 'a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575'),
 }
 PINNED_SV_OVERLAYS = {
-    'ibex': ('ibex_top', '795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021'),
+    'ibex': ('ibex_top', '7b2949d92a9ac19205d7c7cdadfd95b787eca1ed9796a3c0d447378661194627'),
     'cv32e40s': ('cv32e40s_core', 'e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2'),
 }
 GHDL_LATCHES_COMPAT_TOPS = {

@@ -30,7 +30,8 @@ CONFIG = BENCH / 'config/cores/ibex.json'
 SOURCE = BENCH / 'cores/ibex'
 OVERLAY = BENCH / 'overlay/ibex/wrappers/ibex.sv'
 CONFIG_SHA256 = '4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216'
-OVERLAY_SHA256 = '795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021'
+OVERLAY_SHA256 = '7b2949d92a9ac19205d7c7cdadfd95b787eca1ed9796a3c0d447378661194627'
+HISTORICAL_OVERLAY_SHA256 = '795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021'
 SOURCE_REVISION = '19592a1fc7ba7e85427906cd4d86b8356b91a45d'
 VERILATOR_VERSION = 'Verilator 5.054 2026-11-01 rev v5.054'
 
@@ -53,13 +54,17 @@ def pins():
             'selected_sources': source_hashes}
 
 
-def test_saved_repeat_checkpoint_matches_current_selected_bytes():
+def test_saved_repeat_checkpoint_preserves_historical_selected_bytes():
     saved = json.loads((ROOT / 'docs/p2c-ibex-public-repeat-checkpoint.json').read_text())
-    assert pins() == saved['source_pins']
+    current = pins()
+    assert digest(ROOT / 'tests/fixtures/p1b_ibex_original_overlay.sv') == HISTORICAL_OVERLAY_SHA256
+    assert saved['source_pins']['overlay'] == HISTORICAL_OVERLAY_SHA256
+    assert current['config'] == saved['source_pins']['config']
+    assert current['selected_sources'] == saved['source_pins']['selected_sources']
     assert len(saved['source_pins']['selected_sources']) == 58
     assert saved['equal'] is True and len(saved['jobs']) == 2
     for job in saved['jobs']:
-        assert job['candidate_sha256'] == OVERLAY_SHA256
+        assert job['candidate_sha256'] == HISTORICAL_OVERLAY_SHA256
         assert job['validator']['status'] == 'pass'
         assert job['validator']['stage'] == 'runtime'
         assert job['validator']['signature_found'] is True

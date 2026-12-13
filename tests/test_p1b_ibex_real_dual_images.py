@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BENCH = Path("/home/gabcro/Code/Processor_CI/RV-Bench")
 SOURCE = BENCH / "cores/ibex"
 CONFIG = BENCH / "config/cores/ibex.json"
-OVERLAY = BENCH / "overlay/ibex/wrappers/ibex.sv"
+OVERLAY = ROOT / "tests/fixtures/p1b_ibex_original_overlay.sv"
 JOB = ROOT / "docs/cfg02-wrapper-ibex-main-actual-job.json"
 PINS = {
     CONFIG: "4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216",
