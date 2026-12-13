@@ -44,6 +44,16 @@ def test_five_historical_flat_states_load_without_inferred_electrical_contract()
         assert record["physical_storage"] == "unknown"
         assert record["core_interface"] is None and record["connection_plan"] is None
         assert record["validation_report"]["status_level"] == "unknown"
+        route = record["route_defaults"]
+        assert route["schema_version"] == "wrapper-flat-route-defaults/v1"
+        assert route["generation"]["simulation_mode"]["value"] == "compatibility"
+        assert route["generation"]["second_interface"]["value"] == record[
+            "selected_second_interface"]
+        assert route["generation"]["second_interface"]["root_two_memory_used"] is False
+        assert route["model_free_validate_cli"]["reads_flat_core_config"] is False
+        assert route["bundled_responder"]["parameters"]["MEMORY_SIZE"] == 4096
+        assert route["generation"]["vhdl_standard"]["value"] == (
+            "08" if row["id"] in ("neorv32", "F03x", "T02x") else None)
         if row["id"] in ("neorv32", "F03x", "T02x"):
             assert record["selected_second_interface"] is True
             assert record["legacy_two_memory"] is False
@@ -110,3 +120,29 @@ def test_null_malformed_and_conflicting_metadata_fail_closed_without_tieoffs():
                                 core_interface=wrong_core, wrapper_interface=wrapper)
     assert wrong.status == "unsupported"
     assert "width_mismatch" in {issue.code for issue in wrong.validation_report.issues}
+
+
+def test_route_defaults_respect_truthy_source_precedence_and_tagged_vhdl_standard():
+    flat = {"files": [], "sim_files": ["selected.v"],
+            "interface": {"bus_type": "Wishbone", "memory_interface": "Single"}}
+    sv = project_flat_config(flat, is_vhdl=False).to_record()["route_defaults"]
+    assert sv["generation"]["source_list"]["selected_key"] == "sim_files"
+    assert sv["generation"]["selected_interface"]["key"] == "interface"
+    assert sv["bundled_responder"]["parameters"]["ACK_DELAY_CYCLES"] == 0
+    assert sv["bundled_responder"]["parameters"]["STRICT_ADDRESS_CHECKS"] is False
+
+    flat["files"] = [{"path": "selected.vhd", "library": "work"}]
+    flat["language_version"] = "93c"
+    tagged = project_flat_config(flat, is_vhdl=True).to_record()["route_defaults"]
+    assert tagged["generation"]["source_list"]["selected_key"] == "files"
+    assert tagged["generation"]["vhdl_standard"] == {
+        "value": "93c", "source": "authored_language_version_with_tagged_sources",
+        "authored_language_version_forwarded": True,
+    }
+    assert tagged["bundled_responder"]["parameters"]["DATA_WIDTH_FIXED_BITS"] == 32
+    flat["files"] = ["selected.vhd"]
+    untagged = project_flat_config(flat, is_vhdl=True).to_record()["route_defaults"]
+    assert untagged["generation"]["vhdl_standard"] == {
+        "value": "08", "source": "validator_default",
+        "authored_language_version_forwarded": False,
+    }

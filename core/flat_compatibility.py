@@ -23,7 +23,8 @@ SCHEMA_VERSION = "wrapper-flat-compatibility/v1"
 _FIELDS = (
     "bus_type", "two_memory", "interface", "interface_sv", "connections",
     "connections_sv", "clock", "reset", "address", "address_unit",
-    "endianness", "mask", "byte_enable",
+    "endianness", "mask", "byte_enable", "files", "sim_files",
+    "language_version", "work_library", "extra_flags", "simulation_extra_flags",
 )
 _ELECTRICAL_FIELDS = ("clock", "reset", "address", "address_unit", "endianness", "mask", "byte_enable")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -67,6 +68,7 @@ class FlatCompatibilityProjection:
     selected_second_interface: bool | None
     physical_storage: str
     electrical: Mapping[str, object]
+    route_defaults: Mapping[str, object]
     core_interface: InterfaceSpec | None
     wrapper_interface: InterfaceSpec | None
     connection_plan: ConnectionPlan | None
@@ -88,6 +90,7 @@ class FlatCompatibilityProjection:
             "selected_second_interface": self.selected_second_interface,
             "physical_storage": self.physical_storage,
             "electrical": deepcopy(dict(self.electrical)),
+            "route_defaults": deepcopy(dict(self.route_defaults)),
             "core_interface": typed(self.core_interface),
             "wrapper_interface": typed(self.wrapper_interface),
             "connection_plan": typed(self.connection_plan),
@@ -133,6 +136,79 @@ def project_flat_config(
     selected_connections = detached.get(connections_key)
     second_interface: bool | None = None
     status = "requires_inference"
+    selected_entries = detached.get("files") or detached.get("sim_files") or []
+    source_key = ("files" if detached.get("files") else
+                  "sim_files" if detached.get("sim_files") else None)
+    tagged_vhdl_sources = (isinstance(selected_entries, list) and
+                           any(isinstance(entry, dict) for entry in selected_entries))
+    vhdl_standard = None
+    vhdl_standard_source = "not_applicable"
+    if is_vhdl:
+        if tagged_vhdl_sources and detached.get("language_version"):
+            vhdl_standard = detached["language_version"]
+            vhdl_standard_source = "authored_language_version_with_tagged_sources"
+        else:
+            vhdl_standard = "08"
+            vhdl_standard_source = "validator_default"
+    route_defaults: dict[str, object] = {
+        "schema_version": "wrapper-flat-route-defaults/v1",
+        "generation": {
+            "source_list": {
+                "selected_key": source_key,
+                "selection_rule": "truthy_files_else_truthy_sim_files_else_empty_list",
+            },
+            "selected_interface": {
+                "key": interface_key,
+                "missing": "model_inference_up_to_three_attempts",
+                "present_null": "field_error",
+            },
+            "selected_connections": {
+                "key": connections_key,
+                "missing_or_null": "model_inference_up_to_three_attempts",
+                "explicit_null_map_entry": "preserved_no_automatic_tie_off",
+            },
+            "second_interface": {
+                "value": None,
+                "source": "selected_interface.memory_interface_or_unresolved_inference",
+                "root_two_memory_used": False,
+            },
+            "simulation_mode": {
+                "value": "compatibility",
+                "source": "validator_default_not_forwarded_by_generation",
+            },
+            "vhdl_standard": {
+                "value": vhdl_standard,
+                "source": vhdl_standard_source,
+                "authored_language_version_forwarded": bool(
+                    is_vhdl and tagged_vhdl_sources and detached.get("language_version")),
+            },
+        },
+        "model_free_validate_cli": {
+            "reads_flat_core_config": False,
+            "simulation_mode_if_omitted": "compatibility",
+            "second_memory_if_omitted": False,
+            "vhdl_standard_if_omitted": "08_if_vhdl",
+        },
+        "bundled_responder": {
+            "scope": "SV_or_VHDL_harness_defaults_not_core_electrical_defaults",
+            "effective_status": "conditional_on_selected_harness_and_compile_flags",
+            "parameters": ({
+                "MEMORY_SIZE": 4096,
+                "DATA_WIDTH": 32,
+                "ACK_DELAY_CYCLES": 0,
+                "STRICT_ADDRESS_CHECKS": False,
+                "ACK_DELAY_SEED": 0,
+                "CANCEL_ON_RESET": False,
+            } if not is_vhdl else {
+                "MEMORY_SIZE": 4096,
+                "DATA_WIDTH_FIXED_BITS": 32,
+                "ACK_DELAY_CYCLES": "unsupported_no_VHDL_parameter",
+                "STRICT_ADDRESS_CHECKS": "unsupported_no_VHDL_parameter",
+                "ACK_DELAY_SEED": "unsupported_no_VHDL_parameter",
+                "CANCEL_ON_RESET": "unsupported_no_VHDL_parameter",
+            }),
+        },
+    }
     electrical: dict[str, object] = {
         "schema_version": "wrapper-electrical-decision/v1",
         "profile_status": "unavailable",
@@ -166,6 +242,7 @@ def project_flat_config(
                 status = "unsupported"
             else:
                 second_interface = memory_interface == "Dual"
+                route_defaults["generation"]["second_interface"]["value"] = second_interface
             if bus != "Wishbone":
                 issue("unsupported_protocol", f"{interface_key}.bus_type",
                       "Only selected Wishbone can enter the direct v1 plan.")
@@ -245,6 +322,6 @@ def project_flat_config(
     )
     return FlatCompatibilityProjection(
         SCHEMA_VERSION, status, fields, interface_key, connections_key,
-        legacy_two_memory, second_interface, "unknown", electrical,
+        legacy_two_memory, second_interface, "unknown", electrical, route_defaults,
         admitted_core, admitted_wrapper, plan, report,
     )
