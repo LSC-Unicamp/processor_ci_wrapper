@@ -10,12 +10,31 @@ from pathlib import Path
 
 from p1c_act_isw_case_oracle import assess as assess_isw
 from p1c_act_isw_sail_body import compare_body as compare_isw_body
+from p1c_act_t05_cv_trap_context import compare_trap_context
+from p1c_act_t05_sail_store_plan import (compare_saved, elf_load_segments,
+                                          parse_trace)
+from p1c_act_execution_oracle_audit import selected_signature_write_bytes
+from p1c_cv32e40s_act_breadth import (compare_reference_image,
+                                       compare_retired_writes)
+from p1c_act_memory_map import replay_data_writes
+from p1c_t06_sail_body_oracle import image_from_package
 from p1c_t06_sail_body_oracle import assess as assess_t06
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SELECTED = ('I-sw-00', 'I-beq-00', 'I-jal-00', 'I-jalr-00')
+SELECTED = ('I-sw-00', 'I-sb-00', 'I-sh-00', 'I-beq-00', 'I-jal-00', 'I-jalr-00')
 DEFAULT_TESTS_ROOT = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
+T05_PLAN_SHA256 = '5ddefbc4fe5ee5a1fcc9f5e2d96d53df6c36f71c87bc4cfabf865fc9a91b06d3'
+T05_RECEIPT_SHA256 = {
+    'I-sb-00': '7b78be18a9edd5ae4bde509c290c863d0d5e1ca60e90bdbace44562d9fd0bb8d',
+    'I-sh-00': '3f1d498a3f9041be30f9ee661b27cf378ef1f0bf45cc4e056d6476cb67151ae3',
+}
+T05_RAW_STATUS = {'I-sb-00': 'captured_nonpass', 'I-sh-00': 'captured_completion'}
+T05_ASSEMBLY_SHA256 = {
+    'I-sb-00': 'a1aeac7c1ff2f3d09dcfd65ce0e8c694b598c119f707431b3f960c3f58e596f4',
+    'I-sh-00': 'f054afc5b51d57b670f3989a1c6054b9c0de4f5c66ff38cbfa7dfd02303e5506',
+}
+SAIL_TOOL = Path('/home/gabcro/.local/processorci-sail-0.13.1/bin/sail_riscv_sim')
 
 
 def _sha(data: bytes) -> str:
@@ -27,6 +46,7 @@ def _outcome(name: str, status: str, reason: str, *, receipt_sha256: str | None 
     return {'schema': 'p1c-act-per-case-qualification/v1', 'case': name,
             'status_level': status, 'legacy_signature_status': 'smoke_only',
             'reason': reason, 'receipt_sha256': receipt_sha256,
+            'raw_capture_status': oracle.get('raw_capture_status') if oracle else None,
             'stages': stages or [], 'oracle': oracle,
             'first_failure': (None if status == 'directed' else
                               (oracle.get('first_mismatch') if oracle is not None else None)
@@ -45,6 +65,113 @@ def _stages(receipt: dict) -> list[dict]:
              'argv': row['argv'], 'stdout_sha256': row.get('stdout_sha256'),
              'stderr_sha256': row.get('stderr_sha256')}
             for stage, row in zip(('compile', 'run'), commands)]
+
+
+def _t05_failure(name: str, raw_status: str | None, path: str, reason: object) -> dict:
+    return {'schema': 'p1c-act-t05-saved-result/v1', 'status': 'failed', 'case': name,
+            'raw_capture_status': raw_status,
+            'first_mismatch': {'path': path, 'reason': str(reason)}}
+
+
+def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
+                package_bytes: bytes, assembly_bytes: bytes, sail_bytes: bytes, tests_root: Path,
+                source_root: Path) -> dict:
+    raw_status = receipt.get('status')
+    if _sha(assembly_bytes) != T05_ASSEMBLY_SHA256[name]:
+        return _t05_failure(name, raw_status, 'inputs.assembly', 'ACT assembly source changed')
+    plan_path = source_root / 'tests/fixtures/p1c_act_t05_sail_store_plans.json'
+    if _sha(plan_path.read_bytes()) != T05_PLAN_SHA256:
+        return _t05_failure(name, raw_status, 'plan.sha256', 'Sail plan changed')
+    fixture = json.loads(plan_path.read_bytes())
+    if fixture.get('schema') != 'p1c-act-t05-sail-store-plan/v1':
+        return _t05_failure(name, raw_status, 'plan.schema', 'Sail plan schema changed')
+    plan = fixture['cases'][name]
+    base = tests_root / 'build/act4-cv32e40s'
+    elf = base / f'upstream_work/processorci-cv32e40s-rv32imc/elfs/rv32i/I/{name}.elf'
+    objdump = Path(str(elf) + '.objdump')
+    pins = {'elf_sha256': elf, 'objdump_sha256': objdump,
+            'sail_sha256': SAIL_TOOL, 'config_sha256': base / 'dut_config/sail.json'}
+    for key, path in pins.items():
+        if _sha(path.read_bytes()) != plan['pins'][key]:
+            return _t05_failure(name, raw_status, f'inputs.{key}', 'selected reference changed')
+    trace = gzip.decompress((source_root / 'tests/fixtures' /
+        f'p1c_act_t05_{name}_sail_trace.txt.gz').read_bytes())
+    if _sha(trace) != plan['pins']['trace_sha256']:
+        return _t05_failure(name, raw_status, 'inputs.trace', 'independent Sail trace changed')
+    if parse_trace(trace.decode(), objdump.read_text()) != {
+            key: value for key, value in plan.items() if key != 'pins'}:
+        return _t05_failure(name, raw_status, 'plan.trace', 'compact Sail plan differs from raw trace')
+    package = json.loads(package_bytes)
+    if (package.get('test_id') != name or
+            elf_load_segments(elf.read_bytes()) != [
+                (segment['address'], bytes.fromhex(segment['hex']))
+                for segment in package['segments']]):
+        return _t05_failure(name, raw_status, 'package.elf', 'ELF LOAD bytes differ from ACT package')
+    case = manifest['cases'][name]
+    image = image_from_package(package)
+    if (case['gate'] != 'T05' or case['package_sha256'] != _sha(package_bytes)
+            or case['image_sha256'] != _sha(image)
+            or case['sail_signature_sha256'] != _sha(sail_bytes)
+            or receipt.get('schema') != 'p1c-cv32e40s-act-breadth-run/v1'
+            or receipt.get('manifest_sha256') != _sha((source_root /
+                'docs/p1c-act-breadth-manifest-2026-12-13.json').read_bytes())
+            or receipt.get('package_sha256') != _sha(package_bytes)
+            or receipt.get('image_sha256') != _sha(image)
+            or receipt.get('gate') != 'T05'
+            or receipt.get('source_pins', {}).get('reference_wrapper_sha256') !=
+                manifest['wrapper_sha256']
+            or receipt['source_pins'].get('core_revision') != manifest['core_revision']):
+        return _t05_failure(name, raw_status, 'receipt.identity', 'source or case identity differs')
+    if (raw_status != T05_RAW_STATUS[name] or receipt.get('validator_status') != 'pass'
+            or any(command.get('returncode') != 0 for command in receipt['commands'])):
+        return _t05_failure(name, raw_status, 'receipt.execution', 'raw run status differs')
+    if name == 'I-sb-00':
+        prior = receipt.get('retired_write_comparison', {}).get('first_mismatch')
+        if not isinstance(prior, dict) or prior.get('index') != 101:
+            return _t05_failure(name, raw_status, 'receipt.historical_mismatch',
+                                'original comparator mismatch must remain visible')
+    ordered = compare_saved(plan, receipt)
+    if ordered['first_mismatch'] is not None:
+        return _t05_failure(name, raw_status, 'receipt.sail_store_plan', ordered['first_mismatch'])
+    trap = compare_trap_context(receipt, plan, elf_load_segments(elf.read_bytes()))
+    if trap['first_mismatch'] is not None:
+        return _t05_failure(name, raw_status, 'receipt.trap_context', trap['first_mismatch'])
+    reference = [int(word, 16) for word in sail_bytes.decode().splitlines()]
+    if len(reference) != (case['signature_end'] - case['signature_start']) // 4:
+        return _t05_failure(name, raw_status, 'inputs.sail_signature', 'signature range differs')
+    edges = receipt['response_edges']
+    selected = selected_signature_write_bytes(edges['data'], case['signature_start'], reference)
+    if selected['first_mismatch'] is not None or selected['selected_write_bytes'] == 0:
+        return _t05_failure(name, raw_status, 'receipt.selected_signature_bytes',
+                            selected['first_mismatch'] or 'no signature bytes written')
+    comparison = compare_reference_image(image, edges, case['signature_start'], reference)
+    for key in ('first_invalid', 'first_response_mismatch', 'first_signature_mismatch'):
+        if comparison[key] is not None:
+            return _t05_failure(name, raw_status, f'receipt.{key}', comparison[key])
+    final = receipt['final_written_words']
+    touched = {edge['address'] & ~3 for edge in edges['data']
+               if edge['write'] and edge['address'] < 524288}
+    if len(final) != len(touched) or {row['address'] for row in final} != touched:
+        return _t05_failure(name, raw_status, 'receipt.final_written_words',
+                            'touched RAM word set differs')
+    replay = replay_data_writes(image, edges['data'], final)
+    if replay['first_invalid'] is not None or replay['first_final_mismatch'] is not None:
+        return _t05_failure(name, raw_status, 'receipt.final_written_words',
+                            replay['first_invalid'] or replay['first_final_mismatch'])
+    if (receipt['terminal_bound_snapshot']['tohost_word'] != '00000001' or
+            len([edge for edge in edges['data'] if edge['write'] and
+                 edge['address'] == case['tohost'] and edge['mask'] == 15 and
+                 edge['wdata'] == 1]) != 1):
+        return _t05_failure(name, raw_status, 'receipt.tohost', 'terminal state differs')
+    if _sha(receipt_bytes) != T05_RECEIPT_SHA256[name]:
+        return _t05_failure(name, raw_status, 'receipt.sha256', 'saved raw receipt changed')
+    return {'schema': 'p1c-act-t05-saved-result/v1', 'status': 'directed_saved',
+            'first_mismatch': None, 'raw_capture_status': raw_status,
+            'body_stores': ordered['body_stores'],
+            'trap_stores': len(trap['trap_stores']),
+            'selected_signature_write_bytes': selected['selected_write_bytes'],
+            'signature_words': len(reference),
+            'data_responses': len(edges['data']), 'core_responses': len(edges['core'])}
 
 
 def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT,
@@ -89,6 +216,9 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
                         'reason': body['first_mismatch']}
                     return _outcome(name, 'failed', 'independent Sail I-sw body differs',
                                     receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
+        elif name in T05_RECEIPT_SHA256:
+            oracle = _assess_t05(name, receipt, receipt_bytes, manifest,
+                                 package, assembly, sail, tests_root, source_root)
         else:
             fixture = json.loads(gzip.decompress((source_root /
                 'tests/fixtures/p1c_t06_sail_body_pcs.json.gz').read_bytes()))

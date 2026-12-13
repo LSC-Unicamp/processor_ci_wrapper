@@ -14,6 +14,8 @@ from p1c_act_qualify_case import main, qualify  # noqa: E402
 
 RECEIPTS = {
     'I-sw-00': 'p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.gz',
+    'I-sb-00': 'p1c-act-I-sb-00-corrected-map-2026-12-13.json.gz',
+    'I-sh-00': 'p1c-act-I-sh-00-corrected-map-2026-12-13.json.gz',
     'I-beq-00': 'p1c-act-I-beq-00-corrected-map-2026-12-13.json.gz',
     'I-jal-00': 'p1c-act-I-jal-00-corrected-map-2026-12-13.json.gz',
     'I-jalr-00': 'p1c-act-I-jalr-00-corrected-map-2026-12-13.json.gz',
@@ -35,6 +37,13 @@ def test_each_selected_case_has_one_pinned_directed_receipt_and_two_stages():
         assert [row['stage'] for row in result['stages']] == ['compile', 'run']
         assert [row['returncode'] for row in result['stages']] == [0, 0]
         assert all(row['argv'] for row in result['stages'])
+        if name in ('I-sb-00', 'I-sh-00'):
+            assert result['raw_capture_status'] == (
+                'captured_nonpass' if name == 'I-sb-00' else 'captured_completion')
+            assert result['oracle']['body_stores'] == (
+                162 if name == 'I-sb-00' else 158)
+            assert result['oracle']['trap_stores'] == 8
+            assert result['oracle']['selected_signature_write_bytes'] > 0
 
 
 def test_wrong_case_and_changed_body_fail_without_promoting_smoke(tmp_path):
@@ -80,3 +89,41 @@ def test_new_cli_writes_one_versioned_report_without_replacing_it(tmp_path, monk
         pass
     else:
         raise AssertionError('qualification command replaced an existing report')
+
+
+def test_t05_corrected_replay_keeps_raw_nonpass_and_rejects_bus_mutations(tmp_path):
+    source = ROOT / 'docs' / RECEIPTS['I-sb-00']
+    record = json.loads(gzip.decompress(source.read_bytes()))
+    assert record['status'] == 'captured_nonpass'
+    writes = [index for index, edge in enumerate(record['response_edges']['data'])
+              if edge['write']]
+    body = next(index for index in writes if record['response_edges']['data'][index]['mask'] != 15)
+    changed = json.loads(gzip.decompress(source.read_bytes()))
+    changed['response_edges']['data'][body]['wdata'] ^= 1 << (
+        8 * (changed['response_edges']['data'][body]['address'] & 3))
+    path = tmp_path / 'wrong-body.json.gz'
+    path.write_bytes(gzip.compress((json.dumps(changed, sort_keys=True) + '\n').encode(), mtime=0))
+    result = qualify('I-sb-00', path)
+    assert result['status_level'] == 'failed'
+    assert result['raw_capture_status'] == 'captured_nonpass'
+    assert result['first_failure']['path'] == 'receipt.sail_store_plan'
+
+    changed = json.loads(gzip.decompress(source.read_bytes()))
+    changed['status'] = 'captured_completion'
+    path = tmp_path / 'wrong-raw-status.json.gz'
+    path.write_bytes(gzip.compress((json.dumps(changed, sort_keys=True) + '\n').encode(), mtime=0))
+    result = qualify('I-sb-00', path)
+    assert result['status_level'] == 'failed'
+    assert result['raw_capture_status'] == 'captured_completion'
+    assert result['first_failure']['path'] == 'receipt.execution'
+
+    source = ROOT / 'docs' / RECEIPTS['I-sh-00']
+    changed = json.loads(gzip.decompress(source.read_bytes()))
+    edge = next(e for e in changed['response_edges']['data']
+                if not e['write'] and e['address'] < 524288)
+    edge['rdata'] ^= 1
+    path = tmp_path / 'wrong-read.json.gz'
+    path.write_bytes(gzip.compress((json.dumps(changed, sort_keys=True) + '\n').encode(), mtime=0))
+    result = qualify('I-sh-00', path)
+    assert result['status_level'] == 'failed'
+    assert result['first_failure']['path'] == 'receipt.first_response_mismatch'
