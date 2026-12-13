@@ -124,6 +124,55 @@ class MatrixControls(unittest.TestCase):
                 unsupported = matrix.run_case(dict(case, id='unknown', pico_wait_profile='fixed9'), root)
             self.assertEqual(unsupported['status_level'], 'unsupported')
 
+    def test_small_fetch_subword_control_routes_keep_modes_and_first_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            candidate = root / 'candidate.sv'
+            candidate.write_text('selected bytes')
+            digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+            base = {'candidate': str(candidate), 'candidate_sha256': digest}
+            cases = [dict(base, id='fetch0', profile='pico_fetch'),
+                     dict(base, id='fetch80', profile='pico_fetch',
+                          pico_fetch_mode='nonzero_0x80'),
+                     dict(base, id='reset', profile='pico_fetch',
+                          pico_fetch_mode='reset_reassert'),
+                     dict(base, id='subword', profile='pico_subword'),
+                     dict(base, id='control', profile='pico_control')]
+            manifest = root / 'manifest.json'
+            manifest.write_text(json.dumps({'schema': matrix.SCHEMA, 'cases': cases}))
+
+            def fetch(path, sha, run_root, profile, reset):
+                return {'status': 'directed', 'first_mismatch': None,
+                        'profile': profile, 'reset_reassert': reset}
+
+            def subword(path, sha, run_root):
+                return {'status': 'failed', 'first_mismatch':
+                        {'path': 'terminal.gprs', 'index': 2}}
+
+            with (mock.patch.object(matrix.pico_fetch, 'qualify', side_effect=fetch) as fetch_run,
+                  mock.patch.object(matrix.pico_subword, 'qualify', side_effect=subword) as subword_run,
+                  mock.patch.object(matrix.pico_control, 'qualify', return_value={
+                      'status': 'directed', 'first_mismatch': None}) as control_run):
+                result = matrix.run_matrix(manifest, root / 'runs')
+            self.assertEqual([row['status_level'] for row in result['cases']],
+                             ['directed', 'directed', 'directed', 'failed', 'directed'])
+            self.assertEqual(result['first_failure']['first_mismatch'],
+                             {'path': 'terminal.gprs', 'index': 2})
+            self.assertEqual([row['selected_fetch_mode'] for row in result['cases'][:3]],
+                             ['zero', 'nonzero_0x80', 'reset_reassert'])
+            self.assertEqual([call.args[2:] for call in fetch_run.call_args_list], [
+                (root / 'runs/fetch0/build', 'zero', False),
+                (root / 'runs/fetch80/build', 'nonzero_0x80', False),
+                (root / 'runs/reset/build', 'zero', True)])
+            subword_run.assert_called_once_with(candidate, digest, root / 'runs/subword/build')
+            control_run.assert_called_once_with(candidate, digest, root / 'runs/control/build')
+            for case in cases:
+                self.assertTrue((root / 'runs' / case['id'] / 'receipt.json').is_file())
+            with mock.patch.object(matrix.pico_fetch, 'qualify', side_effect=AssertionError('launched')):
+                bad = matrix.run_case(dict(cases[1], id='bad', pico_fetch_mode='unknown'), root)
+            self.assertEqual(bad['status_level'], 'unsupported')
+            self.assertFalse((root / 'bad').exists())
+
     def test_manifest_rejects_unsafe_ids_and_unpinned_paths_before_run(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

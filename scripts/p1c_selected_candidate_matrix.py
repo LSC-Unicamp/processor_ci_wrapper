@@ -21,13 +21,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import p1c_t09_fresh_candidate as t09
 import p1c_pico_alu_raw_qualify as pico
+import p1c_pico_fetch_candidate as pico_fetch
+import p1c_pico_subword_small_qualify as pico_subword
+import p1c_pico_control_small as pico_control
 from core.directed_workload import EXPECTED_EVENTS, TOHOST_ADDR, TOHOST_DATA, WORKLOAD_ID
 from core.per_test_validation import TestCase, run_per_test_validation
 from core.vhdl_response_oracle import VhdlAckEvent
 from core import hdl_process
 
 SCHEMA = 'p1c-selected-candidate-matrix/v1'
-PROFILES = {'neo_t09_split', 'pico_alu_raw', 'synthetic_sv_bus', 'synthetic_vhdl_bus'}
+PROFILES = {'neo_t09_split', 'pico_alu_raw', 'pico_fetch', 'pico_subword',
+            'pico_control', 'synthetic_sv_bus', 'synthetic_vhdl_bus'}
+FETCH_MODES = {'zero': ('zero', False), 'nonzero_0x80': ('nonzero_0x80', False),
+               'reset_reassert': ('zero', True)}
 MEMORY = ROOT / 'internal/memory.hex'
 MEMORY_SHA256 = '5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec'
 SOURCE_PINS = {
@@ -66,7 +72,7 @@ def read_manifest(path: Path) -> list[dict]:
         if (not isinstance(case, dict)
                 or not {'id', 'profile', 'candidate', 'candidate_sha256'} <= case.keys()
                 or case.keys() - {'id', 'profile', 'candidate', 'candidate_sha256',
-                                  'pico_profile', 'pico_wait_profile'}):
+                                  'pico_profile', 'pico_wait_profile', 'pico_fetch_mode'}):
             raise ValueError('invalid matrix case fields')
         key = case['id']
         if not isinstance(key, str) or not _ID.fullmatch(key) or key in seen:
@@ -83,6 +89,9 @@ def read_manifest(path: Path) -> list[dict]:
             if option in case and (case['profile'] != 'pico_alu_raw'
                                    or not isinstance(case[option], str)):
                 raise ValueError(f'{option} applies only to Pico ALU/RAW')
+        if 'pico_fetch_mode' in case and (case['profile'] != 'pico_fetch' or
+                                          not isinstance(case['pico_fetch_mode'], str)):
+            raise ValueError('pico_fetch_mode applies only to Pico fetch')
         cases.append(case)
     return cases
 
@@ -102,6 +111,7 @@ def _failed(case: dict, issue: dict, *, status: str = 'failed') -> dict:
             'candidate_sha256': case['candidate_sha256'],
             'selected_profile': case.get('pico_profile') if case['profile'] == 'pico_alu_raw' else None,
             'selected_wait_profile': case.get('pico_wait_profile') if case['profile'] == 'pico_alu_raw' else None,
+            'selected_fetch_mode': case.get('pico_fetch_mode') if case['profile'] == 'pico_fetch' else None,
             'case_receipt': None}
 
 
@@ -190,6 +200,7 @@ def run_case(case: dict, root: Path) -> dict:
         return _failed(case, {'stage': 'profile', 'reason': 'unselected profile'}, status='unsupported')
     selected_pico = case.get('pico_profile', 'baseline') if profile == 'pico_alu_raw' else None
     selected_wait = case.get('pico_wait_profile', 'immediate') if profile == 'pico_alu_raw' else None
+    selected_fetch_mode = case.get('pico_fetch_mode', 'zero') if profile == 'pico_fetch' else None
     if profile == 'pico_alu_raw' and selected_pico not in pico.PROFILES:
         return _failed(case, {'stage': 'profile',
                               'reason': f'Pico qualifier has no selected {selected_pico} profile'},
@@ -197,6 +208,10 @@ def run_case(case: dict, root: Path) -> dict:
     if profile == 'pico_alu_raw' and selected_wait not in pico.WAIT_PROFILES:
         return _failed(case, {'stage': 'wait_profile',
                               'reason': f'Pico qualifier has no selected {selected_wait} wait profile'},
+                       status='unsupported')
+    if profile == 'pico_fetch' and selected_fetch_mode not in FETCH_MODES:
+        return _failed(case, {'stage': 'fetch_mode',
+                              'reason': f'Pico qualifier has no selected {selected_fetch_mode} fetch mode'},
                        status='unsupported')
     selected = Path(case['candidate'])
     digest = case['candidate_sha256']
@@ -217,6 +232,24 @@ def run_case(case: dict, root: Path) -> dict:
             status, mismatch = result['status'], result['first_mismatch']
             if result.get('profile') != selected_pico or result.get('wait_profile') != selected_wait:
                 status, mismatch = 'failed', {'stage': 'profile', 'reason': 'delegated Pico profile changed'}
+        elif profile in {'pico_fetch', 'pico_subword', 'pico_control'}:
+            receipt = case_root / 'receipt.json'
+            if profile == 'pico_fetch':
+                fetch_profile, reset_reassert = FETCH_MODES[selected_fetch_mode]
+                result = pico_fetch.qualify(selected, digest, case_root / 'build',
+                                            fetch_profile, reset_reassert)
+                if (result.get('profile') != fetch_profile or
+                        result.get('reset_reassert') is not reset_reassert):
+                    result = {'status': 'failed', 'first_mismatch':
+                              {'stage': 'fetch_mode', 'reason': 'delegated fetch mode changed'}}
+            elif profile == 'pico_subword':
+                result = pico_subword.qualify(selected, digest, case_root / 'build')
+            else:
+                result = pico_control.qualify(selected, digest, case_root / 'build')
+            with receipt.open('x') as output:
+                json.dump(result, output, sort_keys=True, indent=2)
+                output.write('\n')
+            status, mismatch = result['status'], result['first_mismatch']
         else:
             receipt = case_root / 'receipt.json'
             result = run_synthetic(profile, selected, case_root)
@@ -237,7 +270,7 @@ def run_case(case: dict, root: Path) -> dict:
     return {'id': case['id'], 'profile': profile, 'status_level': status,
             'first_mismatch': mismatch, 'candidate': case['candidate'],
             'candidate_sha256': digest, 'selected_profile': selected_pico,
-            'selected_wait_profile': selected_wait,
+            'selected_wait_profile': selected_wait, 'selected_fetch_mode': selected_fetch_mode,
             'case_receipt': str(receipt)}
 
 
