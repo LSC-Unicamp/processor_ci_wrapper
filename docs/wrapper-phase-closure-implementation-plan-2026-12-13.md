@@ -38,6 +38,18 @@ selection and command changes, and bounded real HDL only for mapping,
 memory or protocol behavior. Avoid a full suite per small edit; run broader
 regression at a justified milestone. Do not create new checklist rows.
 
+**Execution checkpoint, 2026-12-13.** The first ordered increments are
+integrated through `814c753`: an eleven-case P0-A evidence inventory,
+historical P0-B flat-config audit and malformed-authored-interface guard,
+P2-A clock/reset and selected SV/VHDL role-map guards with SV source hashes,
+opt-in P0-C wrapper/RTL/image validation pins, and a P2-C same-byte symlink
+swap rejection before promotion. The focused integrated check passed 64 tests
+and 63 subtests. All thirteen frozen active gates remain Open; the checklist
+and ledger criteria are unchanged. The next closure work is an executed,
+representative P0-A corpus with completed failure classification, accepted
+P0-B electrical/shared semantics, and P2-A real role/topology reconciliation;
+P0-C/P2-C still need complete effective-input and consumed-include identity.
+
 ## Phase 0 — baseline and contracts
 
 ### P0-A: pinned representative baseline and real failure classification
