@@ -33,8 +33,8 @@ from core.contract_json import contract_to_json
 from core.validation_report import from_legacy_result
 from core.order_files import _order_sv_files, _order_vhdl_files
 from core.preparation_isolation import (
-    assert_input_hashes, check_source_links, run_isolated_script,
-    selected_input_hashes,
+    assert_input_hashes, assert_input_path_identities, check_source_links,
+    run_isolated_script, selected_input_hashes, selected_input_path_identities,
 )
 from core.f03x_checked_binding import check_identity as check_f03x_identity, check_binding as check_f03x_binding
 from core.neutral_input import resolve_wrapper_inputs
@@ -876,9 +876,13 @@ def build_wrapper(
     if needs_preparation:
         check_source_links(resolved_processor_path)
     patch_path = _resolve_patch_path(config_dir, patch_file) if patch_file else None
+    selected_path_identities = selected_input_path_identities(
+        config_path, config_data, resolved_processor_path, patch_path,
+    )
     canonical_hashes = selected_input_hashes(
         config_path, config_data, resolved_processor_path, patch_path,
     )
+    assert_input_path_identities(selected_path_identities)
     if canonical_hashes.get(config_path.resolve()) != parsed_config_digest:
         raise RuntimeError(f'Parsed config changed before input snapshot: {config_path}')
     receipt = None
@@ -995,6 +999,7 @@ def build_wrapper(
             )
         finally:
             assert_input_hashes(canonical_hashes)
+            assert_input_path_identities(selected_path_identities)
             if source_tree_hashes is not None:
                 assert_source_tree(resolved_processor_path, source_tree_hashes)
                 assert_source_tree(source_root, source_tree_hashes)
@@ -1009,6 +1014,7 @@ def build_wrapper(
         if candidate_validation_hashes and set(candidate_validation_hashes) != {candidates[0]}:
             raise RuntimeError('Expected exactly one validated wrapper candidate snapshot')
         assert_input_hashes(canonical_hashes)
+        assert_input_path_identities(selected_path_identities)
         if source_tree_hashes is not None:
             assert_source_tree(resolved_processor_path, source_tree_hashes)
             assert_source_tree(source_root, source_tree_hashes)
@@ -1049,6 +1055,7 @@ def build_wrapper(
             assert_source_tree(source_root, source_tree_hashes)
             if _regular_candidate_digest(promotion_candidate) != final_candidate_digest:
                 raise RuntimeError('Staged wrapper candidate changed before sealed promotion')
+        assert_input_path_identities(selected_path_identities)
         os.replace(promotion_candidate, output_dir / candidates[0].name)
 
 

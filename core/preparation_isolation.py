@@ -75,6 +75,31 @@ def selected_input_hashes(config_path: Path, config_data: dict, source_root: Pat
     return result
 
 
+def selected_input_path_identities(config_path: Path, config_data: dict,
+                                   source_root: Path,
+                                   patch_path: Path | None = None) -> dict[Path, Path]:
+    """Pin lexical selected paths as well as the targets used for byte hashes."""
+    entries = config_data.get('files') or config_data.get('sim_files') or []
+    paths = [config_path]
+    if patch_path is not None:
+        paths.append(patch_path)
+    for entry in entries:
+        name = entry if isinstance(entry, str) else entry['file']
+        paths.append(source_root / name)
+    include_files = config_data.get('include_files', [])
+    if isinstance(include_files, list):
+        for name in include_files:
+            if isinstance(name, str):
+                paths.append(source_root / name)
+    return {path: path.resolve() for path in paths}
+
+
+def assert_input_path_identities(expected: dict[Path, Path]) -> None:
+    for path, target in expected.items():
+        if path.resolve() != target:
+            raise RuntimeError(f'Selected input path identity changed: {path}')
+
+
 def assert_input_hashes(expected: dict[Path, str | None]) -> None:
     for path, digest in expected.items():
         try:
