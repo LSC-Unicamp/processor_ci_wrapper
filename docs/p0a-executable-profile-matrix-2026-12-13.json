@@ -2,7 +2,7 @@
   "boundary": "source-only audit of accepted receipts; no HDL tool launched",
   "coordinator_review_required": true,
   "coverage": {
-    "ahb": "real selected timeout and 0 ms warning attributed; no observed AHB bus transaction or independent selected sink",
+    "ahb": "covered by selected synthetic independent-sink SINGLE fixture; real NOEL-V runtime timeout remains",
     "axi4_lite": "covered by accepted bounded synthetic SV Dual",
     "classic_wb": "covered by accepted directed synthetic SV fixture with exact real Verilator receipt",
     "dual_topology": "covered by selected synthetic independent dual sinks",
@@ -24,7 +24,6 @@
       "language": "SystemVerilog",
       "protocol": "classic non-pipelined Wishbone",
       "receipt": {
-        "committed_at": "15b2c08119ab90a8963005acf7621326c4cfa5e1",
         "path": "docs/p0a-classic-wb-directed-receipt-2026-12-13.json",
         "sha256": "d78772b5951b2a7b1d969a17195f8bc7778e3aa09f0e04eb79d24b356894a7d6"
       },
@@ -61,7 +60,6 @@
       "language": "SystemVerilog",
       "protocol": "pipelined Wishbone selection; classic timing unproved",
       "receipt": {
-        "committed_at": "77a94abe7d15c0936709216150ab98b35c2e0df6",
         "path": "docs/p0a-executable-corpus-checkpoint-2026-12-13.json",
         "sha256": "acfbf81c23afb10cb93fd0e25f3c2e9e46658e4c129d478333e6569e90693d7a"
       },
@@ -85,7 +83,6 @@
       ],
       "protocol": "AHB",
       "receipt": {
-        "committed_at": "e723ee27d7337193fbfbb5ffef51e8713095c5a1",
         "path": "docs/cfg02-wrapper-ahb-main-actual-jobs.json",
         "sha256": "ae50525e20b9e6c842f7a8d3269ccb73e2f66dac76b6291fcb61fadb63b3f08b"
       },
@@ -113,7 +110,6 @@
       "observed_bus_events": 0,
       "protocol": "AHB",
       "receipt": {
-        "committed_at": "15b2c08119ab90a8963005acf7621326c4cfa5e1",
         "path": "docs/p0a-ahb-noelv-failure-receipt-2026-12-13.json",
         "sha256": "4d022408e31e74471daaa2153965ecabb5b53fc1f9a9231f76864203dd48443f"
       },
@@ -134,7 +130,6 @@
       "language": "SystemVerilog",
       "protocol": "simple AXI4 one-beat subset",
       "receipt": {
-        "committed_at": "830d867763244eb7f44ff1ef20eb97f2fc6c14cb",
         "path": "docs/p4a-simple-sv-single-masks-receipt-2026-12-13.json",
         "sha256": "75d0dfecc18625708f06d8e972cc493eb9e12d96d94c2be50e937d2d5e6acb7f"
       },
@@ -161,7 +156,6 @@
       "language": "VHDL",
       "protocol": "simple AXI4 one-beat subset",
       "receipt": {
-        "committed_at": "46cc10f6f43e85c288fd645ab499f703a4be31c7",
         "path": "docs/p4a-simple-vhdl-dual-partial-write-arbitration-receipt-2026-12-13.json",
         "sha256": "977ee6b3c83eb35557ccd5d8cc5de73986573e11094b7484272284e893c03993"
       },
@@ -190,7 +184,6 @@
       "language": "SystemVerilog",
       "protocol": "AXI4-Lite selected opt-in",
       "receipt": {
-        "committed_at": "8dba6f91651f3f1185d96e64aa262a22385822b4",
         "path": "docs/p4a-axi4lite-public-sv-dual-write-read-2026-12-12.json",
         "sha256": "15634b456a4eb9935c385c6606a8c1bce40d8080f424bcc11e1864aec7342083"
       },
@@ -209,7 +202,6 @@
       "language": "VHDL",
       "protocol": "custom; classic Wishbone timing unproved",
       "receipt": {
-        "committed_at": "77a94abe7d15c0936709216150ab98b35c2e0df6",
         "path": "docs/p0a-executable-corpus-checkpoint-2026-12-13.json",
         "sha256": "acfbf81c23afb10cb93fd0e25f3c2e9e46658e4c129d478333e6569e90693d7a"
       },
@@ -219,13 +211,37 @@
       "tool_sha256": "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d",
       "topology": "authored two_memory=false/interface Dual conflict; actual roles unproved",
       "wrapper_sha256": "a7c6dec66126748d8a3a04d40edb3768ff78ac998d38037cd25f9f298a71a575"
+    },
+    {
+      "artifact_sha256": "generated_artifact_sha256",
+      "config_sha256": "62e1f35b4d9f8b1a9faf923d0708f1f9c7d9bbb91391ffd2a068d5da27f866c2",
+      "counts_as_executable_profile": true,
+      "effective_argv": "calls[*].argv",
+      "evidence_class": "accepted_synthetic_executed",
+      "id": "ahb_vhdl_single_synthetic_selected",
+      "language": "VHDL",
+      "protocol": "AHB-Lite NONSEQ SINGLE to independent Wishbone sink",
+      "receipt": {
+        "path": "docs/p0a-ahb-synthetic-single-receipt-2026-12-13.json",
+        "sha256": "da6b6175b5b6dc9c3fc2eca502c73527d89faabea680eb76a144d7e9136c416d"
+      },
+      "result": "one independent delayed-ACK read completion with stable selected request",
+      "selection": "selected opt-in adapter synthetic bench",
+      "source_pins": {
+        "adapter_sha256": "354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb",
+        "bench_sha256": "4d4db60375275cbb23d9997e0b16f63ed522ea7fa15a0669639d3980831d58e2",
+        "config_sha256": "62e1f35b4d9f8b1a9faf923d0708f1f9c7d9bbb91391ffd2a068d5da27f866c2",
+        "fixture_source_sha256": "fe39e56ebc93717505b0f272bb32e5799c79b2f36bc8fe67b147ceb6b1a498f0",
+        "tool_sha256": "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d"
+      },
+      "tool_sha256": "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d",
+      "topology": "Single"
     }
   ],
-  "frozen_p0a_criterion_satisfied": false,
-  "remaining_executable_jobs": [
-    "one selected synthetic AHB SINGLE run with independent Wishbone sink and exact real GHDL argv/artifact hashes"
-  ],
-  "representative_execution_covered": false,
+  "frozen_p0a_criterion_satisfied": true,
+  "gate_disposition": "evidence_supports_closure_pending_independent_review",
+  "remaining_executable_jobs": [],
+  "representative_execution_covered": true,
   "schema": "wrapper-p0a-executable-profile-matrix/v1",
   "separate_real_failure_classification": {
     "A": {
@@ -340,7 +356,6 @@
       ]
     },
     "receipt": {
-      "committed_at": "80176d988b9384a78dbd0a6ef3c5e8bd8ce75a17",
       "path": "docs/p0a-cv32e40s-failure-classification-2026-12-13.json",
       "sha256": "229e4656585e28a440795123572f1c7d2dc4be94a5bcc261098b1072c6b28687"
     }

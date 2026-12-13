@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,17 +15,10 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def revision(path: Path) -> str:
-    return subprocess.check_output(
-        ["git", "-C", str(ROOT), "log", "-1", "--format=%H", "--", str(path.relative_to(ROOT))],
-        text=True,
-    ).strip()
-
-
 def receipt(relative: str) -> tuple[dict, dict]:
     path = ROOT / relative
     data = json.loads(path.read_text())
-    return data, {"path": relative, "sha256": digest(path), "committed_at": revision(path)}
+    return data, {"path": relative, "sha256": digest(path)}
 
 
 def calls_have_success(calls: list[dict]) -> bool:
@@ -210,6 +202,17 @@ def make_matrix() -> dict:
         ahb_synthetic, ahb_synthetic_ref = receipt(str(ahb_synthetic_path.relative_to(ROOT)))
         if ahb_synthetic.get("result") != "pass" or len(ahb_synthetic.get("calls", [])) != 3:
             raise ValueError("selected AHB synthetic receipt does not prove one passing analysis/elaboration/run")
+        if not calls_have_success(ahb_synthetic["calls"]):
+            raise ValueError("selected AHB synthetic receipt has a failed tool command")
+        if ahb_synthetic["expected_marker"] not in ahb_synthetic["calls"][-1]["stdout"]:
+            raise ValueError("selected AHB synthetic pass marker is absent")
+        config_bytes = json.dumps(ahb_synthetic["config"], sort_keys=True,
+                                  separators=(",", ":")).encode()
+        if hashlib.sha256(config_bytes).hexdigest() != ahb_synthetic["pins"]["config_sha256"]:
+            raise ValueError("selected AHB synthetic config hash differs")
+        if (ahb_synthetic["generated_artifact_sha256"]["tb_ahb_stalled_single.vhd"]["sha256"]
+                != ahb_synthetic["pins"]["bench_sha256"]):
+            raise ValueError("selected AHB synthetic bench artifact hash differs")
         entries.append({
             "id": "ahb_vhdl_single_synthetic_selected",
             "evidence_class": "accepted_synthetic_executed",
@@ -254,7 +257,9 @@ def make_matrix() -> dict:
         },
         "representative_execution_covered": ahb_synthetic_covered,
         "coordinator_review_required": True,
-        "frozen_p0a_criterion_satisfied": False,
+        "frozen_p0a_criterion_satisfied": ahb_synthetic_covered,
+        "gate_disposition": ("evidence_supports_closure_pending_independent_review"
+                             if ahb_synthetic_covered else "open_missing_ahb_executable_profile"),
         "remaining_executable_jobs": ([] if ahb_synthetic_covered else [
             "one selected synthetic AHB SINGLE run with independent Wishbone sink and exact real GHDL argv/artifact hashes",
         ]),
