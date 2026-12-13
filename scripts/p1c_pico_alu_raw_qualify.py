@@ -49,8 +49,18 @@ EXPECTED_DATA = ((True, 0x100, 18), (False, 0x100, 18), (False, 0x100, 18),
                  (True, 0xFC, 25), (False, 0xFC, 25), (True, 0x3C, 5))
 EXPECTED_ACCEPTED = 70
 EXPECTED_FIXED2_ACCEPTED = 50
-WAIT_PROFILES = ('immediate', 'fixed2')
+WAIT_PROFILES = ('immediate', 'fixed1', 'fixed2', 'fixed5', 'seed2', 'seed23')
 FIXED2_FLAG = '-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2'
+WAIT_FLAGS = {
+    'immediate': (),
+    'fixed1': ('-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=1',),
+    'fixed2': (FIXED2_FLAG,),
+    'fixed5': ('-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=5',),
+    'seed2': ('-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=10',
+              '-DWRAPPER_CORE_MEMORY_ACK_DELAY_SEED=2'),
+    'seed23': ('-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=10',
+               '-DWRAPPER_CORE_MEMORY_ACK_DELAY_SEED=23'),
+}
 SIGNED_GPRS = (18, 0xFFFFFFF5, 0xFFFFFFD4, 0x7FFFFFEA,
                0xFFFFFFEA, 0xFFFFFFE7, 0xFFFFFFFD, 16,
                18, 18, 36, 36, 0xFFFFFFE7)
@@ -140,8 +150,18 @@ def preflight(candidate: Path, expected_sha256: str,
     return selected, instrument(raw.decode())
 
 
-def fixed2_trace(stdout: str) -> tuple[str, dict | None]:
-    """Check two-edge ACKs and classify at most one terminal loop fetch."""
+def _next_seed(state: int) -> int:
+    state = (state ^ (state << 13)) & 0xFFFFFFFF
+    state = (state ^ (state >> 17)) & 0xFFFFFFFF
+    return (state ^ (state << 5)) & 0xFFFFFFFF
+
+
+def wait_trace(stdout: str, wait_profile: str) -> tuple[str, dict | None]:
+    """Check selected ACK timing and classify at most one terminal loop fetch."""
+    if wait_profile not in WAIT_FLAGS or wait_profile == 'immediate':
+        return stdout, {'path': 'wait_profile', 'reason': 'selected delayed profile required'}
+    seed = 2 if wait_profile == 'seed2' else 23 if wait_profile == 'seed23' else 0
+    fixed = {'fixed1': 1, 'fixed2': 2, 'fixed5': 5}.get(wait_profile)
     pending = None
     last_complete = -1
     for line in stdout.splitlines():
@@ -149,31 +169,42 @@ def fixed2_trace(stdout: str) -> tuple[str, dict | None]:
             continue
         fields = line.split(',')
         if len(fields) != 11 or fields[0] != 'WB_EDGE:core':
-            return stdout, {'path': 'fixed2.trace', 'reason': 'malformed selected WB edge'}
-        rst, cyc, stb, ack, we = map(int, fields[1:6])
-        address, cycle = int(fields[6], 16), int(fields[10])
+            return stdout, {'path': f'{wait_profile}.trace', 'reason': 'malformed selected WB edge'}
+        try:
+            rst, cyc, stb, ack, we = map(int, fields[1:6])
+            address, cycle = int(fields[6], 16), int(fields[10])
+        except ValueError:
+            return stdout, {'path': f'{wait_profile}.trace',
+                            'reason': 'malformed selected WB edge'}
+        if any(bit not in (0, 1) for bit in (rst, cyc, stb, ack, we)):
+            return stdout, {'path': f'{wait_profile}.trace',
+                            'reason': 'nonbinary selected WB edge'}
         if not rst:
             pending = None
             continue
         if cyc and stb:
             if pending is None:
-                pending = (cycle, address, we)
+                draw = _next_seed(seed) if fixed is None else None
+                wait = fixed if fixed is not None else 1 + draw % 10
+                pending = (cycle, address, we, wait, draw)
             if ack:
-                if cycle - pending[0] != 4:
-                    return stdout, {'path': 'fixed2.delay', 'cycle': cycle,
+                if cycle - pending[0] != 2 * pending[3]:
+                    return stdout, {'path': f'{wait_profile}.delay', 'cycle': cycle,
                                     'observed_half_cycles': cycle - pending[0],
-                                    'expected_half_cycles': 4}
+                                    'expected_half_cycles': 2 * pending[3]}
+                if fixed is None:
+                    seed = pending[4]
                 pending = None
                 last_complete = cycle
         elif pending is not None:
-            return stdout, {'path': 'fixed2.request', 'cycle': cycle,
+            return stdout, {'path': f'{wait_profile}.request', 'cycle': cycle,
                             'reason': 'request withdrew before completion'}
         elif ack:
-            return stdout, {'path': 'fixed2.ack', 'cycle': cycle,
+            return stdout, {'path': f'{wait_profile}.ack', 'cycle': cycle,
                             'reason': 'unsolicited ACK'}
     if pending is not None:
-        if pending[1:] != (0x54, 0):
-            return stdout, {'path': 'fixed2.terminal',
+        if pending[1:3] != (0x54, 0):
+            return stdout, {'path': f'{wait_profile}.terminal',
                             'reason': 'only a final instruction loop fetch may remain outstanding'}
         # Do not count the one post-terminal fetch as complete. The normal
         # response monitor can then inspect the fully completed prefix.
@@ -181,6 +212,11 @@ def fixed2_trace(stdout: str) -> tuple[str, dict | None]:
                  if not line.startswith('WB_EDGE:') or int(line.rsplit(',', 1)[1]) <= last_complete]
         stdout = '\n'.join(lines) + '\n'
     return stdout, None
+
+
+def fixed2_trace(stdout: str) -> tuple[str, dict | None]:
+    """Preserve the accepted fixed-two replay API."""
+    return wait_trace(stdout, 'fixed2')
 
 
 def assess(stdout: str, outcome: dict, calls: list[dict],
@@ -194,8 +230,8 @@ def assess(stdout: str, outcome: dict, calls: list[dict],
     if len(calls) != 2 or any(row['returncode'] != 0 for row in calls):
         return {'path': 'job.stages', 'reason': 'compile or run did not complete'}
     checked_stdout = stdout
-    if wait_profile == 'fixed2':
-        checked_stdout, mismatch = fixed2_trace(stdout)
+    if wait_profile != 'immediate':
+        checked_stdout, mismatch = wait_trace(stdout, wait_profile)
         if mismatch is not None:
             return mismatch
     response = monitor(checked_stdout)
@@ -214,6 +250,12 @@ def assess(stdout: str, outcome: dict, calls: list[dict],
             (accepted.accepted_count != EXPECTED_FIXED2_ACCEPTED or
              accepted.completion_count != EXPECTED_FIXED2_ACCEPTED)):
         return {'path': 'wb.counts', 'expected': EXPECTED_FIXED2_ACCEPTED,
+                'accepted': accepted.accepted_count,
+                'completed': accepted.completion_count}
+    if (wait_profile not in ('immediate', 'fixed2') and
+            (accepted.accepted_count < 30 or
+             accepted.completion_count != accepted.accepted_count)):
+        return {'path': 'wb.counts', 'reason': 'incomplete selected program',
                 'accepted': accepted.accepted_count,
                 'completed': accepted.completion_count}
     selected = [(event.we, event.addr, event.wdata if event.we else event.rdata)
@@ -251,6 +293,7 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
               'run_root': str(run_root), 'first_mismatch': None,
               'legacy_signature_status': 'smoke_only'}
     calls = []
+    repeat_env = None
     try:
         if wait_profile not in WAIT_PROFILES:
             raise UnsupportedCandidate('unsupported selected wait profile')
@@ -270,9 +313,12 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
         original = hdl_process._run_capture
 
         def capture(cmd, cwd, env=None, timeout=None):
+            nonlocal repeat_env
             started = time.monotonic()
             completed = original(cmd, cwd, env=env, timeout=timeout)
             number = len(calls) + 1
+            if number == 2:
+                repeat_env = env
             stdout_path = run_root / f'call-{number}.stdout'
             stderr_path = run_root / f'call-{number}.stderr'
             stdout_path.write_text(completed.stdout)
@@ -288,17 +334,36 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
              mock.patch.dict(os.environ, {'TRACE_WB_EDGES': '1'}):
             outcome = hdl_process.validate_wrapper_simulation(
                 'picorv32', [str(CORE)], [], wrapper_path=private_wrapper,
-                extra_flags=[FIXED2_FLAG] if wait_profile == 'fixed2' else None,
+                extra_flags=list(WAIT_FLAGS[wait_profile]) or None,
                 config_path=CONFIG, build_dir=run_root / 'build',
                 memory_file=PROFILES[profile]['image'], simulation_cycles=700, timeout=120,
                 second_memory=False, validation_backing='single_shared')
+            if wait_profile == 'seed2' and len(calls) == 2 and calls[1]['returncode'] == 0:
+                # Reuse the exact compiled binary and environment. The seeded
+                # responder has compile-time parameters, so this is a second
+                # runtime sample without a second build.
+                capture(calls[1]['argv'], calls[1]['cwd'], env=repeat_env,
+                        timeout=calls[1]['timeout'])
         result['calls'] = calls
         result['smoke_result'] = {'status': outcome.get('status'),
                                   'smoke_only': outcome.get('smoke_only'),
                                   'stage': outcome.get('stage')}
         stdout = (run_root / 'call-2.stdout').read_text() if len(calls) >= 2 else ''
-        result['first_mismatch'] = assess(stdout, outcome, calls, profile, wait_profile)
-        checked_stdout = fixed2_trace(stdout)[0] if wait_profile == 'fixed2' else stdout
+        result['first_mismatch'] = assess(stdout, outcome, calls[:2], profile, wait_profile)
+        if wait_profile == 'seed2' and result['first_mismatch'] is None:
+            if len(calls) != 3 or calls[2]['returncode'] != 0:
+                result['first_mismatch'] = {'path': 'seed2.repeat', 'reason': 'repeat run did not complete'}
+            else:
+                repeated = (run_root / 'call-3.stdout').read_text()
+                repeat_mismatch = assess(repeated, outcome, [calls[0], calls[2]],
+                                         profile, wait_profile)
+                if repeat_mismatch is not None:
+                    result['first_mismatch'] = {'path': 'seed2.repeat', 'reason': repeat_mismatch}
+                elif repeated != stdout:
+                    result['first_mismatch'] = {'path': 'seed2.repeat',
+                                                'reason': 'same seed changed raw trace'}
+            result['seed_repeat_equal'] = result['first_mismatch'] is None
+        checked_stdout = wait_trace(stdout, wait_profile)[0] if wait_profile != 'immediate' else stdout
         response = monitor(checked_stdout)
         accepted = reconcile_accepted(checked_stdout)
         result['accepted_count'] = accepted.accepted_count

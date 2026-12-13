@@ -100,6 +100,25 @@ def test_fixed2_wait_parser_requires_two_full_edges_and_stable_completion():
         'path'] == 'fixed2.request'
 
 
+def test_selected_fixed_and_seeded_waits_reject_early_ack():
+    def edge(cycle, request, ack, address=0):
+        return (f'WB_EDGE:core,1,{request},{request},{ack},0,0x{address:08X},'
+                f'0xF,0x00000000,0x00000000,{cycle}')
+
+    assert qualify._next_seed(2) == 540738
+    assert qualify._next_seed(23) == 6218454
+    for profile, wait in (('fixed1', 1), ('fixed5', 5),
+                          ('seed2', 9), ('seed23', 5)):
+        raw = '\n'.join((edge(10, 1, 0), edge(10 + 2 * wait, 1, 1),
+                         edge(12 + 2 * wait, 0, 0))) + '\n'
+        assert qualify.wait_trace(raw, profile)[1] is None
+        changed = raw.replace(edge(10 + 2 * wait, 1, 1), edge(10 + 2 * wait - 2, 1, 1))
+        assert qualify.wait_trace(changed, profile)[1]['path'] == f'{profile}.delay'
+        assert qualify.wait_trace(raw.replace('WB_EDGE:core,1', 'WB_EDGE:core,X', 1),
+                                  profile)[1]['path'] == f'{profile}.trace'
+        assert qualify.WAIT_FLAGS[profile]
+
+
 def test_fresh_fixed2_small_program_replays_exact_count_and_final_state():
     assert hashlib.sha256(FIXED2_REPORT.read_bytes()).hexdigest() == FIXED2_REPORT_SHA256
     assert hashlib.sha256(FIXED2_RAW.read_bytes()).hexdigest() == FIXED2_RAW_SHA256
@@ -116,6 +135,38 @@ def test_fresh_fixed2_small_program_replays_exact_count_and_final_state():
                              'WB_EDGE:core,1,1,1,1,0,', 1)
     assert qualify.assess(changed, report['smoke_result'], report['calls'],
                           'signed_srai', 'fixed2')['path'] == 'fixed2.delay'
+
+
+def test_saved_fixed_and_seeded_small_programs_replay_independent_final_state():
+    observed = {}
+    pins = {
+        'fixed1': (59, 'b80d16671f9ce19aea0c15a8aefbbf9253e5a1da17c2f78a6bf663ef135aa562',
+                   'a4b6d49095e79e985e3fb3efbfef5a6ef22f51b357c3623f1453809461ef6183'),
+        'fixed5': (35, '63c20e51af8d6c4cf92dbaaf4940cb8f400fee353ffe866f0e45d0bb838f8773',
+                   '10cca9e76d269e39f110fbb2054d591a6f32dfddd1f63f19caa117eee0e3d31e'),
+        'seed2': (32, 'e462a700095b16ed0c8544840a9a9abae137994ecf3799a1a50589bdc3493ece',
+                  'ade13c57ca592a0f7fcebba4d53718df423bc1ae5c3cab5477ae45b9f4967275'),
+        'seed23': (35, 'ebe1245cf168c7d6db935d01c50868dfb8a7c9171b86dd0548217f790583c447',
+                   '5f561d1649837cf4c9f1bc03ede1846fbbd9518d1e7165441f87ba62ef16bbfa'),
+    }
+    for name, (expected_count, report_sha, archive_sha) in pins.items():
+        report_bytes = (ROOT / f'docs/p1c-pico-waits-{name}-2026-12-13.json').read_bytes()
+        archived = (ROOT / f'docs/p1c-pico-waits-{name}-run2-2026-12-13.stdout.gz').read_bytes()
+        assert hashlib.sha256(report_bytes).hexdigest() == report_sha
+        assert hashlib.sha256(archived).hexdigest() == archive_sha
+        report = json.loads(report_bytes)
+        stdout = gzip.decompress(archived).decode()
+        assert report['status'] == 'directed' and report['first_mismatch'] is None
+        assert report['profile'] == 'signed_srai' and report['wait_profile'] == name
+        assert report['accepted_count'] == report['completion_count'] == expected_count
+        assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
+        assert all(flag in report['calls'][0]['argv'] for flag in qualify.WAIT_FLAGS[name])
+        assert qualify.assess(stdout, report['smoke_result'], report['calls'][:2],
+                              'signed_srai', name) is None
+        observed[name] = stdout
+    assert observed['seed2'] != observed['seed23']
+    assert json.loads((ROOT / 'docs/p1c-pico-waits-seed2-2026-12-13.json').read_text())[
+        'calls'][2]['stdout_sha256'] == hashlib.sha256(observed['seed2'].encode()).hexdigest()
 
 
 def test_candidate_hash_and_selected_structure_fail_before_build(tmp_path):
