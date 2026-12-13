@@ -153,6 +153,47 @@ endmodule
                                            roles=roles, wrapper_spec=self.wrapper,
                                            plan=self.plan, endpoint_policy=bad)
 
+    def test_bounded_parameter_width_requires_explicit_pin_and_selection(self):
+        code = self.source.read_text(encoding="utf-8")
+        code = code.replace("module cpu (", "module cpu #(parameter int ADDR_WIDTH = 16) (")
+        code = code.replace("output logic [31:0] addr_o", "output logic [ADDR_WIDTH-1:0] addr_o")
+        self.source.write_text("`timescale 1ns / 1ps\n" + code, encoding="utf-8")
+        pin = hashlib.sha256(self.source.read_bytes()).hexdigest()
+
+        def checked(overrides, source_pin=pin):
+            return render_checked_sv_instance(
+                self.source, "cpu", roles=self.roles, wrapper_spec=self.wrapper,
+                plan=self.plan, parameter_overrides=overrides,
+                expected_source_sha256=source_pin,
+            )
+
+        selected = checked({"ADDR_WIDTH": 32})
+        self.assertIn(".ADDR_WIDTH(32)", selected.instance)
+        self.assertIn(".addr_o (core_addr)", selected.instance)
+        self.assertEqual(
+            next(port.width for port in selected.evidence.interface.ports
+                 if port.name == "addr_o"), 32,
+        )
+        original_source = self.source.parent / "source.sv"
+        self.source.rename(original_source)
+        generate_wrapper("cpu", selected.instance, "Wishbone", False,
+                         str(self.source.parent), "", "", is_vhdl=False)
+        lint = subprocess.run(
+            [shutil.which("verilator"), "--lint-only", "--top-module",
+             "processorci_top", "-DSIMULATION", str(original_source),
+             str(self.source)], capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(lint.returncode, 0, lint.stderr)
+
+        self.source.rename(self.source.parent / "generated.sv")
+        original_source.rename(self.source)
+        with self.assertRaisesRegex(ValueError, "explicit parameter values"):
+            checked(None)
+        with self.assertRaisesRegex(ValueError, "source SHA-256 pin"):
+            checked({"ADDR_WIDTH": 32}, source_pin=None)
+        with self.assertRaisesRegex(ValueError, "width_mismatch"):
+            checked({"ADDR_WIDTH": 16})
+
 
 class CheckedSVSourcePinTests(unittest.TestCase):
     """Malformed and stale source pins must fail before observe_sv_top runs."""

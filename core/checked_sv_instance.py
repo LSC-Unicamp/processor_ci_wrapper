@@ -33,6 +33,40 @@ _PORT_DECLARATION = re.compile(
 )
 _INSTANCE_PORT = re.compile(r"^(\s*)\.([A-Za-z_]\w*)\s*\([^\n]*\)(,?)$", re.MULTILINE)
 _SHA256_HEX = re.compile(r"[0-9a-fA-F]{64}")
+_BOUNDED_PARAMETER = re.compile(r"parameter\s+(?:int|integer)\s+([A-Za-z_]\w*)\s*=\s*\d+\Z")
+_PARAMETER_WIDTH_PORT = re.compile(
+    r"(input|output)\s+(?:(?:wire|logic|reg|bit)\s+)?"
+    r"\[\s*([A-Za-z_]\w*)\s*-\s*1\s*:\s*0\s*\]\s*([A-Za-z_]\w*)\s*\Z"
+)
+
+
+def _selected_bounded_parameters(params_block: str,
+                                 overrides: Mapping[str, int] | None,
+                                 source_pin: str | None) -> tuple[tuple[str, int], ...]:
+    """Admit only fully selected positive integer parameters, never defaults."""
+    if not params_block.strip():
+        if overrides:
+            raise ValueError("Parameter overrides require a parameterized checked top.")
+        return ()
+    if source_pin is None:
+        raise ValueError("Parameterized checked rendering requires a source SHA-256 pin.")
+    if not isinstance(overrides, Mapping):
+        raise ValueError("Parameterized checked rendering requires explicit parameter values.")
+    names: list[str] = []
+    for chunk in _split_top_level_commas(params_block):
+        match = _BOUNDED_PARAMETER.fullmatch(chunk.strip())
+        if match is None or match[1] in names:
+            raise ValueError(f"Unsupported bounded parameter declaration: {chunk.strip()!r}.")
+        names.append(match[1])
+    if not names or set(overrides) != set(names):
+        raise ValueError("Every bounded parameter needs one explicit selected value.")
+    selected = []
+    for name in names:
+        value = overrides[name]
+        if type(value) is not int or not 1 <= value <= 4096:
+            raise ValueError(f"Bounded parameter {name!r} needs a positive integer at most 4096.")
+        selected.append((name, value))
+    return tuple(selected)
 
 
 def render_checked_sv_instance(
@@ -120,17 +154,27 @@ def render_checked_sv_instance(
         raise ValueError(
             f"First parsed module {module_name!r} is not requested top {top!r}."
         )
-    if params_block.strip() or parameter_overrides:
-        raise ValueError("Unsupported parameterized header or parameter override for checked rendering.")
+    selected_parameters = _selected_bounded_parameters(
+        params_block, parameter_overrides, expected_source_sha256,
+    )
+    selected_widths = dict(selected_parameters)
 
     observed = {port.name: port for port in evidence.interface.ports}
     parsed: dict[str, tuple[str, int]] = {}
     for chunk in _split_top_level_commas(ports_block):
         match = _PORT_DECLARATION.fullmatch(chunk.strip())
-        if match is None:
+        parameter_match = (_PARAMETER_WIDTH_PORT.fullmatch(chunk.strip())
+                           if match is None and selected_parameters else None)
+        if match is None and parameter_match is None:
             raise ValueError(f"Unsupported fixed-width port declaration: {chunk.strip()!r}.")
-        direction, msb, lsb, name = match.groups()
-        width = abs(int(msb) - int(lsb)) + 1 if msb is not None else 1
+        if match is not None:
+            direction, msb, lsb, name = match.groups()
+            width = abs(int(msb) - int(lsb)) + 1 if msb is not None else 1
+        else:
+            direction, parameter_name, name = parameter_match.groups()
+            if parameter_name not in selected_widths:
+                raise ValueError(f"Port {name!r} uses unselected parameter {parameter_name!r}.")
+            width = selected_widths[parameter_name]
         if name in parsed:
             raise ValueError(f"Duplicate parsed port {name!r}.")
         parsed[name] = (direction, width)
@@ -178,7 +222,7 @@ def render_checked_sv_instance(
         missing = sorted(set(observed) - set(by_port) - set(policy_by_port))
         raise ValueError(f"Unbound core ports are unsupported: {missing!r}.")
 
-    if endpoint_policy is not None:
+    if endpoint_policy is not None or selected_parameters:
         lines = []
         for name in parsed:
             if name in by_port:
@@ -188,7 +232,12 @@ def render_checked_sv_instance(
                 expression = (f"{action.width}'d{action.value}"
                               if isinstance(action, OptionalInputTieOff) else "")
             lines.append(f"    .{name} ({expression})")
-        instance = f"{top} u_instancia (\n" + ",\n".join(lines) + "\n);"
+        parameter_map = ""
+        if selected_parameters:
+            parameter_map = " #(\n" + ",\n".join(
+                f"    .{name}({value})" for name, value in selected_parameters
+            ) + "\n)"
+        instance = f"{top}{parameter_map} u_instancia (\n" + ",\n".join(lines) + "\n);"
         return CheckedSVInstance(instance, "", "", evidence)
 
     mapping = {binding.wrapper_signal: binding.core_port for binding in plan.bindings}
