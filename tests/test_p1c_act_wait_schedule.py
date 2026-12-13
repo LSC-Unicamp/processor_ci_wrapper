@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import p1c_cv32e40s_act_breadth as breadth
 from p1c_act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
+from p1c_act_obi_parity import PORTS, corrected_private_wrapper
 
 
 def test_wait_transform_preserves_zero_delay_receipt_and_map():
@@ -75,3 +76,22 @@ def test_failed_run_preserves_core_edges_when_data_never_starts():
     partial = breadth.parse_edge_records(raw, require_both_ports=False)
     assert partial['response_edges']['core'][0]['rdata'] == 0x0003B097
     assert partial['response_edges']['data'] == []
+
+
+def test_private_obi_parity_control_has_exact_four_source_bound_changes():
+    bench = Path('/tmp/rv-bench-p1c-act-breadth')
+    if not bench.is_dir():
+        pytest.skip('pinned ACT bench unavailable')
+    manifest, *_ = breadth.preflight(bench)
+    original = breadth.passive.prior.git(
+        bench, 'show', f'{manifest["rv_bench_revision"]}:{breadth.passive.prior.OLD_PATH}')
+    corrected = corrected_private_wrapper(original)
+    assert breadth.sha(corrected) == (
+        'a956e7efae78fbc3b01716d5e10f610453136d50b512b73fa6c2f06ff3d17a20')
+    restored = corrected.decode()
+    for before, after in PORTS.items():
+        assert restored.count(after) == 1
+        restored = restored.replace(after, before, 1)
+    assert restored.encode() == original
+    with pytest.raises(ValueError, match='pinned'):
+        corrected_private_wrapper(original + b'\n')

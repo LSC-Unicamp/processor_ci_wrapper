@@ -25,6 +25,7 @@ import p0_cv32e40s_passive_rvfi as passive
 from p1c_act_memory_map import classify_data_address, map_private_top, replay_data_writes
 from p1c_act_wait_schedule import (WAIT_PROFILES, delayed_top, parse_wait_samples,
                                    verify_wait_samples)
+from p1c_act_obi_parity import corrected_private_wrapper
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,7 +151,8 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
 
 
 def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
-                 wait_profile: str | None = None) -> str:
+                 wait_profile: str | None = None,
+                 diagnose_fixed2: bool = False) -> str:
     from run_act4_cv32e40s_rtl import COHERENT_MEMORY
     mapped = map_private_top(base, COHERENT_MEMORY)
     if wait_profile is not None:
@@ -195,7 +197,24 @@ def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
         $display("FINAL_WORD:%08x,%08x", word * 4, shared_words[word]);
   end
 '''
-    return replace_once(top, '\nendmodule', observer + '\nendmodule')
+    top = replace_once(top, '\nendmodule', observer + '\nendmodule')
+    if diagnose_fixed2:
+        if wait_profile != 'fixed2':
+            raise ValueError('fixed2 timing diagnostic requires fixed2 wait profile')
+        diagnostic = r'''
+  always @(posedge clk) if (rst_n && wait_tick <= 48) begin
+    $display("OBI_DIAG:%0d,%0d,%0d,%08x,%08x,%0d,%0d,%08x",
+      wait_tick, core_cyc, core_ack, core_addr, core_data_in,
+      ptop._core_ack, ptop.instr_rvalid_q, ptop.instr_rdata_q);
+  end
+  always @(negedge clk) if (rst_n && wait_tick <= 48 && rvfi_valid_mon) begin
+    $display("TRAP_DIAG:%0d,%0d,%0d,%0d,%08x,%08x",
+      wait_tick, rvfi_order_mon, rvfi_trap_local.exception,
+      rvfi_trap_local.exception_cause, rvfi_pc_mon, rvfi_insn_mon);
+  end
+'''
+        top = replace_once(top, '\nendmodule', diagnostic + '\nendmodule')
+    return top
 
 
 def parse_edge_records(stdout: str, *, require_both_ports: bool = True) -> dict:
@@ -422,9 +441,15 @@ def compare_retired_control_flow(retired: list[dict]) -> dict:
 
 
 def run_case(bench: Path, name: str, output: Path,
-             wait_profile: str | None = None) -> int:
+             wait_profile: str | None = None,
+             diagnose_fixed2: bool = False,
+             fix_obi_parity: bool = False) -> int:
     if output.exists() or output.with_suffix('.stdout.gz').exists():
         raise RuntimeError('refusing to overwrite ACT evidence')
+    if diagnose_fixed2 and (name != 'I-sw-00' or wait_profile != 'fixed2'):
+        raise ValueError('fixed2 diagnostic is restricted to I-sw-00/fixed2')
+    if fix_obi_parity and (name != 'I-sw-00' or wait_profile != 'fixed2' or diagnose_fixed2):
+        raise ValueError('OBI parity control is restricted to I-sw-00/fixed2')
     manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(bench)
     if name not in cases:
         raise ValueError(f'unlisted ACT case: {name}')
@@ -433,6 +458,8 @@ def run_case(bench: Path, name: str, output: Path,
     report = {'schema': 'p1c-cv32e40s-act-breadth-run/v1', 'case': name,
               'gate': item['gate'], 'status': 'unavailable', 'qualified': False,
               'wait_profile': wait_profile or 'legacy_zero_delay',
+              'diagnose_fixed2': diagnose_fixed2,
+              'private_obi_parity_control': fix_obi_parity,
               'manifest_sha256': sha(MANIFEST.read_bytes()), 'package_sha256': item['package_sha256'],
               'image_sha256': item['image_sha256'], 'loaded_high_address': item['loaded_high_address'],
               'tohost_address': item['tohost'], 'source_pins': passive.prior.PINS,
@@ -440,7 +467,7 @@ def run_case(bench: Path, name: str, output: Path,
               'signature_range': [item['signature_start'], item['signature_end']],
               'resource_gate': gate, 'commands': []}
     top = observed_top(base_top, item['tohost'], capture_jalr=name == 'I-jalr-00',
-                       wait_profile=wait_profile)
+                       wait_profile=wait_profile, diagnose_fixed2=diagnose_fixed2)
     cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
                        f'top.addr == {item["tohost"]}')
     cpp = passive.monitor_cpp_after_tohost(cpp, item['tohost'])
@@ -453,8 +480,12 @@ def run_case(bench: Path, name: str, output: Path,
         (work / 'internal/verification_top.sv').write_text(top)
         (work / 'internal/soc_main.cpp').write_text(cpp)
         wrapper = work / 'cv32e40s.sv'
-        wrapper.write_bytes(passive.prior.git(bench, 'show',
-                            f'{manifest["rv_bench_revision"]}:{passive.prior.OLD_PATH}'))
+        wrapper_bytes = passive.prior.git(bench, 'show',
+                            f'{manifest["rv_bench_revision"]}:{passive.prior.OLD_PATH}')
+        if fix_obi_parity:
+            wrapper_bytes = corrected_private_wrapper(wrapper_bytes)
+        report['private_wrapper_sha256'] = sha(wrapper_bytes)
+        wrapper.write_bytes(wrapper_bytes)
         module = types.ModuleType('core')
         module.__path__ = [str(bench / 'tools/wrappers/core')]
         module.BUILD_DIR = str(work / 'build')
@@ -487,7 +518,8 @@ def run_case(bench: Path, name: str, output: Path,
         try:
             outcome = hdl_process.validate_wrapper_simulation(
                 'cv32e40s', files, includes, wrapper_path=wrapper, config_path=passive.prior.CONFIG,
-                second_memory=True, build_dir=work / 'build', simulation_cycles=manifest['half_cycle_limit'],
+                second_memory=True, build_dir=work / 'build',
+                simulation_cycles=160 if diagnose_fixed2 else manifest['half_cycle_limit'],
                 trace_all_transactions=True, timeout=120, memory_file=work / 'internal/memory.hex')
             report.update(validator_status=outcome['status'], validator_stage=outcome['stage'],
                           validator_reason=outcome['reason'][:1000])
@@ -544,10 +576,12 @@ def main() -> int:
     parser.add_argument('--case', choices=json.loads(MANIFEST.read_text())['cases'])
     parser.add_argument('--output', type=Path)
     parser.add_argument('--wait-profile', choices=WAIT_PROFILES)
+    parser.add_argument('--diagnose-fixed2', action='store_true')
+    parser.add_argument('--fix-obi-parity', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     args = parser.parse_args()
     if args.preflight:
-        if args.case or args.output or args.wait_profile:
+        if args.case or args.output or args.wait_profile or args.diagnose_fixed2 or args.fix_obi_parity:
             parser.error('--preflight takes no case or output')
         manifest, cases, *_ = preflight(args.bench_root.resolve())
         print(json.dumps({'status': 'source_pinned', 'cases': list(cases),
@@ -556,7 +590,9 @@ def main() -> int:
     if not args.case or not args.output:
         parser.error('--case and --output are required for a run')
     return run_case(args.bench_root.resolve(), args.case, args.output.resolve(),
-                    wait_profile=args.wait_profile)
+                    wait_profile=args.wait_profile,
+                    diagnose_fixed2=args.diagnose_fixed2,
+                    fix_obi_parity=args.fix_obi_parity)
 
 
 if __name__ == '__main__':
