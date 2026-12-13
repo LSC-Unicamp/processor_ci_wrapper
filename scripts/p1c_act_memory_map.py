@@ -12,7 +12,7 @@ import hashlib
 RAM_BYTES = 524288
 PRINTER_ADDRESS = 0x10000000
 LEGACY_TOP_SHA256 = '4eac913eb71c95f40e12a9d8bada610b9a523c3d01d9a8242c8d5f8d268097e1'
-MAPPED_TOP_SHA256 = '1706fe1b0c2196908cbaea81574b556e177ba15959cb97abba3a4f46fbecb374'
+MAPPED_TOP_SHA256 = '8df88a984b64dd05feae086704a2732024ecd4d55e938d5d5cc68e7b29fce23c'
 
 
 MAPPED_MEMORY = r'''
@@ -42,9 +42,7 @@ MAPPED_MEMORY = r'''
     if (rst_n && data_request && !(data_ram || printer_write))
       $fatal(1, "ACT_DATA_ADDRESS_OUTSIDE_MAP:%08x", data_mem_addr);
     if (rst_n && core_ack && core_we)
-      for (int lane = 0; lane < 4; lane++)
-        if (core_sel[lane])
-          shared_words[core_addr[18:2]][8*lane +: 8] <= core_data_out[8*lane +: 8];
+      $fatal(1, "ACT_CORE_WRITE_UNSUPPORTED:%08x", core_addr);
     if (rst_n && data_mem_ack && data_ram && data_mem_we)
       for (int lane = 0; lane < 4; lane++)
         if (data_mem_sel[lane])

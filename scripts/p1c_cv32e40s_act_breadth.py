@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import p0_cv32e40s_passive_rvfi as passive
+from p1c_act_memory_map import map_private_top, replay_data_writes
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,7 +104,8 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
 
 
 def observed_top(base: str, tohost: int) -> str:
-    top = passive.monitor_top(base, tohost)
+    from run_act4_cv32e40s_rtl import COHERENT_MEMORY
+    top = passive.monitor_top(map_private_top(base, COHERENT_MEMORY), tohost)
     observer = r'''
   // Private edge receipt: each entry has request fields and coincident ACK/data.
   integer edge_tick = 0;
@@ -118,7 +120,8 @@ def observed_top(base: str, tohost: int) -> str:
     if (rst_n && data_mem_cyc && data_mem_stb && data_mem_ack) begin
       $display("DATA_EDGE:%0d,%0d,%08x,%01x,%08x,%08x", edge_tick,
         data_mem_we, data_mem_addr, data_mem_sel, data_mem_data_out, data_mem_data_in);
-      if (data_mem_we) dirty_words[data_mem_addr[18:2]] <= 1'b1;
+      if (data_mem_we && data_mem_addr < 32'd524288)
+        dirty_words[data_mem_addr[18:2]] <= 1'b1;
     end
   end
   always @(posedge final_dump) begin
@@ -222,9 +225,18 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                 report.update(passive.parse_retire(raw_stdout))
                 report.update(parse_edge_records(raw_stdout))
                 report['terminal_bus'] = passive.prior.parse_run(raw_stdout)['final_state']
-                report['status'] = ('captured_completion' if outcome['status'] == 'pass' and
-                                    report['terminal_bound_snapshot']['tohost_word'].lower() == '00000001'
-                                    else 'captured_nonpass')
+                report['memory_map'] = 'act_ram_exact_printer'
+                report['memory_replay'] = replay_data_writes(
+                    item['image'], report['response_edges']['data'], report['final_written_words'])
+                report['architectural_gpr_32'] = {
+                    index: f'{int(raw, 16) & 0xFFFFFFFF:08x}'
+                    for index, raw in report['terminal_bound_snapshot']['gpr'].items()}
+                report['status'] = (
+                    'captured_completion' if outcome['status'] == 'pass' and
+                    report['terminal_bound_snapshot']['tohost_word'].lower() == '00000001' and
+                    report['memory_replay']['first_invalid'] is None and
+                    report['memory_replay']['first_final_mismatch'] is None
+                    else 'captured_nonpass')
             else:
                 report['reason'] = 'compile or run unavailable'
         except Exception as error:

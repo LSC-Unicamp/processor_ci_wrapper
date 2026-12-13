@@ -24,9 +24,14 @@ at its exact base address; the private test map admits only that address.
 disposable coherent ACT top. It requires the original top SHA-256
 `4eac913eb71c95f40e12a9d8bada610b9a523c3d01d9a8242c8d5f8d268097e1`
 and exactly one original `COHERENT_MEMORY` block; its transformed top SHA-256
-is `1706fe1b0c2196908cbaea81574b556e177ba15959cb97abba3a4f46fbecb374`.
-Both CORE and DATA RAM ports remain coherent for addresses 0 through 524287,
-including valid byte-lane subword traffic. The exact printer DATA write gets
+is `8df88a984b64dd05feae086704a2732024ecd4d55e938d5d5cc68e7b29fce23c`.
+The pinned repaired-C wrapper SHA-256
+`e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2`
+drives `core_we = 0` at source line 289. The original coherent harness only
+wrote RAM from DATA; the corrected top explicitly rejects any CORE write
+instead of silently adding a new CORE store path. Both CORE and DATA RAM
+reads remain coherent for addresses 0 through 524287, and DATA writes retain
+the same shared state, including valid byte-lane subword traffic. The exact printer DATA write gets
 an ACK and a diagnostic byte without a RAM write. Printer reads and every
 other out-of-RAM access fail explicitly. Tohost is the package's in-RAM
 address, with its original completion semantics.
@@ -34,7 +39,13 @@ address, with its original completion semantics.
 The pure controls passed two cases: exact printer classification and masked
 RAM replay without modulo alias, plus single-block/pinned-top replacement
 rejection. The helper was also applied to the actual source-pinned private
-top without a simulator. There is **no corrected HDL result yet**. Both the
+top without a simulator. A pure replay of the old I-sw artifact classifies
+52 printer bytes beginning with `\nRVCP-SUMMARY: TEST PASSED -` and reports
+the first old-versus-corrected final RAM mismatch at address zero: observed
+`0x0000000A`, expected initial `0x0003B097`. The breadth runner now imports
+the exact shared helper; its selected I-sw monitor top SHA-256 is
+`9b92fb75e4096763e660d51fb1397e3e4e4c327e409e241047a503ab008552cb`.
+There is **no corrected HDL result yet**. Both the
 breadth runner and the separate broken-wrapper lane should import this same
 helper for their next selected ACT capture; earlier receipts remain labeled
 with the old aliasing behavior. P1-C and the frozen checklist remain Open.
