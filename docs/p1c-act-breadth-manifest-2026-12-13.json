@@ -8,12 +8,89 @@
   "memory_bytes": 524288,
   "half_cycle_limit": 2000000,
   "cases": {
-    "I-sw-00": {"gate": "T03", "package_sha256": "fff99542cab67b7e2b6061c3a5d07465f0e3095b20902f9bf2baf23ddc86fbd9", "image_sha256": "1410e851f1c6a6e5ee047cfebab34d31c3de957686b907f9c6bb48774ed0042c", "tohost": 107424},
-    "I-lw-00": {"gate": "T04", "package_sha256": "c4f0835129e2e6f02a64a7d0fd95087543dd3612d86fe7bf573991ac22a645a2", "image_sha256": "cc89e0f3d6ae9725286254b3dfc8919b89a18c521922f62bf00a409f751702f2", "tohost": 108448},
-    "I-sb-00": {"gate": "T05", "package_sha256": "87bbb4069fa683703a446570ca4ddc661e7be68da2beefbd1413304aae0b44bb", "image_sha256": "49c4e252ee0815bf78e03a4cda9155b15b3952999fbe91a59818e22cda6af2f6", "tohost": 107872},
-    "I-sh-00": {"gate": "T05", "package_sha256": "fe2a83c93a54cb2c09765f4e9afd949129e4011050f8e130415fdec11f062b1a", "image_sha256": "e036efbec68ca13d79b0bbb1b575ce26c6a63d48fd8b32df525efa8f2d5085d0", "tohost": 107568},
-    "I-beq-00": {"gate": "T06", "package_sha256": "6a9f78552daa7747cbef1881a09d1a9adf9fa6546a0e3bee69c46f0e970e119b", "image_sha256": "72c4749c97314f835794eebd87d757df5d248d7e1db682483ca03739e7058df9", "tohost": 158160},
-    "I-jal-00": {"gate": "T06", "package_sha256": "bcad4f5ca9ee7509bc5b87745dc183dd85daedc6c05c0fec50eee3c5e6a80816", "image_sha256": "028b75084a9f804a47c18df59b60d15a4eb6a10c842148ac4a68ea4a81dab7d8", "tohost": 202960},
-    "I-jalr-00": {"gate": "T06", "package_sha256": "131f52d8df03d451c578bb5a78e57f806e80f447264203f65b97036ce3e8cc81", "image_sha256": "1b70ecf3b8c1263c8ce1c62d3918279b78820a766275e0f73986fc40445d515c", "tohost": 109024}
-  }
+    "I-sw-00": {
+      "gate": "T03",
+      "package_sha256": "fff99542cab67b7e2b6061c3a5d07465f0e3095b20902f9bf2baf23ddc86fbd9",
+      "image_sha256": "1410e851f1c6a6e5ee047cfebab34d31c3de957686b907f9c6bb48774ed0042c",
+      "tohost": 107424,
+      "signature_start": 46544,
+      "signature_end": 107424,
+      "sail_signature_sha256": "a0b3768f48876bff4f42f1a3999a1a115fed061dea24f400d2f6ecf493a638ec",
+      "assembly_results_sha256": "27976e4856c10ae6b67df79ac29d4cf419c73c418d19048aa7cb2ddc881b4c05",
+      "signature_log_sha256": "946d1d36b690a7d8f82d044aa6e51ba51a03af5067d27e91811fd1a6295ecb6d"
+    },
+    "I-lw-00": {
+      "gate": "T04",
+      "package_sha256": "c4f0835129e2e6f02a64a7d0fd95087543dd3612d86fe7bf573991ac22a645a2",
+      "image_sha256": "cc89e0f3d6ae9725286254b3dfc8919b89a18c521922f62bf00a409f751702f2",
+      "tohost": 108448,
+      "signature_start": 47888,
+      "signature_end": 108448,
+      "sail_signature_sha256": "252d9a430a2e468370cae9f1ec7b336ad81c49b58f0fe581df409839be3af2f1",
+      "assembly_results_sha256": "b96ad452e543d04dd3b429316b783d54beb6843224865f7e06f33d3d60057436",
+      "signature_log_sha256": "ba692c7f35995cbf948571b932ec32e2a7da55b2679080c92561f228452a3360"
+    },
+    "I-sb-00": {
+      "gate": "T05",
+      "package_sha256": "87bbb4069fa683703a446570ca4ddc661e7be68da2beefbd1413304aae0b44bb",
+      "image_sha256": "49c4e252ee0815bf78e03a4cda9155b15b3952999fbe91a59818e22cda6af2f6",
+      "tohost": 107872,
+      "signature_start": 46880,
+      "signature_end": 107872,
+      "sail_signature_sha256": "d117cdb9e4333d482118c046fb5978dcae81577be7913fc82801356cc10dc723",
+      "assembly_results_sha256": "295aeb7b49a7fc1cb512b756c09e7528ea85f4c07acf1584f7fc19c1e2be46f6",
+      "signature_log_sha256": "ee3a8678658f3ba495169145ccd420a3549dd14b66fb6dfbe65fbdfabd713dc9"
+    },
+    "I-sh-00": {
+      "gate": "T05",
+      "package_sha256": "fe2a83c93a54cb2c09765f4e9afd949129e4011050f8e130415fdec11f062b1a",
+      "image_sha256": "e036efbec68ca13d79b0bbb1b575ce26c6a63d48fd8b32df525efa8f2d5085d0",
+      "tohost": 107568,
+      "signature_start": 46656,
+      "signature_end": 107568,
+      "sail_signature_sha256": "47ffbb42b101efa90d20f28d0a6cfed95228f1d6d513dac23de43ab25d1be8f3",
+      "assembly_results_sha256": "1f0bf155b5a8a254c061f96613359eb011d99a7f60db5e37dea40c79e4a8f98d",
+      "signature_log_sha256": "5dda2cc4a5d781b837b3c82ccb687b09c7585650834eb5c00f24cf551ddeacc0"
+    },
+    "I-beq-00": {
+      "gate": "T06",
+      "package_sha256": "6a9f78552daa7747cbef1881a09d1a9adf9fa6546a0e3bee69c46f0e970e119b",
+      "image_sha256": "72c4749c97314f835794eebd87d757df5d248d7e1db682483ca03739e7058df9",
+      "tohost": 158160,
+      "signature_start": 96448,
+      "signature_end": 158160,
+      "sail_signature_sha256": "1949bf6c28f4bae1792ecd0e377f465f33b217facda800d8505f72126a581909",
+      "assembly_results_sha256": "f690b839076628b2da424ab21d58a9f0afb2231d07addbfdab8d81ac4a2032cc",
+      "signature_log_sha256": "698aca90e54ed321924b33301d99d846c7c63e0b2c6b37dbaefe43f1f93f03c9"
+    },
+    "I-jal-00": {
+      "gate": "T06",
+      "package_sha256": "bcad4f5ca9ee7509bc5b87745dc183dd85daedc6c05c0fec50eee3c5e6a80816",
+      "image_sha256": "028b75084a9f804a47c18df59b60d15a4eb6a10c842148ac4a68ea4a81dab7d8",
+      "tohost": 202960,
+      "signature_start": 142448,
+      "signature_end": 202960,
+      "sail_signature_sha256": "5d770c9df7480f252a140e1bb0259b648b94b3d6eae7acc8956abc0e312192c1",
+      "assembly_results_sha256": "8b3ecfb0b6b35ede4bf285353b11a4919bea240082079006bf3c1fb6cb51f680",
+      "signature_log_sha256": "192a366a3233a4b66b611a305207d73fac8ef3e28a736b48abbe76c8df6163a8"
+    },
+    "I-jalr-00": {
+      "gate": "T06",
+      "package_sha256": "131f52d8df03d451c578bb5a78e57f806e80f447264203f65b97036ce3e8cc81",
+      "image_sha256": "1b70ecf3b8c1263c8ce1c62d3918279b78820a766275e0f73986fc40445d515c",
+      "tohost": 109024,
+      "signature_start": 48000,
+      "signature_end": 109024,
+      "sail_signature_sha256": "312a2b34ed6687244a6aafe15644690915b8089b972fb085ae1ef08f9e26f55e",
+      "assembly_results_sha256": "4bbaec9b49f1a43788cccf5a8048b7b6e943fa0803749e89ea21c4beeef4a8b7",
+      "signature_log_sha256": "522c0703c4776dd0c8b2cad4378271b17cc8c7fc139cc8307ff554aff6bf8d03"
+    }
+  },
+  "act_revision": "6e8a45123f14cebfb3df151a0e7b849b4389b33b",
+  "act_build_script_sha256": "106d27e1c5a95d43d87d7e3ab357f49e83f7df2077fce1fff721f59a2cfb52ec",
+  "act_config_sha256": "076a0eda39fddcedf667442a58011db63f5f2e863d667178bfd9438589ab8295",
+  "act_summary_sha256": "52d6af585b026e3fe9266b7f5b6f2425ca6557106f50bf99303a276f47526e20",
+  "act_build_plan_sha256": "65748b0400e88da011b381c52a071e126b9b769babff5f5414220ced186cc229",
+  "act_sig_modify_sha256": "1427bce89a2272f41184fea8777dc2a5ba34a64e918ac26ec1d5d044afe2e39d",
+  "sail_executable_sha256": "b83c230eb252d31648dd805be2fc5e1ab5951c57992d7df30818b0cd8a6c6f05"
 }

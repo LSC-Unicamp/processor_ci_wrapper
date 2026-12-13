@@ -10,6 +10,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 import resource
 import shutil
 import subprocess
@@ -21,7 +22,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import p0_cv32e40s_passive_rvfi as passive
-from p1c_act_memory_map import map_private_top, replay_data_writes
+from p1c_act_memory_map import classify_data_address, map_private_top, replay_data_writes
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,9 @@ MANIFEST = ROOT / 'docs/p1c-act-breadth-manifest-2026-12-13.json'
 TESTS = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
 PACKAGE_ROOT = TESTS / 'build/act4-cv32e40s/packages'
 CORE = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s')
+ACT_UPSTREAM = TESTS / 'third_party_repositories/riscv-arch-test'
+ACT_BUILD = TESTS / 'build/act4-cv32e40s'
+REFERENCE_DIR = ACT_BUILD / 'upstream_work/processorci-cv32e40s-rv32imc/build/rv32i/I'
 
 
 def sha(data: bytes) -> str:
@@ -46,6 +50,22 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
     manifest = json.loads(MANIFEST.read_text())
     if manifest['schema'] != 'p1c-cv32e40s-act-breadth/v1':
         raise RuntimeError('manifest schema changed')
+    producer = {
+        'act_revision': subprocess.check_output(
+            ['git', '-C', str(ACT_UPSTREAM), 'rev-parse', 'HEAD'], text=True).strip(),
+        'act_build_script_sha256': sha((TESTS / 'tools/build_act4_cv32e40s.py').read_bytes()),
+        'act_config_sha256': sha((ACT_BUILD / 'dut_config/test_config.yaml').read_bytes()),
+        'act_summary_sha256': sha((ACT_BUILD / 'summary.json').read_bytes()),
+        'act_build_plan_sha256': sha((ACT_UPSTREAM / 'framework/src/act/build_plan.py').read_bytes()),
+        'act_sig_modify_sha256': sha((ACT_UPSTREAM / 'framework/src/act/sig_modify.py').read_bytes()),
+        'sail_executable_sha256': sha(Path('/home/gabcro/.local/processorci-sail-0.13.1/bin/sail_riscv_sim').read_bytes()),
+    }
+    for key, actual in producer.items():
+        if actual != manifest[key]:
+            raise RuntimeError(f'ACT reference producer changed: {key}')
+    config_text = (ACT_BUILD / 'dut_config/test_config.yaml').read_text()
+    if 'ref_model_exe: /home/gabcro/.local/processorci-sail-0.13.1/bin/sail_riscv_sim' not in config_text:
+        raise RuntimeError('ACT reference model selection changed')
     if subprocess.check_output(['git', '-C', str(bench), 'rev-parse', 'HEAD'], text=True).strip() != manifest['rv_bench_revision']:
         raise RuntimeError('RV-Bench checkout changed')
     if subprocess.check_output(['git', '-C', str(bench / 'tools/wrappers'), 'rev-parse', 'HEAD'], text=True).strip() != manifest['wrapper_tools_revision']:
@@ -97,9 +117,33 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
         ).encode()
         if sha(image) != item['image_sha256']:
             raise RuntimeError(f'ACT image changed: {name}')
+        reference = REFERENCE_DIR / name
+        signature = reference.with_suffix('.sig')
+        results = reference.with_suffix('.results')
+        log = reference.with_suffix('.sig.log')
+        for path, key in ((signature, 'sail_signature_sha256'),
+                          (results, 'assembly_results_sha256'),
+                          (log, 'signature_log_sha256')):
+            if sha(path.read_bytes()) != item[key]:
+                raise RuntimeError(f'ACT reference artifact changed: {name}/{key}')
+        match = re.search(r'begin_signature: (0x[0-9a-f]+)\nend_signature: (0x[0-9a-f]+)',
+                          log.read_text())
+        if not match or (int(match[1], 16), int(match[2], 16)) != (
+                item['signature_start'], item['signature_end']):
+            raise RuntimeError(f'ACT reference signature range changed: {name}')
+        expected = [int(line, 16) for line in signature.read_text().splitlines()]
+        assembled = [int(line[8:], 16) for line in results.read_text().splitlines()
+                     if line.startswith('.word 0x')]
+        if (expected != assembled or item['signature_start'] % 4 or
+                item['signature_end'] != item['tohost'] or
+                len(expected) != (item['signature_end'] - item['signature_start']) // 4):
+            raise RuntimeError(f'ACT Sail and assembly signature disagree: {name}')
         cases[name] = {'package_sha256': sha(package_bytes), 'image': image,
                        'image_sha256': sha(image), 'tohost': item['tohost'],
-                       'gate': item['gate'], 'loaded_high_address': max(memory) + 1}
+                       'gate': item['gate'], 'loaded_high_address': max(memory) + 1,
+                       'reference_words': expected, 'signature_start': item['signature_start'],
+                       'signature_end': item['signature_end'],
+                       'sail_signature_sha256': item['sail_signature_sha256']}
     return manifest, cases, top, cpp, baseline_tohost, files, includes
 
 
@@ -156,6 +200,73 @@ def parse_edge_records(stdout: str) -> dict:
     return {'response_edges': edges, 'final_written_words': final_words}
 
 
+def compare_reference_image(image: bytes, edges: dict, start: int,
+                            reference_words: list[int]) -> dict:
+    """Check every read response and every Sail signature word, including unchanged ones."""
+    words = [int(row, 16) for row in image.splitlines()]
+    if len(words) != 131072 or start % 4 or start // 4 + len(reference_words) > len(words):
+        raise ValueError('invalid ACT image or signature range')
+    ordered = sorted(((edge['tick'], port, edge) for port in ('core', 'data')
+                      for edge in edges[port]), key=lambda row: row[0])
+    first_response_mismatch = None
+    first_invalid = None
+    cursor = 0
+    while cursor < len(ordered):
+        tick = ordered[cursor][0]
+        group = []
+        while cursor < len(ordered) and ordered[cursor][0] == tick:
+            group.append(ordered[cursor])
+            cursor += 1
+        # Both ports sample the old word on this clock edge; writes commit at
+        # the end of the edge in the private always_ff memory model.
+        for _, port, edge in group:
+            address = edge['address']
+            kind = (classify_data_address(address, bool(edge['write'])) if port == 'data'
+                    else 'ram' if 0 <= address < 524288 and not edge['write'] else 'invalid')
+            if kind == 'invalid' and first_invalid is None:
+                first_invalid = {'port': port, 'edge': edge}
+            if kind == 'ram' and not edge['write']:
+                expected = words[address // 4]
+                if edge['rdata'] != expected and first_response_mismatch is None:
+                    first_response_mismatch = {'port': port, 'edge': edge, 'expected': expected}
+        for _, port, edge in group:
+            if port != 'data' or not edge['write'] or classify_data_address(edge['address'], True) != 'ram':
+                continue
+            word = edge['address'] // 4
+            for lane in range(4):
+                if edge['mask'] & (1 << lane):
+                    field = 0xFF << (8 * lane)
+                    words[word] = (words[word] & ~field) | (edge['wdata'] & field)
+    observed = words[start // 4:start // 4 + len(reference_words)]
+    first_signature_mismatch = next((
+        {'index': index, 'address': start + index * 4,
+         'observed': actual, 'expected': expected}
+        for index, (actual, expected) in enumerate(zip(observed, reference_words))
+        if actual != expected), None)
+    observed_bytes = ''.join(f'{word:08x}\n' for word in observed).encode()
+    return {'signature_words': len(reference_words), 'observed_signature_sha256': sha(observed_bytes),
+            'first_signature_mismatch': first_signature_mismatch,
+            'first_response_mismatch': first_response_mismatch,
+            'first_invalid': first_invalid,
+            'core_response_edges': len(edges['core']), 'data_response_edges': len(edges['data'])}
+
+
+def compare_retired_writes(edges: list[dict], retired: list[dict]) -> dict:
+    writes = [edge for edge in edges if edge['write']]
+    first = None
+    for index in range(max(len(writes), len(retired))):
+        edge = writes[index] if index < len(writes) else None
+        retire = retired[index] if index < len(retired) else None
+        actual = None if edge is None else (edge['address'], edge['mask'], edge['wdata'])
+        expected = None if retire is None else (
+            int(retire['address'], 16), int(retire['mask'], 16), int(retire['value'], 16))
+        if actual != expected:
+            first = {'index': index, 'edge': edge, 'retirement': retire}
+            break
+    return {'bus_write_count': len(writes), 'retired_write_count': len(retired),
+            'first_mismatch': first}
+
+
 def run_case(bench: Path, name: str, output: Path) -> int:
     if output.exists() or output.with_suffix('.stdout.gz').exists():
         raise RuntimeError('refusing to overwrite ACT evidence')
@@ -169,6 +280,8 @@ def run_case(bench: Path, name: str, output: Path) -> int:
               'manifest_sha256': sha(MANIFEST.read_bytes()), 'package_sha256': item['package_sha256'],
               'image_sha256': item['image_sha256'], 'loaded_high_address': item['loaded_high_address'],
               'tohost_address': item['tohost'], 'source_pins': passive.prior.PINS,
+              'sail_signature_sha256': item['sail_signature_sha256'],
+              'signature_range': [item['signature_start'], item['signature_end']],
               'resource_gate': gate, 'commands': []}
     top = observed_top(base_top, item['tohost'])
     cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
@@ -228,6 +341,11 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                 report['memory_map'] = 'act_ram_exact_printer'
                 report['memory_replay'] = replay_data_writes(
                     item['image'], report['response_edges']['data'], report['final_written_words'])
+                report['reference_image_comparison'] = compare_reference_image(
+                    item['image'], report['response_edges'], item['signature_start'],
+                    item['reference_words'])
+                report['retired_write_comparison'] = compare_retired_writes(
+                    report['response_edges']['data'], report['retired_mem_writes'])
                 report['architectural_gpr_32'] = {
                     index: f'{int(raw, 16) & 0xFFFFFFFF:08x}'
                     for index, raw in report['terminal_bound_snapshot']['gpr'].items()}
@@ -235,7 +353,10 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                     'captured_completion' if outcome['status'] == 'pass' and
                     report['terminal_bound_snapshot']['tohost_word'].lower() == '00000001' and
                     report['memory_replay']['first_invalid'] is None and
-                    report['memory_replay']['first_final_mismatch'] is None
+                    report['memory_replay']['first_final_mismatch'] is None and
+                    all(report['reference_image_comparison'][key] is None for key in
+                        ('first_signature_mismatch', 'first_response_mismatch', 'first_invalid')) and
+                    report['retired_write_comparison']['first_mismatch'] is None
                     else 'captured_nonpass')
             else:
                 report['reason'] = 'compile or run unavailable'
