@@ -1,0 +1,63 @@
+{
+  "source_pins": {
+    "main.py": "31693195c9c1c6b770027906db6bfe8935d16d17cf0700ce62dd008bdce3d10e",
+    "core/make_wrapper.py": "67009a01af54ca8f6e7e22699e2bf37a18d2bc711dae1e51b6a3eec007a57f81",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "internal/ahblite_to_wishbone.vhd": "354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "tests/test_p1a_ahb_public_profile.py": "83da73d635c927a8199420b0909bbf89f58d8e45eed808f067e35203bc11a983"
+  },
+  "config_sha256": "0669ab5b3af1a8b391ba6be1f7740de9a85cfa62f7e14dc5c566705c74a2979f",
+  "core_sha256": "f511c99e3eceb19e7167f4f8cb92dbeaeeca47c005842b094c5132e4fa926a7e",
+  "wrapper_sha256": "4e8096e9ce305bd28d20be3eb7307ec381eb3433c536cd42483dfad4d2350546",
+  "bench_sha256": "f074796549e4a87fb3234c0312d76ccf12a2751e09b026ee98cc54265c634eff",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0",
+        "/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd",
+        "/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0/selected/source/core.vhd",
+        "/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0/selected/output/fixture.vhd",
+        "/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7608",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 11071
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=9100",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 13242
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0",
+        "tb",
+        "--assert-level=error",
+        "--stop-time=420ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=12188",
+      "stdout": "/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0/selected/source/core.vhd:42:5:@165ns:(report note): AHB_PUBLIC_VHDL_ALTERNATING_CORE_DONE accepted=3 completed=3\n/tmp/pytest-of-gabcro/pytest-474/test_public_vhdl_ahb_alternati0/tb.vhd:65:3:@372ns:(report note): P1A_AHB_PUBLIC_VHDL_ALTERNATING_PASS requests=3 acks=3 reads=2 writes=1\nsimulation finished @372ns\n",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-alternating-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 14067
+    }
+  ]
+}
