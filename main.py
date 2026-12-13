@@ -398,16 +398,21 @@ def run_config_pre_script(config_data: dict, processor_path: Path,
         )
 
 
-def _regular_validation_source_digest(source: Path) -> str:
-    """Hash an extant regular validation unit without following a final symlink."""
+def _regular_validation_input_digest(path: Path, description: str) -> str:
+    """Hash a regular validation input without following its final symlink."""
     try:
-        fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         with os.fdopen(fd, 'rb') as file:
             if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                raise RuntimeError(f'Resolved validation RTL source is not a regular file: {source}')
+                raise RuntimeError(f'{description} is not a regular file: {path}')
             return hashlib.sha256(file.read()).hexdigest()
     except OSError as exc:
-        raise RuntimeError(f'Resolved validation RTL source is missing or not a regular file: {source}') from exc
+        raise RuntimeError(f'{description} is missing or not a regular file: {path}') from exc
+
+
+def _regular_validation_source_digest(source: Path) -> str:
+    """Hash an extant regular validation unit without following a final symlink."""
+    return _regular_validation_input_digest(source, 'Resolved validation RTL source')
 
 
 def _regular_candidate_digest(candidate: Path) -> str:
@@ -1558,6 +1563,10 @@ def _run_validate_route(
     ):
         if value is not None and not Path(value).is_file():
             parser.error(f'{label} does not exist or is not a file: {value}')
+    if args.validate_memory_sha256 is not None and args.memory_file is None:
+        parser.error('--validate-memory-sha256 requires --memory-file')
+    if args.validate_data_memory_sha256 is not None and args.data_memory_file is None:
+        parser.error('--validate-data-memory-sha256 requires --data-memory-file')
     if args.data_memory_file is not None and not args.second_memory:
         parser.error('--data-memory-file requires --second-memory')
 
@@ -1597,6 +1606,13 @@ def _run_validate_route(
         'no generation, patching or model inference runs.'
     )
     try:
+        image_pins = tuple(
+            (Path(os.path.abspath(path)), expected, description)
+            for path, expected, description in (
+                (args.memory_file, args.validate_memory_sha256, 'Validation memory image'),
+                (args.data_memory_file, args.validate_data_memory_sha256, 'Validation data memory image'),
+            ) if expected is not None
+        )
         if args.validate_wrapper_sha256 is not None:
             if _regular_existing_wrapper_digest(wrapper) != args.validate_wrapper_sha256:
                 raise RuntimeError(f'Validation wrapper SHA-256 mismatch before validation: {wrapper}')
@@ -1604,6 +1620,9 @@ def _run_validate_route(
             for source, expected in zip(rtl_files, args.validate_rtl_sha256):
                 if _regular_validation_source_digest(Path(source)) != expected:
                     raise RuntimeError(f'Validation RTL SHA-256 mismatch before validation: {source}')
+        for path, expected, description in image_pins:
+            if _regular_validation_input_digest(path, description) != expected:
+                raise RuntimeError(f'{description} SHA-256 mismatch before validation: {path}')
         with tempfile.TemporaryDirectory(
             prefix='processorci-validate-'
         ) as build_root:
@@ -1616,6 +1635,9 @@ def _run_validate_route(
                 for source, expected in zip(rtl_files, args.validate_rtl_sha256):
                     if _regular_validation_source_digest(Path(source)) != expected:
                         raise RuntimeError(f'Validation RTL SHA-256 mismatch after validation: {source}')
+            for path, expected, description in image_pins:
+                if _regular_validation_input_digest(path, description) != expected:
+                    raise RuntimeError(f'{description} SHA-256 mismatch after validation: {path}')
     except Exception as exc:
         # Ordinary validator failures are already structured results; an
         # unexpected error still emits exactly one JSON result instead of a
@@ -1773,6 +1795,12 @@ def main() -> None:
                         action='append', default=None,
                         help='(--validate only) Require one regular RTL source SHA-256 per '
                              '--rtl-file in caller order, before and after validation; repeatable')
+    parser.add_argument('--validate-memory-sha256', type=_lower_sha256_arg,
+                        help='(--validate only) Require exact regular --memory-file SHA-256 '
+                             'before and after validation')
+    parser.add_argument('--validate-data-memory-sha256', type=_lower_sha256_arg,
+                        help='(--validate only) Require exact regular --data-memory-file SHA-256 '
+                             'before and after validation')
 
     # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
@@ -1921,6 +1949,10 @@ def main() -> None:
         parser.error('--validate-wrapper-sha256 applies only to --validate')
     if args.validate_rtl_sha256 is not None:
         parser.error('--validate-rtl-sha256 applies only to --validate')
+    if args.validate_memory_sha256 is not None:
+        parser.error('--validate-memory-sha256 applies only to --validate')
+    if args.validate_data_memory_sha256 is not None:
+        parser.error('--validate-data-memory-sha256 applies only to --validate')
     if args.report_contract_v1:
         parser.error('--report-contract-v1 applies only to --validate')
 
