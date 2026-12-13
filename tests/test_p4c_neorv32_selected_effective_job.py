@@ -27,9 +27,9 @@ OVERLAY_SHA = '6ed1b6fda1278c3afea808fa2c7b697e90ed8554a1426a1028209cd0fe6c102b'
 GHDL_SHA = '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d'
 SOURCE_REV = '352535060d629fe2d268020e85b7959b83774581'
 SOURCE_PINS = {
-    'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
-    'core/hdl_process.py': '2a9c86c8f3c94973cd01b382aac561b9d5c45c26e7b5bedb2837beeced2294a6',
-    'internal/memory.vhd': '9834489eaf0bb54782d567e6a51928d4bc5aba5827a4a7f2d0675f74d3d9600e',
+    'main.py': '87439c628292820f56d6919163c67f95abbd2fbcfe493ea28e319787d74f8892',
+    'core/hdl_process.py': '63b279f1650f8883be451192001e52b0edb8cc77fc0020e997550a39599c2367',
+    'internal/memory.vhd': '78665abcab877a986ff0c30c1acdc6ca575971a9e893962495bfd8910fc8003d',
     'internal/verification_top.vhd': '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc',
     'internal/verification_tb.vhd': '953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5',
 }

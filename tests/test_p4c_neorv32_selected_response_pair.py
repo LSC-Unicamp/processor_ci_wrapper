@@ -25,7 +25,7 @@ WRAPPER = ROOT / 'tests/fixtures/p4c_neorv32_selected_wrapper.vhd'
 PINS = {
     CONFIG: '9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba',
     WRAPPER: '64493e3971552f754a24c9d9334aef64a1d9127ef711342af9586e7f1d5fcc1c',
-    ROOT / 'internal/memory.vhd': '9834489eaf0bb54782d567e6a51928d4bc5aba5827a4a7f2d0675f74d3d9600e',
+    ROOT / 'internal/memory.vhd': '78665abcab877a986ff0c30c1acdc6ca575971a9e893962495bfd8910fc8003d',
     ROOT / 'internal/verification_top.vhd': '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc',
     ROOT / 'internal/verification_tb.vhd': '953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5',
     Path('/usr/bin/ghdl'): '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d',

@@ -18,8 +18,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = ROOT / 'tests/fixtures/known_good/processorci_top.sv'
 PINS = {
-    'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
-    'core/hdl_process.py': '2a9c86c8f3c94973cd01b382aac561b9d5c45c26e7b5bedb2837beeced2294a6',
+    'main.py': '87439c628292820f56d6919163c67f95abbd2fbcfe493ea28e319787d74f8892',
+    'core/hdl_process.py': '63b279f1650f8883be451192001e52b0edb8cc77fc0020e997550a39599c2367',
     'internal/verification_top.sv': '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb',
     'internal/memory.sv': 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a',
     'internal/memory.hex': '5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec',
