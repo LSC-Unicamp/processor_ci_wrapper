@@ -8,7 +8,7 @@ Each case receives a byte snapshot of its memory images before any case runs.
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from core.hdl_process import EXPECTED_SIGNATURE, validate_wrapper_simulation
 from core.vhdl_response_oracle import VhdlAckEvent
@@ -42,6 +42,7 @@ def run_per_test_validation(
     second_memory: bool = False,
     is_vhdl: bool = False,
     simulation_mode: str = "compatibility",
+    strict_warning_waivers: Mapping[str, str] | None = None,
     vhdl_work_library: str | None = None,
     vhdl_generics: dict[str, object] | None = None,
     vhdl_source_libraries: Sequence[str | None] | None = None,
@@ -52,6 +53,24 @@ def run_per_test_validation(
     The caller supplies the wrapper and backend inputs explicitly.  All case
     validation finishes before the first validator invocation or build mkdir.
     """
+    if strict_warning_waivers is not None and not isinstance(strict_warning_waivers, Mapping):
+        raise ValueError("strict_warning_waivers must map exact warning flags to reasons")
+    warning_reviews = dict(strict_warning_waivers or {})
+    if warning_reviews and simulation_mode != "strict":
+        raise ValueError("strict_warning_waivers require strict simulation_mode")
+    for flag, reason in warning_reviews.items():
+        if (not isinstance(flag, str) or
+                re.fullmatch(r"-Wno-[A-Za-z0-9_-]+", flag) is None or
+                flag == "-Wno-fatal" or not isinstance(reason, str) or
+                not reason.strip()):
+            raise ValueError("strict_warning_waivers require an exact -Wno-* flag and nonempty reason")
+    if simulation_mode == "strict":
+        caller_waivers = {
+            flag for flags in (extra_flags, include_flags) for flag in flags
+            if isinstance(flag, str) and flag.startswith("-Wno-")
+        }
+        if caller_waivers != warning_reviews.keys():
+            raise ValueError("strict warning waivers require exact per-run reasons")
     prepared: list[TestCase] = []
     seen: set[str] = set()
     for case in cases:
@@ -146,6 +165,8 @@ def run_per_test_validation(
             second_memory=second_memory,
             is_vhdl=is_vhdl,
             simulation_mode=simulation_mode,
+            **({"strict_warning_waivers": dict(warning_reviews)}
+               if strict_warning_waivers is not None else {}),
             simulation_cycles=case.simulation_cycles,
             timeout=case.timeout,
             memory_file=instruction_path,

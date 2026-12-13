@@ -191,6 +191,53 @@ class PerTestValidationTests(unittest.TestCase):
             self.assertTrue(all(call["memory_file"].read_bytes() == image.read_bytes()
                                 for call in observed))
 
+    def test_reviewed_strict_waiver_forwards_per_case_without_caller_mutation(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-waivers-") as temp:
+            root = Path(temp)
+            image = root / "image.hex"
+            image.write_bytes(b"00000013\n")
+            reviews = {"-Wno-UNUSED": "selected fixture signal"}
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation",
+                            return_value={"status": "pass"}) as validator:
+                run_per_test_validation(
+                    (TestCase("one", image, 10, 20), TestCase("two", image, 10, 20)),
+                    cpu_name="synthetic", files_list=[], include_flags=[],
+                    extra_flags=["-Wno-UNUSED"], wrapper_path="wrapper.sv",
+                    build_dir=root / "builds", simulation_mode="strict",
+                    strict_warning_waivers=reviews,
+                )
+            self.assertEqual(validator.call_count, 2)
+            for call in validator.call_args_list:
+                self.assertEqual(call.kwargs["strict_warning_waivers"], reviews)
+                self.assertIsNot(call.kwargs["strict_warning_waivers"], reviews)
+            self.assertEqual(reviews, {"-Wno-UNUSED": "selected fixture signal"})
+
+    def test_unreviewed_strict_waiver_fails_before_any_case_staging(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-waiver-reject-") as temp:
+            root = Path(temp)
+            image = root / "image.hex"
+            image.write_bytes(b"00000013\n")
+            bad = (
+                ("strict", ["-Wno-UNUSED"], None),
+                ("strict", ["-Wno-UNUSED"], {"-Wno-WIDTH": "wrong warning"}),
+                ("strict", ["-Wno-UNUSED"], {"-Wno-UNUSED": " "}),
+                ("compatibility", ["-Wno-UNUSED"], {"-Wno-UNUSED": "reviewed"}),
+            )
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation") as validator:
+                for index, (mode, flags, reviews) in enumerate(bad):
+                    with self.subTest(index=index):
+                        build = root / f"builds-{index}"
+                        with self.assertRaises(ValueError):
+                            run_per_test_validation(
+                                (TestCase("case", image, 10, 20),),
+                                cpu_name="synthetic", files_list=[], include_flags=[],
+                                extra_flags=flags, wrapper_path="wrapper.sv",
+                                build_dir=build, simulation_mode=mode,
+                                strict_warning_waivers=reviews,
+                            )
+                        self.assertFalse(build.exists())
+                validator.assert_not_called()
+
     def test_later_case_uses_pre_run_image_snapshot(self):
         with tempfile.TemporaryDirectory(prefix="wrapper-per-test-image-snapshot-") as temp:
             root = Path(temp)
