@@ -24,6 +24,17 @@ def test_exact_eight_feedback_inputs_bind_to_adapter_nets():
         assert re.search(rf"\b{signal}\s*=>\s*{signal}\b", instance)
 
 
+def test_single_selected_forward_width_rejects_mismatched_association():
+    narrowed = CORE.replace('AWADDR : out std_logic_vector(31 downto 0)',
+                            'AWADDR : out std_logic_vector(15 downto 0)', 1)
+    assert narrowed != CORE
+    with pytest.raises(ValueError, match='VHDL AXI-Lite core requires AWADDR width 32'):
+        generate_instance_vhdl(narrowed, IDENTITY.copy(), **OPTIONS)
+    legacy_instance, *_ = generate_instance_vhdl(
+        narrowed, IDENTITY.copy(), use_adapter=True)
+    assert re.search(r'\bAWADDR\s*=>\s*AWADDR\b', legacy_instance)
+
+
 @pytest.mark.parametrize("mutation,signal,reason", [
     (lambda m: m.pop("AWREADY"), "AWREADY", "mapped to itself"),
     (lambda m: m.update(AWREADY="'0'"), "AWREADY", "mapped to itself"),

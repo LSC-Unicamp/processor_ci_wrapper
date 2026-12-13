@@ -1,0 +1,9 @@
+# Selected VHDL AXI4-Lite Single forward binding
+
+The selected public VHDL AXI4-Lite core route already checked the eight adapter-to-Processor feedback inputs, but it applied the forward-output name, direction and width contract only when `second_memory` selected Dual. In Single, a Processor `AWADDR` declared as 16 bits with an authored identity map passed the selected renderer and emitted an association to the adapter's 32-bit net. That type mismatch was left to a later HDL compiler instead of being rejected at the typed mapping boundary.
+
+The selected Single route now uses the same eleven forward-output contract entries as Dual: exact identity map, one unambiguous output declaration, and resolved `std_logic` or exact descending `std_logic_vector` width. Dual's additional DATA role and clock/reset checks stay in place, with its diagnostics preserved. Omitted/legacy rendering retains its previous association behavior. The selected path rejects unsupported width transformations rather than guessing a conversion.
+
+Risk: medium, confined to selected binding admission. The focused pure module `python -m pytest -q tests/test_p2b_axi4lite_vhdl_feedback_binding.py` passed 16 tests after correcting a test-only expectation about legacy rendering. `python -m pytest -q tests/test_p4a_axi4lite_public_vhdl_core_optin.py::test_public_vhdl_true_only_adds_the_core_generic` passed one public selected render control. One focused test then passed after the internal width-table name was updated. No GHDL or other HDL run occurred. Python syntax and staged diff checks passed.
+
+This protects one concrete forward association in the true-only selected VHDL AXI4-Lite Single path. It does not validate all adapter timing, error, reset or fairness behavior, generic source bindings, SV parity, other protocols or general P2-B closure. The frozen checklist and ledger were not edited.

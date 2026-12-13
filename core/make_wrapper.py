@@ -78,7 +78,7 @@ AXI4_VHDL_SIMPLE_FORWARD_WIDTHS = {
     'AXI_ARVALID': 1, 'AXI_RREADY': 1,
 }
 AXI4_SV_FORWARD_WIDTHS = AXI4_VHDL_SIMPLE_FORWARD_WIDTHS
-AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS = {
+AXI4LITE_VHDL_FORWARD_WIDTHS = {
     'AWADDR': 32, 'AWPROT': 3, 'AWVALID': 1,
     'WDATA': 32, 'WSTRB': 4, 'WVALID': 1, 'BREADY': 1,
     'ARADDR': 32, 'ARPROT': 3, 'ARVALID': 1, 'RREADY': 1,
@@ -995,30 +995,31 @@ def generate_instance_vhdl(
                     f'{feedback_label} feedback requires {signal} width {expected_width} '
                     'with a resolved std_logic type'
                 )
-        if second_memory and axi4lite_core_feedback:
-            # The selected dual profile owns both 32-bit AXI-Lite request
-            # roles and the adapter clock/reset wires. Do not accept a
-            # cross-role output map simply because the feedback inputs fit.
-            for reserved in ('DATA_ACLK', 'DATA_ARESETN'):
-                if any(name.casefold() == reserved.casefold() for _, name, _, _ in ports):
-                    raise ValueError(f'VHDL AXI-Lite dual reserves {reserved} for the adapter')
-            for signal in ('clk_i', 'rst_ni'):
-                matches = [(direction, type_str) for direction, name, _, type_str in ports
-                           if name.casefold() == signal.casefold()]
-                if matches != [('in', 'std_logic')]:
-                    raise ValueError(f'VHDL AXI-Lite dual requires one {signal} input std_logic')
-            for prefix in ('', 'DATA_'):
-                for name, expected_width in AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS.items():
+        if axi4lite_core_feedback:
+            if second_memory:
+                # The selected dual profile owns both AXI-Lite request roles
+                # and the adapter clock/reset wires.
+                for reserved in ('DATA_ACLK', 'DATA_ARESETN'):
+                    if any(name.casefold() == reserved.casefold() for _, name, _, _ in ports):
+                        raise ValueError(f'VHDL AXI-Lite dual reserves {reserved} for the adapter')
+                for signal in ('clk_i', 'rst_ni'):
+                    matches = [(direction, type_str) for direction, name, _, type_str in ports
+                               if name.casefold() == signal.casefold()]
+                    if matches != [('in', 'std_logic')]:
+                        raise ValueError(f'VHDL AXI-Lite dual requires one {signal} input std_logic')
+            profile_label = 'VHDL AXI-Lite dual' if second_memory else 'VHDL AXI-Lite core'
+            for prefix in (('', 'DATA_') if second_memory else ('',)):
+                for name, expected_width in AXI4LITE_VHDL_FORWARD_WIDTHS.items():
                     signal = prefix + name
                     if mapping.get(signal) != signal:
-                        raise ValueError(f'VHDL AXI-Lite dual requires {signal} mapped to itself')
+                        raise ValueError(f'{profile_label} requires {signal} mapped to itself')
                     if sum(isinstance(value, str) and value.casefold() == signal.casefold()
                            for value in mapping.values()) != 1:
-                        raise ValueError(f'VHDL AXI-Lite dual has ambiguous mapping for {signal}')
+                        raise ValueError(f'{profile_label} has ambiguous mapping for {signal}')
                     matches = [(direction, type_str) for direction, port, _, type_str in ports
                                if port.casefold() == signal.casefold()]
                     if len(matches) != 1 or matches[0][0] != 'out':
-                        raise ValueError(f'VHDL AXI-Lite dual requires one output port {signal}')
+                        raise ValueError(f'{profile_label} requires one output port {signal}')
                     type_str = matches[0][1].strip()
                     if expected_width == 1:
                         width_ok = re.fullmatch(r'std_logic', type_str, re.IGNORECASE) is not None
@@ -1031,7 +1032,7 @@ def generate_instance_vhdl(
                                         and int(bounds.group(2)) == 0)
                     if not width_ok:
                         raise ValueError(
-                            f'VHDL AXI-Lite dual requires {signal} width {expected_width} '
+                            f'{profile_label} requires {signal} width {expected_width} '
                             'with a resolved std_logic type'
                         )
         if axi4_core_feedback:
