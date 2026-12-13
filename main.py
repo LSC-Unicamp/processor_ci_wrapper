@@ -29,6 +29,8 @@ from core.interface_resolve import (
     _validate_strict_prompt_selection,
 )
 from core.make_wrapper import generate_instance, generate_instance_vhdl, generate_wrapper
+from core.contract_json import contract_to_json
+from core.validation_report import from_legacy_result
 from core.order_files import _order_sv_files, _order_vhdl_files
 from core.preparation_isolation import (
     assert_input_hashes, check_source_links, run_isolated_script,
@@ -1424,6 +1426,28 @@ def _lower_sha256_arg(value: str) -> str:
     return value
 
 
+def _emit_validate_result(result: dict, contract_v1: bool) -> bool:
+    """Write one legacy or opt-in local v1 record; reject unknown v1 proof."""
+    if not contract_v1:
+        print(json.dumps(result))
+        return True
+    try:
+        report = from_legacy_result(result)
+        payload = contract_to_json(report)
+    except (TypeError, ValueError) as error:
+        # A malformed legacy result must not become a successful v1 report.
+        # Preserve the one-record stdout contract for callers.
+        fallback = {
+            'status': 'error', 'stage': 'report',
+            'reason': f'Invalid legacy validation report: {type(error).__name__}: {error}',
+        }
+        payload = contract_to_json(from_legacy_result(fallback))
+        sys.stdout.write(payload.decode('utf-8'))
+        return False
+    sys.stdout.write(payload.decode('utf-8'))
+    return report.status_level != 'unknown'
+
+
 def _run_validate_route(
     parser: argparse.ArgumentParser, args: argparse.Namespace,
 ) -> None:
@@ -1580,7 +1604,7 @@ def _run_validate_route(
         # unexpected error still emits exactly one JSON result instead of a
         # traceback on stdout.
         logging.error('Validation raised %s: %s', type(exc).__name__, exc)
-        print(json.dumps({
+        failure_result = {
             'processor': args.processor,
             'wrapper_path': str(wrapper),
             'config_path': '',
@@ -1593,10 +1617,11 @@ def _run_validate_route(
             'vcd_path': '',
             'smoke_only': False,
             'signature_found': False,
-        }))
+        }
+        _emit_validate_result(failure_result, args.report_contract_v1)
         sys.exit(1)
-    print(json.dumps(result))
-    sys.exit(0 if result.get('status') == 'pass' else 1)
+    valid_report = _emit_validate_result(result, args.report_contract_v1)
+    sys.exit(0 if valid_report and result.get('status') == 'pass' else 1)
 
 
 def main() -> None:
@@ -1739,6 +1764,11 @@ def main() -> None:
              'one JSON result on stdout',
     )
     parser.add_argument(
+        '--report-contract-v1', action='store_true',
+        help='(--validate only) Emit the Wrapper-local validation-report/v1 JSON '
+             'projection instead of legacy JSON; this is not a shared schema',
+    )
+    parser.add_argument(
         '--wrapper-path',
         type=str,
         help='(--validate) Existing .sv, .vhd or .vhdl wrapper file to validate',
@@ -1868,6 +1898,8 @@ def main() -> None:
         parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
     if args.validate_wrapper_sha256 is not None:
         parser.error('--validate-wrapper-sha256 applies only to --validate')
+    if args.report_contract_v1:
+        parser.error('--report-contract-v1 applies only to --validate')
 
     # Legacy generation route: preserve the required processor-path behavior.
     if not args.processor_path:

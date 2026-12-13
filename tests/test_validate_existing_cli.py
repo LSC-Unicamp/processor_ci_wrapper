@@ -169,6 +169,67 @@ class ValidateExistingCliTests(unittest.TestCase):
 class ValidateRouteMockedTests(unittest.TestCase):
     """Mocked check: no generation, fresh build dir, early input rejection."""
 
+    def test_opt_in_local_report_contract_keeps_result_level_and_exit(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='wrapper-report-contract-') as temp:
+            wrapper = Path(temp) / 'wrapper.sv'
+            wrapper.write_text('module processorci_top; endmodule\n', encoding='utf-8')
+            cases = (
+                ({'status': 'pass', 'stage': 'runtime', 'reason': 'signature only',
+                  'smoke_only': True, 'signature_found': True}, 'smoke', 0),
+                ({'status': 'signature_missing', 'stage': 'signature',
+                  'reason': 'expected signature absent', 'smoke_only': False,
+                  'signature_found': False}, 'failed', 1),
+                ({'status': 'pass', 'stage': 'runtime', 'reason': 'contradictory pass',
+                  'smoke_only': False, 'signature_found': True}, 'unknown', 1),
+            )
+            for legacy, level, exit_code in cases:
+                with self.subTest(level=level), ExitStack() as stack:
+                    guards = _start_generation_guards(stack)
+                    stack.enter_context(mock.patch.object(
+                        main, 'validate_wrapper_simulation', return_value=legacy))
+                    stack.enter_context(mock.patch.object(sys, 'argv', [
+                        'main.py', '--validate', '--report-contract-v1',
+                        '-p', 'synthetic_report', '--wrapper-path', str(wrapper),
+                    ]))
+                    stdout = io.StringIO()
+                    with redirect_stdout(stdout), redirect_stderr(io.StringIO()):
+                        with self.assertRaises(SystemExit) as exit_info:
+                            main.main()
+                self.assertEqual(exit_info.exception.code, exit_code)
+                report = _json_line(stdout.getvalue())
+                self.assertEqual(report['schema_version'], 'validation-report/v1')
+                self.assertEqual(report['status_level'], level)
+                self.assertEqual(report['legacy_status'], legacy['status'])
+                self.assertEqual(report['smoke_only'], legacy['smoke_only'])
+                for patched in guards.values():
+                    patched.assert_not_called()
+
+            with ExitStack() as stack:
+                stack.enter_context(mock.patch.object(
+                    main, 'validate_wrapper_simulation', side_effect=RuntimeError('bounded failure')))
+                stack.enter_context(mock.patch.object(sys, 'argv', [
+                    'main.py', '--validate', '--report-contract-v1',
+                    '-p', 'synthetic_report', '--wrapper-path', str(wrapper),
+                ]))
+                stdout = io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as exit_info:
+                        main.main()
+            self.assertEqual(exit_info.exception.code, 1)
+            report = _json_line(stdout.getvalue())
+            self.assertEqual(report['schema_version'], 'validation-report/v1')
+            self.assertEqual(report['status_level'], 'unknown')
+            self.assertEqual(report['legacy_status'], 'error')
+
+            stderr = io.StringIO()
+            with mock.patch.object(sys, 'argv', [
+                    'main.py', '--report-contract-v1', '-p', 'synthetic_report']), \
+                    redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as exit_info:
+                    main.main()
+            self.assertEqual(exit_info.exception.code, 2)
+            self.assertIn('applies only to --validate', stderr.getvalue())
+
     def test_validate_route_never_generates_and_rejects_bad_inputs_early(self) -> None:
         # --- (1) Mocked successful pass-through: inputs reach the validator
         # unchanged, the build directory is a fresh temporary directory, and

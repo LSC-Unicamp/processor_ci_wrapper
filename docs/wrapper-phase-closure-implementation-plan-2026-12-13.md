@@ -304,7 +304,7 @@ CFG-02 equality/publication remains a separate cross-tool decision.
 
 ## Downstream phases and milestones
 
-**Phase 3 / M3, optional agent repair:** after M1's validator and M2's typed
+**Phase 3 / M3, separate agent-repair milestone (MCP optional):** after M1's validator and M2's typed
 plans are credible, move Ollama-specific prompting out of deterministic
 generation; expose stable inspect/plan/render/compile/validate/report tools
 through CLI and optionally MCP. Run a single bounded repair agent in a
