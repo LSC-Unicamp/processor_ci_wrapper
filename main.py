@@ -1584,6 +1584,8 @@ def _run_validate_route(
         kwargs['t02x_bundled_sink_contract'] = True
     if args.vhdl_memory_byte_select:
         kwargs['vhdl_memory_byte_select'] = True
+    if args.validation_backing is not None:
+        kwargs['validation_backing'] = args.validation_backing
     if args.sv_dual_bundled_sink_contract:
         kwargs['sv_dual_bundled_sink_contract'] = True
     if args.simulation_cycles is not None:
@@ -1835,6 +1837,9 @@ def main() -> None:
                         help='(--validate) Explicit VHDL language standard')
     parser.add_argument('--vhdl-memory-byte-select', action='store_true',
                         help='(--validate) Bind reviewed 4-bit VHDL CORE/DATA byte selects to bundled Memory')
+    parser.add_argument('--validation-backing',
+                        choices=('single_shared', 'dual_separate'), default=None,
+                        help='(--validate) Require a reviewed 32-bit SV Single shared or Dual separate bundled backing')
     parser.add_argument('--vhdl-work-library', default=None,
                         help='(--validate) VHDL source work library')
     parser.add_argument('--vhdl-source-library', action='append', default=None,
@@ -1952,6 +1957,8 @@ def main() -> None:
         parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
     if args.vhdl_memory_byte_select:
         parser.error('--vhdl-memory-byte-select applies only to --validate')
+    if args.validation_backing is not None:
+        parser.error('--validation-backing applies only to --validate')
     if args.validate_wrapper_sha256 is not None:
         parser.error('--validate-wrapper-sha256 applies only to --validate')
     if args.validate_rtl_sha256 is not None:
