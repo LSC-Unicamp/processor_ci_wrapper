@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import copy
 import sys
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import p1c_cv32e40s_act_breadth as breadth
 from p1c_act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
 from p1c_act_obi_parity import PORTS, corrected_private_wrapper
 from p1c_act_terminal_drain import TOP_SHA256, terminal_cpp, terminal_top
+from p1c_act_seeded_compare import compare_seeded
 
 
 def test_wait_transform_preserves_zero_delay_receipt_and_map():
@@ -143,7 +145,7 @@ def test_fixed2_terminal_drain_waits_for_accepted_and_retired_tohost_store():
         terminal_cpp(cpp + '\n')
 
 
-@pytest.mark.parametrize('profile', ('fixed1', 'fixed5', 'seeded'))
+@pytest.mark.parametrize('profile', ('fixed1', 'fixed5', 'seeded', 'seeded_alt'))
 def test_additional_delayed_profiles_use_exact_terminal_monitor(profile):
     bench = Path('/tmp/rv-bench-p1c-act-breadth')
     if not bench.is_dir():
@@ -158,3 +160,42 @@ def test_additional_delayed_profiles_use_exact_terminal_monitor(profile):
     assert drained.count('output logic tohost_retired_mon') == 1
     with pytest.raises(ValueError, match='pinned'):
         terminal_top(observed, 'fixed2')
+
+
+def test_seeded_alternate_replays_a_distinct_pinned_wait_schedule():
+    def rows(grant_tick):
+        return [dict(tick=tick, port=port, request=int(port == 'C'),
+                     ack=int(port == 'C' and tick == grant_tick), address=0,
+                     write=0, mask=15, data=0)
+                for tick in range(9) for port in ('C', 'D')]
+
+    assert verify_wait_samples(rows(7), 'seeded')['first_mismatch'] is None
+    assert verify_wait_samples(rows(6), 'seeded_alt')['first_mismatch'] is None
+    assert verify_wait_samples(rows(7), 'seeded_alt')['first_mismatch'] is not None
+    assert verify_wait_samples(rows(6), 'seeded')['first_mismatch'] is not None
+
+
+def test_seeded_receipt_comparator_requires_oracles_and_separates_timing():
+    saved = json.loads(gzip.decompress((ROOT /
+        'docs/p1c-act-I-sw-00-fixed2-parity-rearm-drain-logger-2026-12-13.json.gz').read_bytes()))
+    first = copy.deepcopy(saved)
+    first['wait_profile'] = 'seeded'
+    second = copy.deepcopy(first)
+    raw = 'WAIT_SAMPLE:0,C,1,0,00000000,0,f,00000000\n'
+    same = compare_seeded(first, second, raw, raw, same_seed=True)
+    assert same['passed'] and same['comparisons']['all_bus_edges_equal']
+
+    second['wait_profile'] = 'seeded_alt'
+    second['private_top_sha256'] = 'alternate-source-pin'
+    second['response_edges']['data'][0]['tick'] += 1
+    different = compare_seeded(first, second, raw,
+                               raw.replace('WAIT_SAMPLE:0', 'WAIT_SAMPLE:1'),
+                               same_seed=False)
+    assert different['passed'] and different['comparisons']['data_bus_without_tick']
+    assert not compare_seeded(first, second, raw, raw, same_seed=False)['passed']
+    second['retired_mem_writes'][0]['value'] = 'deadbeef'
+    assert not compare_seeded(first, second, raw, 'WAIT_SAMPLE:1',
+                              same_seed=False)['passed']
+    second['image_sha256'] = 'changed-input'
+    with pytest.raises(ValueError, match='pin differs'):
+        compare_seeded(first, second, raw, 'WAIT_SAMPLE:1', same_seed=False)

@@ -11,7 +11,12 @@ import hashlib
 from p1c_act_memory_map import MAPPED_MEMORY, MAPPED_TOP_SHA256
 
 
-WAIT_PROFILES = {'fixed1': 1, 'fixed2': 2, 'fixed5': 5, 'seeded': -1}
+WAIT_PROFILES = {'fixed1': 1, 'fixed2': 2, 'fixed5': 5,
+                 'seeded': -1, 'seeded_alt': -1}
+WAIT_SEEDS = {
+    'seeded': (0x6D2B79F5, 0x9E3779B9),
+    'seeded_alt': (0x31415926, 0x27182818),
+}
 
 DELAY_MEMORY = r'''
   logic [31:0] shared_words [0:131071];
@@ -139,6 +144,9 @@ def delayed_top(mapped_top: str, profile: str) -> str:
     if mapped_top.count(MAPPED_MEMORY) != 1:
         raise ValueError('expected one mapped shared RAM block')
     replacement = DELAY_MEMORY.replace('@WAIT@', str(WAIT_PROFILES[profile]))
+    if profile == 'seeded_alt':
+        replacement = replacement.replace("32'h6d2b79f5", "32'h31415926")
+        replacement = replacement.replace("32'h9e3779b9", "32'h27182818")
     return mapped_top.replace(MAPPED_MEMORY, replacement, 1)
 
 
@@ -162,9 +170,10 @@ def verify_wait_samples(samples: list[dict], profile: str) -> dict:
     """Replay the declared request/ACK schedule from every sampled clock edge."""
     if profile not in WAIT_PROFILES:
         raise ValueError('unknown ACT wait profile')
+    core_seed, data_seed = WAIT_SEEDS.get(profile, WAIT_SEEDS['seeded'])
     states = {p: {'seen': False, 'served': False, 'remaining': 0, 'fields': None,
                   'rng': seed, 'grants': 0, 'captures': 0, 'cancellations': 0}
-              for p, seed in (('C', 0x6D2B79F5), ('D', 0x9E3779B9))}
+              for p, seed in (('C', core_seed), ('D', data_seed))}
 
     def next_rng(value: int) -> int:
         value ^= (value << 13) & 0xFFFFFFFF
@@ -202,7 +211,7 @@ def verify_wait_samples(samples: list[dict], profile: str) -> dict:
         elif not state['seen'] or state['served']:
             state['seen'], state['served'], state['fields'] = True, False, fields
             state['rng'] = next_rng(state['rng'])
-            state['remaining'] = (state['rng'] % 11 if profile == 'seeded'
+            state['remaining'] = (state['rng'] % 11 if profile.startswith('seeded')
                                   else WAIT_PROFILES[profile])
             state['captures'] += 1
         elif not state['served'] and not same:
