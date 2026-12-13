@@ -1,0 +1,822 @@
+{
+  "schema": "p1d-real-core-load-store-pair-receipt/v1",
+  "foundation": "b7d6af3",
+  "attempts": [
+    {
+      "label": "first_observer_run",
+      "source_root": "/tmp/p1d-real-core-pair-1213",
+      "pair": {
+        "schema": "p1d-real-core-load-store-pair/v1",
+        "foundation": "b7d6af3",
+        "resource_gate": {
+          "mem_available_kib": 19738100,
+          "tmp_free_bytes": 14645420032
+        },
+        "program": [
+          "10000093",
+          "0000a103",
+          "0020a223",
+          "02202e23",
+          "0000006f"
+        ],
+        "expected_data_events": [
+          [
+            "read",
+            256,
+            5
+          ],
+          [
+            "write",
+            260,
+            5
+          ],
+          [
+            "write",
+            60,
+            5
+          ]
+        ],
+        "cv": {
+          "status": "signature_missing",
+          "first_mismatch": {
+            "index": 1,
+            "expected": [
+              "write",
+              260,
+              5
+            ],
+            "observed": [
+              "read",
+              260,
+              5
+            ]
+          },
+          "completion": true
+        },
+        "neo": {
+          "status": "pass",
+          "first_mismatch": null
+        },
+        "equal_outcomes": false
+      },
+      "cases": {
+        "cv": {
+          "case": "CV32E40S-SV",
+          "status": "signature_missing",
+          "resource_gate": {
+            "mem_available_kib": 19710772,
+            "tmp_free_bytes": 14645420032
+          },
+          "pins": {
+            "rv_bench_revision": "218473a77b9b0baeadc6166145465ab6386afa2c",
+            "core_revision": "9d9cae78b01a11458953133d1173c61933a2ba86",
+            "config_sha256": "a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8",
+            "historical_wrapper_sha256": "94a9c545600a457515ffde1de363e211899ce08f241d5621146a3a8f39caed84",
+            "store_response_wrapper_sha256": "a2f5c65d16837c352d3afa9313c2234713ba7605c0a3f4e172445450c16c1b82",
+            "reference_wrapper_sha256": "e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2",
+            "act_package_sha256": "0b3d677cebd54bf713769a3483589a54300a36567c73f8ed4dbb43a4c1e2a4ec",
+            "smoke_memory_sha256": "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
+            "verilator_version": "Verilator 5.054 2026-11-01 rev v5.054",
+            "verilator_executable_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+            "memory_image_sha256": "fad50ce401746303b90b24753f66530ad67d75e0417ae1911ddfee97eaa474fa"
+          },
+          "wrapper_sha256": "e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2",
+          "image_sha256": "c5769a92f0ef6ae77dfc1ea1ab242c761fb3e1d9dbbacb72842ba64205b10de3",
+          "top_sha256": "4eac913eb71c95f40e12a9d8bada610b9a523c3d01d9a8242c8d5f8d268097e1",
+          "cpp_sha256": "6be9a2f78665bb8fbd132a347218b5c5ba97ac3e1c9c7b707624a1c1f3a549e1",
+          "stage": "signature",
+          "reason": "Simulation ran but expected signature not found",
+          "events": [
+            {
+              "kind": "read",
+              "address": 256,
+              "value": 5,
+              "cycle": 26
+            },
+            {
+              "kind": "read",
+              "address": 260,
+              "value": 5,
+              "cycle": 30
+            },
+            {
+              "kind": "read",
+              "address": 60,
+              "value": 5,
+              "cycle": 32
+            }
+          ],
+          "first_mismatch": {
+            "index": 1,
+            "expected": [
+              "write",
+              260,
+              5
+            ],
+            "observed": [
+              "read",
+              260,
+              5
+            ]
+          },
+          "completion": true,
+          "scratch_bytes": 179471397,
+          "calls": [
+            {
+              "argv": [
+                "verilator",
+                "--cc",
+                "--exe",
+                "--build",
+                "--trace",
+                "--no-assert",
+                "--timing",
+                "--bbox-unsup",
+                "-Wno-fatal",
+                "-DSIMULATION",
+                "-DSYNTHESIS",
+                "-DSYNTH",
+                "-DEN_EXCEPT",
+                "-DEN_RVZICSR",
+                "-Wall",
+                "-Wno-PROCASSWIRE",
+                "-Wno-UNOPTFLAT",
+                "-Wno-IMPLICIT",
+                "-Wno-TIMESCALEMOD",
+                "-Wno-UNUSED",
+                "-Wno-EOFNEWLINE",
+                "-Wno-DECLFILENAME",
+                "-Wno-DEFOVERRIDE",
+                "-Wno-PINCONNECTEMPTY",
+                "-Wno-PINMISSING",
+                "-Wno-WIDTHEXPAND",
+                "-Wno-IMPLICITSTATIC",
+                "-Wno-MODDUP",
+                "-Wno-style",
+                "-Wno-BLKANDNBLK",
+                "-Wno-SYMRSVDWORD",
+                "-Wno-STMTDLY",
+                "-Wno-SELRANGE",
+                "--top-module",
+                "verification_top",
+                "--quiet",
+                "--Mdir",
+                "build",
+                "/tmp/p1d-real-core-pair-1213/cv/internal/soc_main.cpp",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/include/cv32e40s_pkg.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv/cv32e40s_sim_sffs.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv/cv32e40s_sim_clock_gate.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv/cv32e40s_sim_sffr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_csr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_core.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_if_c_obi.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alert.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_controller.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_cs_registers.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_ex_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_id_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_if_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_int_controller.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_load_store_unit.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_register_file_wrapper.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_sleep_unit.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_wb_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alu.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_compressed_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_controller_bypass.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_controller_fsm.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_debug_triggers.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_div.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_dummy_instr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_instr_obi_interface.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_lfsr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_mpu.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_mult.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pc_check.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pc_target.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_prefetch_unit.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_sequencer.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_wpt.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alignment_buffer.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alu_b_cpop.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_data_obi_interface.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_ff_one.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_i_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_lsu_response_filter.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_m_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_obi_integrity_fifo.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pma.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pmp.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_prefetcher.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_register_file.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_register_file_ecc.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_write_buffer.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_rchk_check.sv",
+                "/tmp/p1d-real-core-pair-1213/cv/build/verification_top.sv",
+                "/tmp/p1d-real-core-pair-1213/cv/cv32e40s.sv",
+                "/tmp/p1d-real-core-pair-1213/cv/build/memory.sv",
+                "/tmp/p1d-real-core-pair-1213/cv/internal/axi4_to_wishbone.sv",
+                "/tmp/p1d-real-core-pair-1213/cv/internal/axi4lite_to_wishbone.sv",
+                "/tmp/p1d-real-core-pair-1213/cv/internal/ahblite_to_wishbone.sv",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/include",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl",
+                "-I/tmp/p1d-real-core-pair-1213/cv",
+                "-CFLAGS",
+                "-std=c++17",
+                "-DENABLE_SECOND_MEMORY",
+                "-DRVBENCH_DATA_MEM_WIDTH=32"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-1213/cv/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "16068149b56d9e5226485451ef03fd9a66b094fdc6a6db839aa086b21486379f",
+              "stdout_bytes": 0,
+              "stderr_bytes": 8789
+            },
+            {
+              "argv": [
+                "/tmp/p1d-real-core-pair-1213/cv/build/build/Vverification_top",
+                "+MEMORY_HEX=/tmp/p1d-real-core-pair-1213/cv/internal/memory.hex"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-1213/cv/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "3e193ae75617d6b1f59fb365b41e16545697ef797199af8a0734d3ea684c7711",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 121,
+              "stderr_bytes": 0
+            }
+          ],
+          "checkpoint_sha256": "ad7b24dd61456dd83bd87ab593378986f21719bad47d358fc86c3782b5e98869"
+        },
+        "neo": {
+          "case": "NEORV32-VHDL",
+          "status": "pass",
+          "pins": {
+            "foundation": "9b5c5bd",
+            "source_revision": "352535060d629fe2d268020e85b7959b83774581",
+            "input_hashes": {
+              "/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/neorv32.json": "9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba",
+              "/tmp/wrapper-p1d-real-core-parity-1213/tests/fixtures/p4c_neorv32_selected_wrapper.vhd": "64493e3971552f754a24c9d9334aef64a1d9127ef711342af9586e7f1d5fcc1c",
+              "/tmp/wrapper-p1d-real-core-parity-1213/internal/memory.vhd": "6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4",
+              "/tmp/wrapper-p1d-real-core-parity-1213/internal/verification_top.vhd": "08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc",
+              "/tmp/wrapper-p1d-real-core-parity-1213/internal/verification_tb.vhd": "953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5",
+              "/usr/bin/ghdl": "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd": "16440c28c8d9f2757416d5d6ac78b60b752241a551c90a64cb9fa8629b310b8c",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd": "fa0ef9e858b9d5a425a697f9f828ba094b1633076d704a3e484e407495b5cd10",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd": "cd644853bda68a589f1ae22400bc7385800fb0252be15fa5117bc5d2eb4dfdca",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_frontend.vhd": "3756b69899f0f0c78a8dbbcc9b7d207b83f5cbdf7991874af043423e09ae6af1",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_control.vhd": "69c17fe9df38ca7a3734634ee751cca9845dab769cc0d214eb5addfc21e88b03",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_hwtrig.vhd": "8c06b9caadfe0049d884fdfb425c8523dfd67e2babd19de534bdd22e337f7ada",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_counters.vhd": "007be17435f40e1e881e4e0e6400c1e08fb825e37eb10e9e6c2358a0c8b760e8",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_regfile.vhd": "8436d9fad7e823b5d9f187fb18fd65dbfd5361fb9d426c019b179053764fdce0",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_shifter.vhd": "b803e98c6a30276d8c970ed95cecaf635152cc635159d540a4d47323395a8b2b",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_muldiv.vhd": "b87d6d2c3a6fb2c42d90e24dcd8596d582936fcda2b10a60a08c5cca2c70fc43",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_bitmanip.vhd": "5378d28b3ab915e66ab9f79cb326e559c04b2687bfd6747cbb4d241b96a04e7f",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_fpu.vhd": "52d7043ece993e6d9154d617ef96e54636046fffcfcb18f6d4c0499bc6a6f940",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cfu.vhd": "5a9bcfdf942defd8736a2069f0ca652d15bce490a248938bd930b2d3fc13ed48",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cond.vhd": "29a58618a672a557c6eb5e6778400b19cc443cab5d78f7c4cba006c3ccc044b7",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_crypto.vhd": "7e3e8d1044b1e33d5d5589183fa1b77075f8a722365e5e8627b6691be828b6e8",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu.vhd": "827b59cec1abb6ec86e4bebc8b144b4e32cca5a55af58d01e641f538e7e50c09",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_lsu.vhd": "1c793d3dfe170c4a9ad87e1d1abbce4b0aca8ba398eac73d2fc281aeb7014959",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_pmp.vhd": "4ae08a16d576040953d581547dc4f880eab08c98ad5d8db10e4676da4ad42e8c",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd": "d0fe98f6fc36eb96efca12983707b997590c904a8c3eb20e14cb3c28e02f6567",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd": "2a87a5b55fad502828ba0d20e27629890c9814681223922d9ff1f04b1f3f8ee0"
+            },
+            "generic_actuals": 47,
+            "connections": 13
+          },
+          "resource_gate": {
+            "mem_available_kib": 19310864,
+            "tmp_free_bytes": 14465605632
+          },
+          "image_sha256": "62fbdddc2cad5d81e4e1d1366038a2dcbf6ea7f9d2d0a891ada8adc1315739f9",
+          "data_image_sha256": "3c1e6ecae05d258f321f8a2659121e96e1fb87aae216bf7a34c42a4cdcdb06f3",
+          "stage": "signature",
+          "reason": "VHDL signature found (smoke-only/signature-only); not behavioral validation.",
+          "events": [
+            {
+              "kind": "read",
+              "address": 256,
+              "value": 5,
+              "time_fs": 125000000
+            },
+            {
+              "kind": "write",
+              "address": 260,
+              "value": 5,
+              "time_fs": 185000000
+            },
+            {
+              "kind": "write",
+              "address": 60,
+              "value": 5,
+              "time_fs": 245000000
+            }
+          ],
+          "first_mismatch": null,
+          "vcd_sha256": "1f8ebe2c4c6cbd6ec96721750813a86602461f9d402d0a5b45b2408a4d88de08",
+          "scratch_bytes": 69898,
+          "calls": [
+            {
+              "argv": [
+                "ghdl",
+                "-i",
+                "--std=08",
+                "--work=neorv32",
+                "--workdir=/tmp/p1d-real-core-pair-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-1213/neo/build",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_frontend.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_control.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_hwtrig.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_counters.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_regfile.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_shifter.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_muldiv.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_bitmanip.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_fpu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cfu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cond.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_crypto.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_lsu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_pmp.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 0,
+              "stderr_bytes": 0
+            },
+            {
+              "argv": [
+                "ghdl",
+                "-i",
+                "--std=08",
+                "--work=work",
+                "--workdir=/tmp/p1d-real-core-pair-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-1213/neo/build",
+                "/tmp/wrapper-p1d-real-core-parity-1213/tests/fixtures/p4c_neorv32_selected_wrapper.vhd",
+                "/tmp/wrapper-p1d-real-core-parity-1213/internal/memory.vhd",
+                "/tmp/p1d-real-core-pair-1213/neo/build/verification_top.vhd",
+                "/tmp/p1d-real-core-pair-1213/neo/build/verification_tb.vhd"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 0,
+              "stderr_bytes": 0
+            },
+            {
+              "argv": [
+                "ghdl",
+                "-m",
+                "--std=08",
+                "--work=work",
+                "--workdir=/tmp/p1d-real-core-pair-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-1213/neo/build",
+                "verification_tb"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "89376ebb3739bd91c5702b7aa275ed4b5c5ce098dbe275295a671be6415fdfd3",
+              "stdout_bytes": 0,
+              "stderr_bytes": 190
+            },
+            {
+              "argv": [
+                "ghdl",
+                "-r",
+                "--std=08",
+                "--work=work",
+                "--workdir=/tmp/p1d-real-core-pair-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-1213/neo/build",
+                "verification_tb",
+                "--vcd=/tmp/p1d-real-core-pair-1213/neo/build/build/top.vcd"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "a4471c8dd99c673de62b8d686acdf5cf16b6d9c10813f0c9dc5341f3c72dbd7c",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 1562,
+              "stderr_bytes": 0
+            }
+          ],
+          "checkpoint_sha256": "cdd98b033b6373a1806155a65fc87a3eb195edad100d26cdb823fade3cbb5986"
+        }
+      }
+    },
+    {
+      "label": "corrected_retry",
+      "source_root": "/tmp/p1d-real-core-pair-retry-1213",
+      "pair": {
+        "schema": "p1d-real-core-load-store-pair/v1",
+        "foundation": "b7d6af3",
+        "resource_gate": {
+          "mem_available_kib": 19594580,
+          "tmp_free_bytes": 14465511424
+        },
+        "program": [
+          "10000093",
+          "0000a103",
+          "0020a223",
+          "02202e23",
+          "0000006f"
+        ],
+        "expected_data_events": [
+          [
+            "read",
+            256,
+            5
+          ],
+          [
+            "write",
+            260,
+            5
+          ],
+          [
+            "write",
+            60,
+            5
+          ]
+        ],
+        "cv": {
+          "status": "pass",
+          "first_mismatch": null,
+          "completion": true
+        },
+        "neo": {
+          "status": "pass",
+          "first_mismatch": null
+        },
+        "equal_outcomes": true
+      },
+      "cases": {
+        "cv": {
+          "case": "CV32E40S-SV",
+          "status": "pass",
+          "resource_gate": {
+            "mem_available_kib": 19579384,
+            "tmp_free_bytes": 14465511424
+          },
+          "pins": {
+            "rv_bench_revision": "218473a77b9b0baeadc6166145465ab6386afa2c",
+            "core_revision": "9d9cae78b01a11458953133d1173c61933a2ba86",
+            "config_sha256": "a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8",
+            "historical_wrapper_sha256": "94a9c545600a457515ffde1de363e211899ce08f241d5621146a3a8f39caed84",
+            "store_response_wrapper_sha256": "a2f5c65d16837c352d3afa9313c2234713ba7605c0a3f4e172445450c16c1b82",
+            "reference_wrapper_sha256": "e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2",
+            "act_package_sha256": "0b3d677cebd54bf713769a3483589a54300a36567c73f8ed4dbb43a4c1e2a4ec",
+            "smoke_memory_sha256": "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
+            "verilator_version": "Verilator 5.054 2026-11-01 rev v5.054",
+            "verilator_executable_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+            "memory_image_sha256": "fad50ce401746303b90b24753f66530ad67d75e0417ae1911ddfee97eaa474fa"
+          },
+          "wrapper_sha256": "e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2",
+          "image_sha256": "c5769a92f0ef6ae77dfc1ea1ab242c761fb3e1d9dbbacb72842ba64205b10de3",
+          "top_sha256": "4eac913eb71c95f40e12a9d8bada610b9a523c3d01d9a8242c8d5f8d268097e1",
+          "cpp_sha256": "6d323260e55732058ce928935561a08a9bd044259331e36c21551c0521200af6",
+          "stage": "runtime",
+          "reason": "Signature found (smoke-only/signature-only); trace-level validation not satisfied; not protocol validation.",
+          "events": [
+            {
+              "kind": "read",
+              "address": 256,
+              "value": 5,
+              "cycle": 26
+            },
+            {
+              "kind": "write",
+              "address": 260,
+              "value": 5,
+              "cycle": 30
+            },
+            {
+              "kind": "write",
+              "address": 60,
+              "value": 5,
+              "cycle": 32
+            }
+          ],
+          "first_mismatch": null,
+          "completion": true,
+          "scratch_bytes": 179471938,
+          "calls": [
+            {
+              "argv": [
+                "verilator",
+                "--cc",
+                "--exe",
+                "--build",
+                "--trace",
+                "--no-assert",
+                "--timing",
+                "--bbox-unsup",
+                "-Wno-fatal",
+                "-DSIMULATION",
+                "-DSYNTHESIS",
+                "-DSYNTH",
+                "-DEN_EXCEPT",
+                "-DEN_RVZICSR",
+                "-Wall",
+                "-Wno-PROCASSWIRE",
+                "-Wno-UNOPTFLAT",
+                "-Wno-IMPLICIT",
+                "-Wno-TIMESCALEMOD",
+                "-Wno-UNUSED",
+                "-Wno-EOFNEWLINE",
+                "-Wno-DECLFILENAME",
+                "-Wno-DEFOVERRIDE",
+                "-Wno-PINCONNECTEMPTY",
+                "-Wno-PINMISSING",
+                "-Wno-WIDTHEXPAND",
+                "-Wno-IMPLICITSTATIC",
+                "-Wno-MODDUP",
+                "-Wno-style",
+                "-Wno-BLKANDNBLK",
+                "-Wno-SYMRSVDWORD",
+                "-Wno-STMTDLY",
+                "-Wno-SELRANGE",
+                "--top-module",
+                "verification_top",
+                "--quiet",
+                "--Mdir",
+                "build",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/internal/soc_main.cpp",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/include/cv32e40s_pkg.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv/cv32e40s_sim_sffs.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv/cv32e40s_sim_clock_gate.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv/cv32e40s_sim_sffr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_csr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_core.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_if_c_obi.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alert.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_controller.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_cs_registers.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_ex_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_id_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_if_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_int_controller.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_load_store_unit.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_register_file_wrapper.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_sleep_unit.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_wb_stage.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alu.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_compressed_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_controller_bypass.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_controller_fsm.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_debug_triggers.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_div.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_dummy_instr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_instr_obi_interface.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_lfsr.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_mpu.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_mult.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pc_check.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pc_target.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_prefetch_unit.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_sequencer.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_wpt.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alignment_buffer.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_alu_b_cpop.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_data_obi_interface.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_ff_one.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_i_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_lsu_response_filter.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_m_decoder.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_obi_integrity_fifo.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pma.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_pmp.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_prefetcher.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_register_file.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_register_file_ecc.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_write_buffer.sv",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/cv32e40s_rchk_check.sv",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/build/verification_top.sv",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/cv32e40s.sv",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/build/memory.sv",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/internal/axi4_to_wishbone.sv",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/internal/axi4lite_to_wishbone.sv",
+                "/tmp/p1d-real-core-pair-retry-1213/cv/internal/ahblite_to_wishbone.sv",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl/include",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/bhv",
+                "-I/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s/rtl",
+                "-I/tmp/p1d-real-core-pair-retry-1213/cv",
+                "-CFLAGS",
+                "-std=c++17",
+                "-DENABLE_SECOND_MEMORY",
+                "-DRVBENCH_DATA_MEM_WIDTH=32"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-retry-1213/cv/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "16068149b56d9e5226485451ef03fd9a66b094fdc6a6db839aa086b21486379f",
+              "stdout_bytes": 0,
+              "stderr_bytes": 8789
+            },
+            {
+              "argv": [
+                "/tmp/p1d-real-core-pair-retry-1213/cv/build/build/Vverification_top",
+                "+MEMORY_HEX=/tmp/p1d-real-core-pair-retry-1213/cv/internal/memory.hex"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-retry-1213/cv/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "401b42348c8e95835557c456fdcb99c8e496bdf0b080b85bc82cc9e9f4111ca9",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 146,
+              "stderr_bytes": 0
+            }
+          ],
+          "checkpoint_sha256": "ae5b8ec0639086602c4168ee81d25f1d94cc8135a2c43db74c3317c581e1a205"
+        },
+        "neo": {
+          "case": "NEORV32-VHDL",
+          "status": "pass",
+          "pins": {
+            "foundation": "9b5c5bd",
+            "source_revision": "352535060d629fe2d268020e85b7959b83774581",
+            "input_hashes": {
+              "/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/neorv32.json": "9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba",
+              "/tmp/wrapper-p1d-real-core-parity-1213/tests/fixtures/p4c_neorv32_selected_wrapper.vhd": "64493e3971552f754a24c9d9334aef64a1d9127ef711342af9586e7f1d5fcc1c",
+              "/tmp/wrapper-p1d-real-core-parity-1213/internal/memory.vhd": "6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4",
+              "/tmp/wrapper-p1d-real-core-parity-1213/internal/verification_top.vhd": "08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc",
+              "/tmp/wrapper-p1d-real-core-parity-1213/internal/verification_tb.vhd": "953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5",
+              "/usr/bin/ghdl": "6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd": "16440c28c8d9f2757416d5d6ac78b60b752241a551c90a64cb9fa8629b310b8c",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd": "fa0ef9e858b9d5a425a697f9f828ba094b1633076d704a3e484e407495b5cd10",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd": "cd644853bda68a589f1ae22400bc7385800fb0252be15fa5117bc5d2eb4dfdca",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_frontend.vhd": "3756b69899f0f0c78a8dbbcc9b7d207b83f5cbdf7991874af043423e09ae6af1",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_control.vhd": "69c17fe9df38ca7a3734634ee751cca9845dab769cc0d214eb5addfc21e88b03",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_hwtrig.vhd": "8c06b9caadfe0049d884fdfb425c8523dfd67e2babd19de534bdd22e337f7ada",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_counters.vhd": "007be17435f40e1e881e4e0e6400c1e08fb825e37eb10e9e6c2358a0c8b760e8",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_regfile.vhd": "8436d9fad7e823b5d9f187fb18fd65dbfd5361fb9d426c019b179053764fdce0",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_shifter.vhd": "b803e98c6a30276d8c970ed95cecaf635152cc635159d540a4d47323395a8b2b",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_muldiv.vhd": "b87d6d2c3a6fb2c42d90e24dcd8596d582936fcda2b10a60a08c5cca2c70fc43",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_bitmanip.vhd": "5378d28b3ab915e66ab9f79cb326e559c04b2687bfd6747cbb4d241b96a04e7f",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_fpu.vhd": "52d7043ece993e6d9154d617ef96e54636046fffcfcb18f6d4c0499bc6a6f940",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cfu.vhd": "5a9bcfdf942defd8736a2069f0ca652d15bce490a248938bd930b2d3fc13ed48",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cond.vhd": "29a58618a672a557c6eb5e6778400b19cc443cab5d78f7c4cba006c3ccc044b7",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_crypto.vhd": "7e3e8d1044b1e33d5d5589183fa1b77075f8a722365e5e8627b6691be828b6e8",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu.vhd": "827b59cec1abb6ec86e4bebc8b144b4e32cca5a55af58d01e641f538e7e50c09",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_lsu.vhd": "1c793d3dfe170c4a9ad87e1d1abbce4b0aca8ba398eac73d2fc281aeb7014959",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_pmp.vhd": "4ae08a16d576040953d581547dc4f880eab08c98ad5d8db10e4676da4ad42e8c",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd": "d0fe98f6fc36eb96efca12983707b997590c904a8c3eb20e14cb3c28e02f6567",
+              "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd": "2a87a5b55fad502828ba0d20e27629890c9814681223922d9ff1f04b1f3f8ee0"
+            },
+            "generic_actuals": 47,
+            "connections": 13
+          },
+          "resource_gate": {
+            "mem_available_kib": 18841184,
+            "tmp_free_bytes": 14285746176
+          },
+          "image_sha256": "62fbdddc2cad5d81e4e1d1366038a2dcbf6ea7f9d2d0a891ada8adc1315739f9",
+          "data_image_sha256": "3c1e6ecae05d258f321f8a2659121e96e1fb87aae216bf7a34c42a4cdcdb06f3",
+          "stage": "signature",
+          "reason": "VHDL signature found (smoke-only/signature-only); not behavioral validation.",
+          "events": [
+            {
+              "kind": "read",
+              "address": 256,
+              "value": 5,
+              "time_fs": 125000000
+            },
+            {
+              "kind": "write",
+              "address": 260,
+              "value": 5,
+              "time_fs": 185000000
+            },
+            {
+              "kind": "write",
+              "address": 60,
+              "value": 5,
+              "time_fs": 245000000
+            }
+          ],
+          "first_mismatch": null,
+          "vcd_sha256": "ddefb8c05c313cef7e139d6253079d67f117e75d7567c2b274ca95fac0544785",
+          "scratch_bytes": 69928,
+          "calls": [
+            {
+              "argv": [
+                "ghdl",
+                "-i",
+                "--std=08",
+                "--work=neorv32",
+                "--workdir=/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_frontend.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_control.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_hwtrig.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_counters.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_regfile.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_shifter.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_muldiv.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_bitmanip.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_fpu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cfu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_cond.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu_crypto.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_alu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_lsu.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_pmp.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd",
+                "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-retry-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 0,
+              "stderr_bytes": 0
+            },
+            {
+              "argv": [
+                "ghdl",
+                "-i",
+                "--std=08",
+                "--work=work",
+                "--workdir=/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "/tmp/wrapper-p1d-real-core-parity-1213/tests/fixtures/p4c_neorv32_selected_wrapper.vhd",
+                "/tmp/wrapper-p1d-real-core-parity-1213/internal/memory.vhd",
+                "/tmp/p1d-real-core-pair-retry-1213/neo/build/verification_top.vhd",
+                "/tmp/p1d-real-core-pair-retry-1213/neo/build/verification_tb.vhd"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-retry-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 0,
+              "stderr_bytes": 0
+            },
+            {
+              "argv": [
+                "ghdl",
+                "-m",
+                "--std=08",
+                "--work=work",
+                "--workdir=/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "verification_tb"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-retry-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "89376ebb3739bd91c5702b7aa275ed4b5c5ce098dbe275295a671be6415fdfd3",
+              "stdout_bytes": 0,
+              "stderr_bytes": 190
+            },
+            {
+              "argv": [
+                "ghdl",
+                "-r",
+                "--std=08",
+                "--work=work",
+                "--workdir=/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "-P/tmp/p1d-real-core-pair-retry-1213/neo/build",
+                "verification_tb",
+                "--vcd=/tmp/p1d-real-core-pair-retry-1213/neo/build/build/top.vcd"
+              ],
+              "cwd": "/tmp/p1d-real-core-pair-retry-1213/neo/build",
+              "timeout": 120,
+              "returncode": 0,
+              "stdout_sha256": "700e92d26910ff20d23181e4ca27dddca81fda7a8de5efdf1203a75e5bfbd14e",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stdout_bytes": 1568,
+              "stderr_bytes": 0
+            }
+          ],
+          "checkpoint_sha256": "c9ce34b2893ac0ecc0fbc74dbbc9c096a15f3fdcd54a735f505c8dd4c10bcede"
+        }
+      }
+    }
+  ]
+}
