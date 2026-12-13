@@ -415,6 +415,12 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             paths = self._setup(root)
+            paths['wrapper'].write_text(
+                'module processorci_top(\n'
+                '  output logic [7:0] data_mem_sel,\n'
+                '  output logic [63:0] data_mem_data_out,\n'
+                '  input logic [63:0] data_mem_data_in\n'
+                '); endmodule\n')
             result, run = self._capture(
                 paths, simulation_mode="strict", second_memory=True,
                 data_memory_width=64,
