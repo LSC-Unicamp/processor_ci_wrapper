@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from p1c_act_isw_case_oracle import assess as assess_isw
+from p1c_act_isw_sail_body import compare_body as compare_isw_body
 from p1c_t06_sail_body_oracle import assess as assess_t06
 
 
@@ -69,6 +70,21 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
                 'tests/fixtures/p1c_act_isw_per_case_expectation.json').read_bytes())
             oracle = assess_isw(expectation, package, sail, assembly,
                                 manifest_bytes, receipt_bytes, source_root)
+            if oracle['status'] == 'directed_saved':
+                compressed = (source_root /
+                    'docs/p1c-act-I-sw-sail-body-trace-2026-12-13.gz').read_bytes()
+                if _sha(compressed) != '09ae32255a8d50adcd7d4d12cacc69b91c8327bd78e81a0058b162b1d718f606':
+                    return _outcome(name, 'failed', 'pinned independent Sail trace changed',
+                                    receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
+                trace = gzip.decompress(compressed)
+                if _sha(trace) != 'ecd07488a26457aaa77509394c2613906ddd1be5073e120de22f7789a72bf752':
+                    return _outcome(name, 'failed', 'raw independent Sail trace changed',
+                                    receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
+                body = compare_isw_body(receipt, trace.decode())
+                oracle['independent_sail_body'] = body
+                if body['first_mismatch'] is not None:
+                    return _outcome(name, 'failed', 'independent Sail I-sw body differs',
+                                    receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
         else:
             fixture = json.loads(gzip.decompress((source_root /
                 'tests/fixtures/p1c_t06_sail_body_pcs.json.gz').read_bytes()))

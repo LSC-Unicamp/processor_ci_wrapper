@@ -29,6 +29,9 @@ def test_each_selected_case_has_one_pinned_directed_receipt_and_two_stages():
         assert result['receipt_sha256'] == hashlib.sha256(receipt.read_bytes()).hexdigest()
         assert result['first_failure'] is None
         assert result['oracle']['status'] == 'directed_saved'
+        if name == 'I-sw-00':
+            assert result['oracle']['independent_sail_body'] == {
+                'body_instructions': 1087, 'body_stores': 97, 'first_mismatch': None}
         assert [row['stage'] for row in result['stages']] == ['compile', 'run']
         assert [row['returncode'] for row in result['stages']] == [0, 0]
         assert all(row['argv'] for row in result['stages'])
