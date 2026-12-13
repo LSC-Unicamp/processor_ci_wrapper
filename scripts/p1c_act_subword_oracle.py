@@ -41,9 +41,9 @@ def compare_subword_loads(retired: list[dict], rows: list[dict],
         if offset + size > 4:
             reason = 'split_load_not_qualified'
         elif (row['order'] != entry['order'] or row['slot'] != 0 or
-              row['mask'] != ((1 << size) - 1) << offset or
-              edge['address'] != (address & ~3) or
-              edge['mask'] != row['mask']):
+              row['mask'] != ((1 << size) - 1) or
+              edge['address'] != address or
+              edge['mask'] != row['mask'] << offset):
             reason = 'load_address_or_mask'
         else:
             value = (edge['rdata'] >> (8 * offset)) & ((1 << (8 * size)) - 1)

@@ -24,7 +24,8 @@ DATA read edges.
 
 The private result oracle requires one accepted DATA read response for each
 nontrapping retired load and one matching RVFI read record in order. It
-checks aligned word address and lane mask, then derives LB/LH signed or
+checks the effective byte address, unshifted RVFI read mask and lane-shifted
+DATA select, then derives LB/LH signed or
 LBU/LHU unsigned register data from the accepted response word; LW is
 included for helper loads. Register x0 remains zero. The existing image
 replay independently checks each accepted response against initial RAM and
