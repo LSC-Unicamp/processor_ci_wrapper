@@ -1,5 +1,12 @@
 # P1-C frozen-clause decision — 2026-12-13
 
+**Scope update:** The user clarified that ACT belongs to the later
+ProcessorCI Tests integration. The ACT analysis below is retained as a
+historical checkpoint, but its proposed ACT candidate matrix is not the
+Phase 1 closure path. P1-C will be reassessed against small deterministic
+Wrapper workloads with independent response and final-state checks, as
+required by the unchanged §1C and M1 criteria.
+
 **Decision: Open.** This review applies the original Phase 1 §1C and M1
 wording, the frozen P1-C row in `active-phase0-1-2-4-freeze-ledger.md`, and
 the accepted selected 32-bit receipts. It adds no criterion or checklist row.
