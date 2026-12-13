@@ -18,7 +18,7 @@ MEMORY = ROOT / "internal/memory.hex"
 PINS = {
     FIXTURE: "167a167327618feb215a604933595739a0da1dd1278d4179d8949986897b91ab",
     MEMORY: "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
-    ROOT / "internal/memory.vhd": "78665abcab877a986ff0c30c1acdc6ca575971a9e893962495bfd8910fc8003d",
+    ROOT / "internal/memory.vhd": "6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4",
     ROOT / "internal/verification_top.vhd": "08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc",
     ROOT / "internal/verification_tb.vhd": "953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5",
 }
