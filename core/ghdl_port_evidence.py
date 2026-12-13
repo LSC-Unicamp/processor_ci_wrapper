@@ -50,7 +50,7 @@ def observe_vhdl_top(
     """Observe one named entity; every generic and role requires caller input."""
     if protocol is None:
         return PortEvidence("unknown", "Caller must select a protocol.")
-    if protocol != "wishbone-classic":
+    if protocol not in ("wishbone-classic", "unclassified"):
         return PortEvidence("unsupported", f"Protocol {protocol!r} is unsupported.")
     if not isinstance(top, str) or not _IDENTIFIER.fullmatch(top):
         return PortEvidence("unsupported", "Top must be a VHDL identifier.")
@@ -158,6 +158,8 @@ def observe_vhdl_top(
         ports: list[PortSpec] = []
         for port in actual:
             role = given_roles.get(port.name.casefold())
+            if role is None and protocol == "unclassified":
+                role = "other"
             if role is None:
                 return PortEvidence("unknown", f"Port {port.name!r}: explicit role is missing.", argv=tuple(commands), sources=paths)
             if not isinstance(role, str) or role not in _ROLES:

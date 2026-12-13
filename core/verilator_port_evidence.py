@@ -53,10 +53,14 @@ def observe_sv_top(
     parameter_overrides: Mapping[str, int] | None = None,
     timeout: float = 30,
 ) -> PortEvidence:
-    """Observe the named SystemVerilog top; never infer protocol or port roles."""
+    """Observe the named SystemVerilog top; never infer protocol or port roles.
+
+    ``unclassified`` is a port-only observation for a separate detector. It
+    cannot enter the direct Wishbone connection-plan validator.
+    """
     if protocol is None:
         return PortEvidence("unknown", "Caller must select a protocol.")
-    if protocol != "wishbone-classic":
+    if protocol not in ("wishbone-classic", "unclassified"):
         return PortEvidence("unsupported", f"Protocol {protocol!r} is unsupported.")
     if not isinstance(top, str) or not _IDENTIFIER.fullmatch(top):
         return PortEvidence("unsupported", "Top must be an HDL identifier.")
@@ -163,6 +167,8 @@ def observe_sv_top(
             else:
                 return PortEvidence("unsupported", f"Port {name!r}: unresolved packed range {packed_range!r}.", argv=argv)
             role = roles.get(name) if roles is not None else None
+            if role is None and protocol == "unclassified":
+                role = "other"
             if role is None:
                 return PortEvidence("unknown", f"Port {name!r}: explicit role is missing.", argv=argv)
             if not isinstance(role, str) or role not in _ROLES:

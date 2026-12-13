@@ -1,0 +1,119 @@
+"""Finite protocol recognition over selected-top HDL tool port evidence.
+
+This module does not select connections, infer roles, or infer backing memory.
+Names are recognized only with a complete direction and width signature.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+import re
+
+from core.ghdl_port_evidence import PortEvidence as VhdlPortEvidence
+from core.interface_plan import InterfaceSpec, PortSpec
+from core.verilator_port_evidence import PortEvidence as SvPortEvidence, _hash_regular_source
+
+
+@dataclass(frozen=True)
+class ProtocolDetection:
+    status: str
+    protocol: str | None
+    profile: str | None
+    reason: str
+
+
+def _pins(rows: tuple[tuple[str, str, int], ...]) -> dict[str, tuple[str, int]]:
+    return {name.casefold(): (direction, width) for name, direction, width in rows}
+
+
+# These are bounded 32-bit *core-master* signatures. They are not claims about
+# the opposite adapter-slave direction or arbitrary vendor naming conventions.
+_PROFILES = {
+    "wishbone-classic-master32": ("wishbone-classic", _pins((
+        ("cyc_o", "output", 1), ("stb_o", "output", 1),
+        ("we_o", "output", 1), ("sel_o", "output", 4),
+        ("addr_o", "output", 32), ("wdata_o", "output", 32),
+        ("ack_i", "input", 1), ("rdata_i", "input", 32),
+    ))),
+    "axi4lite-master32": ("axi4-lite", _pins((
+        ("AWADDR", "output", 32), ("AWPROT", "output", 3),
+        ("AWVALID", "output", 1), ("AWREADY", "input", 1),
+        ("WDATA", "output", 32), ("WSTRB", "output", 4),
+        ("WVALID", "output", 1), ("WREADY", "input", 1),
+        ("BRESP", "input", 2), ("BVALID", "input", 1),
+        ("BREADY", "output", 1), ("ARADDR", "output", 32),
+        ("ARPROT", "output", 3), ("ARVALID", "output", 1),
+        ("ARREADY", "input", 1), ("RDATA", "input", 32),
+        ("RRESP", "input", 2), ("RVALID", "input", 1),
+        ("RREADY", "output", 1),
+    ))),
+    "ahblite-master32": ("ahb-lite", _pins((
+        ("HADDR", "output", 32), ("HTRANS", "output", 2),
+        ("HWRITE", "output", 1), ("HSIZE", "output", 3),
+        ("HWDATA", "output", 32), ("HRDATA", "input", 32),
+        ("HREADY", "input", 1), ("HRESP", "input", 2),
+    ))),
+}
+_AXI_BURST_NAMES = frozenset(name.casefold() for name in
+                             ("AWLEN", "AWSIZE", "AWBURST", "WLAST",
+                              "ARLEN", "ARSIZE", "ARBURST", "RLAST"))
+
+
+def detect_observed_protocol(
+    observation: SvPortEvidence | VhdlPortEvidence,
+) -> ProtocolDetection:
+    """Recognize only complete, fresh selected-top port signatures.
+
+    The returned protocol is classification evidence, never a connection plan.
+    A custom interface has no automatic supported-profile mapping.
+    """
+    def result(status: str, reason: str, protocol: str | None = None,
+               profile: str | None = None) -> ProtocolDetection:
+        return ProtocolDetection(status, protocol, profile, reason)
+
+    if not isinstance(observation, (SvPortEvidence, VhdlPortEvidence)):
+        return result("unsupported", "Expected selected Verilator or GHDL port evidence.")
+    if observation.status != "ok":
+        status = observation.status if observation.status in {"unknown", "unsupported", "error"} else "unsupported"
+        return result(status, f"Selected-top observation: {observation.reason}")
+    spec = observation.interface
+    if not isinstance(spec, InterfaceSpec) or spec.protocol != "unclassified" or not isinstance(spec.ports, tuple):
+        return result("unsupported", "Protocol detection requires port-only unclassified evidence.")
+    hashes = observation.source_hashes
+    if not observation.argv or not hashes:
+        return result("unknown", "Selected-top tool command or source pins are missing.")
+    if isinstance(observation, VhdlPortEvidence) and tuple(path for path, _ in hashes) != observation.sources:
+        return result("unsupported", "VHDL selected sources differ from source pins.")
+    try:
+        for path, digest in hashes:
+            command_has_path = (path in observation.argv if isinstance(observation, SvPortEvidence)
+                                else any(path in command for command in observation.argv))
+            if (not isinstance(path, str) or not Path(path).is_absolute()
+                    or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                    or not command_has_path or _hash_regular_source(Path(path)) != digest):
+                return result("unknown", "Selected-top source pin is stale or malformed.")
+    except (OSError, TypeError, ValueError):
+        return result("unknown", "Selected-top source pin is stale or malformed.")
+
+    actual: dict[str, tuple[str, int]] = {}
+    for port in spec.ports:
+        if (not isinstance(port, PortSpec) or not isinstance(port.name, str)
+                or port.name.casefold() in actual or port.direction not in {"input", "output"}
+                or type(port.width) is not int or port.width <= 0):
+            return result("unsupported", "Selected-top port metadata is malformed or duplicated.")
+        actual[port.name.casefold()] = (port.direction, port.width)
+
+    present = set(actual)
+    families = [(name, protocol, pins) for name, (protocol, pins) in _PROFILES.items()
+                if present & pins.keys()]
+    if len(families) > 1:
+        return result("ambiguous", "Selected top contains pins from multiple bus families.")
+    if not families:
+        return result("unknown", "No supported protocol signature is visible; custom remains unclassified.")
+    name, protocol, pins = families[0]
+    if not pins.keys() <= present:
+        return result("unknown", f"Incomplete {name} signature; no protocol selected.")
+    if any(actual[pin] != expected for pin, expected in pins.items()):
+        return result("unsupported", f"{name} port direction or width differs from the selected profile.")
+    if protocol == "axi4-lite" and present & _AXI_BURST_NAMES:
+        return result("unsupported", "Burst/LAST ports are outside the selected AXI4-Lite profile.")
+    return result("identified", f"Complete selected {name} port signature.", protocol, name)
