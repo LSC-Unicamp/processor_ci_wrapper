@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import p1c_cv32e40s_act_breadth as breadth
 from p1c_act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
 from p1c_act_obi_parity import PORTS, corrected_private_wrapper
-from p1c_act_terminal_drain import terminal_cpp, terminal_top
+from p1c_act_terminal_drain import TOP_SHA256, terminal_cpp, terminal_top
 
 
 def test_wait_transform_preserves_zero_delay_receipt_and_map():
@@ -141,3 +141,20 @@ def test_fixed2_terminal_drain_waits_for_accepted_and_retired_tohost_store():
         terminal_top(observed + '\n')
     with pytest.raises(ValueError, match='pinned'):
         terminal_cpp(cpp + '\n')
+
+
+@pytest.mark.parametrize('profile', ('fixed1', 'fixed5', 'seeded'))
+def test_additional_delayed_profiles_use_exact_terminal_monitor(profile):
+    bench = Path('/tmp/rv-bench-p1c-act-breadth')
+    if not bench.is_dir():
+        pytest.skip('pinned ACT bench unavailable')
+    _, cases, top, *_ = breadth.preflight(bench)
+    tohost = cases['I-sw-00']['tohost']
+    observed = breadth.observed_top(top, tohost, wait_profile=profile)
+    assert breadth.sha(observed.encode()) == TOP_SHA256[profile]
+    drained = breadth.observed_top(top, tohost, wait_profile=profile,
+                                   drain_tohost=True)
+    assert drained == terminal_top(observed, profile)
+    assert drained.count('output logic tohost_retired_mon') == 1
+    with pytest.raises(ValueError, match='pinned'):
+        terminal_top(observed, 'fixed2')

@@ -3,7 +3,12 @@
 import hashlib
 
 
-TOP_SHA256 = 'cd0a3fc8644bdeda1ffd0f044bbe381b97cc8bd0119767cb314237841291bde0'
+TOP_SHA256 = {
+    'fixed1': 'd3758f528b8923a3d7171f21f1059589c9adfab0df7da093921e64f92093f17e',
+    'fixed2': 'cd0a3fc8644bdeda1ffd0f044bbe381b97cc8bd0119767cb314237841291bde0',
+    'fixed5': 'dd6d2128e7a2ce6f8f3ca04b15ee3df23b80fbd535f0367eaa9c01336b6d9be6',
+    'seeded': '03d9e9fd7c56fa83895e08488547092498d3223a9ee2e0ef4ea07365d28912c0',
+}
 CPP_SHA256 = '05121b6fa05a1f4d67f8e885019db4885db96c06675a01f77689d830a3c3c830'
 TOHOST = 107424
 
@@ -12,8 +17,8 @@ def sha(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def terminal_top(top: str) -> str:
-    if sha(top) != TOP_SHA256:
+def terminal_top(top: str, profile: str = 'fixed2') -> str:
+    if profile not in TOP_SHA256 or sha(top) != TOP_SHA256[profile]:
         raise ValueError('pinned fixed2 observed top changed')
     old_port = 'output logic [31:0] wb_instr_mon, output logic [31:0] tohost_word_mon'
     if top.count(old_port) != 1 or top.count('\nendmodule') != 1:

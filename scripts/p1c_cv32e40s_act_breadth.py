@@ -217,7 +217,7 @@ def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
 '''
         top = replace_once(top, '\nendmodule', diagnostic + '\nendmodule')
     if drain_tohost:
-        top = terminal_top(top)
+        top = terminal_top(top, wait_profile)
     return top
 
 
@@ -453,11 +453,11 @@ def run_case(bench: Path, name: str, output: Path,
         raise RuntimeError('refusing to overwrite ACT evidence')
     if diagnose_fixed2 and (name != 'I-sw-00' or wait_profile != 'fixed2'):
         raise ValueError('fixed2 diagnostic is restricted to I-sw-00/fixed2')
-    if fix_obi_parity and (name != 'I-sw-00' or wait_profile != 'fixed2' or diagnose_fixed2):
-        raise ValueError('OBI parity control is restricted to I-sw-00/fixed2')
-    if drain_tohost and (name != 'I-sw-00' or wait_profile != 'fixed2' or
+    if fix_obi_parity and (name != 'I-sw-00' or wait_profile not in WAIT_PROFILES or diagnose_fixed2):
+        raise ValueError('OBI parity control is restricted to delayed I-sw-00')
+    if drain_tohost and (name != 'I-sw-00' or wait_profile not in WAIT_PROFILES or
                          not fix_obi_parity or diagnose_fixed2):
-        raise ValueError('terminal drain requires the fixed2 I-sw parity control')
+        raise ValueError('terminal drain requires a delayed I-sw parity control')
     manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(bench)
     if name not in cases:
         raise ValueError(f'unlisted ACT case: {name}')
