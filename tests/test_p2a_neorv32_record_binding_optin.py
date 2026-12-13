@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -108,6 +109,24 @@ def test_wrong_mode_and_source_pin_fail_closed():
         preflight(config, "neorv32", SOURCE, is_vhdl=False, generated_route=True)
     with pytest.raises(ValueError, match="source pin changed"):
         with mock.patch("core.neorv32_record_binding._sha256", return_value="0" * 64):
+            preflight(config, "neorv32", SOURCE, is_vhdl=True, generated_route=True)
+
+
+def test_selected_profile_requires_current_native_record_and_protocol_admission():
+    config = _candidate()
+    rejected = SimpleNamespace(status="unsupported", reason="changed saved record")
+    with mock.patch("core.neorv32_saved_record_admission.admit_saved_neorv32_records",
+                    return_value=rejected) as admit:
+        with pytest.raises(ValueError, match="native record admission failed"):
+            preflight(config, "neorv32", SOURCE, is_vhdl=True, generated_route=True)
+    assert admit.call_args.kwargs == {
+        "selected_memory_interface": "Dual", "legacy_two_memory": False,
+    }
+    with mock.patch("core.observed_protocol.detect_admitted_neorv32_protocol",
+                    return_value=SimpleNamespace(
+                        status="unsupported", protocol=None, profile=None,
+                        reason="stale evidence")):
+        with pytest.raises(ValueError, match="native record protocol is unsupported"):
             preflight(config, "neorv32", SOURCE, is_vhdl=True, generated_route=True)
 
 

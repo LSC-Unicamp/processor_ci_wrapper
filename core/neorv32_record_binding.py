@@ -174,6 +174,25 @@ def preflight(config: dict, processor: str, source_root: Path,
     for relative, digest in SOURCES:
         if _sha256(source_root / relative) != digest:
             raise ValueError(f"NEORV32 record binding source pin changed: {relative}")
+    # Import only after this module has loaded: saved-record admission imports
+    # SOURCES from here. Neither helper calls preflight while replaying evidence.
+    from core.neorv32_saved_record_admission import admit_saved_neorv32_records
+    from core.observed_protocol import detect_admitted_neorv32_protocol
+
+    roles = {name: CONNECTIONS[name] for name in (
+        "ibus_req_o", "ibus_rsp_i", "dbus_req_o", "dbus_rsp_i",
+    )}
+    admission = admit_saved_neorv32_records(
+        source_root, roles,
+        selected_memory_interface=interface.get("memory_interface"),
+        legacy_two_memory=config.get("two_memory"),
+    )
+    if admission.status != "admitted":
+        raise ValueError(f"NEORV32 native record admission failed: {admission.reason}")
+    detection = detect_admitted_neorv32_protocol(admission, source_root)
+    if (detection.status, detection.protocol, detection.profile) != (
+            "identified", "native/custom", "neorv32-native-record-dual"):
+        raise ValueError(f"NEORV32 native record protocol is unsupported: {detection.reason}")
     return True
 
 
