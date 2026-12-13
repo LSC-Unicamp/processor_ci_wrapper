@@ -286,6 +286,81 @@ def compare_retired_writes(edges: list[dict], retired: list[dict]) -> dict:
             'first_mismatch': first}
 
 
+def compare_retired_control_flow(retired: list[dict]) -> dict:
+    """Check the BEQ/JAL targets exposed by the pinned passive RVFI fields.
+
+    JALR's base-register value and RVFI pc_wdata are not in this receipt, so
+    its destination remains unproved. Its architectural link value is checked.
+    """
+    counts = {'beq_taken_forward': 0, 'beq_taken_backward': 0,
+              'beq_not_taken': 0, 'beq_ambiguous': 0, 'jal_forward': 0,
+              'jal_backward': 0, 'jalr_seen': 0, 'jalr_links_checked': 0,
+              'unpaired': 0, 'trapped': 0}
+    first_mismatch = None
+
+    def signed(value: int, bits: int) -> int:
+        return value - (1 << bits) if value & (1 << (bits - 1)) else value
+
+    for index, entry in enumerate(retired):
+        insn = int(entry['insn'], 16)
+        opcode = insn & 0x7F
+        funct3 = (insn >> 12) & 7
+        kind = 'beq' if opcode == 0x63 and funct3 == 0 else (
+            'jal' if opcode == 0x6F else 'jalr' if opcode == 0x67 and funct3 == 0 else None)
+        if kind is None:
+            continue
+        if entry['trap']:
+            counts['trapped'] += 1
+            if first_mismatch is None:
+                first_mismatch = {'index': index, 'kind': 'trapped_control_transfer'}
+            continue
+        pc = int(entry['pc'], 16)
+        if kind == 'jalr':
+            counts['jalr_seen'] += 1
+            if entry['rd']:
+                counts['jalr_links_checked'] += 1
+                expected_link = (pc + 4) & 0xFFFFFFFF
+                if int(entry['value'], 16) != expected_link and first_mismatch is None:
+                    first_mismatch = {'index': index, 'kind': 'jalr_link',
+                                      'pc': pc, 'observed': int(entry['value'], 16),
+                                      'expected': expected_link}
+            continue
+        if index + 1 == len(retired):
+            counts['unpaired'] += 1
+            if first_mismatch is None:
+                first_mismatch = {'index': index, 'kind': 'unpaired_control_transfer'}
+            continue
+        next_pc = int(retired[index + 1]['pc'], 16)
+        sequential = (pc + 4) & 0xFFFFFFFF
+        if kind == 'beq':
+            immediate = (((insn >> 31) & 1) << 12 | ((insn >> 7) & 1) << 11 |
+                         ((insn >> 25) & 0x3F) << 5 | ((insn >> 8) & 0xF) << 1)
+            offset = signed(immediate, 13)
+            target = (pc + offset) & 0xFFFFFFFF
+            if next_pc == target == sequential:
+                counts['beq_ambiguous'] += 1
+            elif next_pc == target:
+                counts['beq_taken_forward' if offset > 0 else 'beq_taken_backward'] += 1
+            elif next_pc == sequential:
+                counts['beq_not_taken'] += 1
+            elif first_mismatch is None:
+                first_mismatch = {'index': index, 'kind': 'beq_destination', 'pc': pc,
+                                  'observed': next_pc, 'target': target,
+                                  'sequential': sequential}
+        else:
+            immediate = (((insn >> 31) & 1) << 20 | ((insn >> 12) & 0xFF) << 12 |
+                         ((insn >> 20) & 1) << 11 | ((insn >> 21) & 0x3FF) << 1)
+            offset = signed(immediate, 21)
+            target = (pc + offset) & 0xFFFFFFFF
+            if next_pc == target:
+                counts['jal_forward' if offset > 0 else 'jal_backward'] += 1
+            elif first_mismatch is None:
+                first_mismatch = {'index': index, 'kind': 'jal_destination', 'pc': pc,
+                                  'observed': next_pc, 'target': target}
+    return {'counts': counts, 'first_mismatch': first_mismatch,
+            'jalr_target': 'unproved_without_rs1_or_pc_wdata'}
+
+
 def run_case(bench: Path, name: str, output: Path) -> int:
     if output.exists() or output.with_suffix('.stdout.gz').exists():
         raise RuntimeError('refusing to overwrite ACT evidence')
@@ -365,6 +440,8 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                     item['reference_words'])
                 report['retired_write_comparison'] = compare_retired_writes(
                     report['response_edges']['data'], report['retired_mem_writes'])
+                if item['gate'] == 'T06':
+                    report['retired_control_flow'] = compare_retired_control_flow(report['retired'])
                 report['architectural_gpr_32'] = {
                     index: f'{int(raw, 16) & 0xFFFFFFFF:08x}'
                     for index, raw in report['terminal_bound_snapshot']['gpr'].items()}
@@ -375,7 +452,8 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                     report['memory_replay']['first_final_mismatch'] is None and
                     all(report['reference_image_comparison'][key] is None for key in
                         ('first_signature_mismatch', 'first_response_mismatch', 'first_invalid')) and
-                    report['retired_write_comparison']['first_mismatch'] is None
+                    report['retired_write_comparison']['first_mismatch'] is None and
+                    (item['gate'] != 'T06' or report['retired_control_flow']['first_mismatch'] is None)
                     else 'captured_nonpass')
             else:
                 report['reason'] = 'compile or run unavailable'

@@ -15,6 +15,38 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import p1c_cv32e40s_act_breadth as breadth
 
 
+def test_t06_retired_beq_jal_destinations_and_jalr_link_fail_closed():
+    # These fixed instruction words encode BEQ +8, BEQ -4, JAL +8,
+    # JALR x1, x0, 0. The latter target cannot be derived from this RVFI log.
+    def row(pc, insn, rd=0, value=0):
+        return {'pc': f'{pc:08x}', 'insn': f'{insn:08x}', 'trap': 0,
+                'rd': rd, 'value': f'{value:08x}'}
+
+    retired = [row(0x100, 0x00000463), row(0x108, 0xfe000ee3),
+               row(0x10c, 0x0080006f), row(0x114, 0x000000e7, 1, 0x118),
+               row(0x400, 0xfe000ee3), row(0x3fc, 0x00000013)]
+    checked = breadth.compare_retired_control_flow(retired)
+    assert checked['first_mismatch'] is None
+    assert checked['counts']['beq_taken_forward'] == 1
+    assert checked['counts']['beq_taken_backward'] == 1
+    assert checked['counts']['beq_not_taken'] == 1
+    assert checked['counts']['jal_forward'] == 1
+    assert checked['counts']['jalr_seen'] == checked['counts']['jalr_links_checked'] == 1
+    assert checked['jalr_target'] == 'unproved_without_rs1_or_pc_wdata'
+
+    bad_target = copy.deepcopy(retired)
+    bad_target[2]['pc'] = '00000110'
+    assert breadth.compare_retired_control_flow(bad_target)['first_mismatch']['kind'] == 'beq_destination'
+    bad_jump = copy.deepcopy(retired)
+    bad_jump[3]['pc'] = '00000118'
+    assert breadth.compare_retired_control_flow(bad_jump)['first_mismatch']['kind'] == 'jal_destination'
+    bad_link = copy.deepcopy(retired)
+    bad_link[3]['value'] = '00000119'
+    assert breadth.compare_retired_control_flow(bad_link)['first_mismatch']['kind'] == 'jalr_link'
+    assert breadth.compare_retired_control_flow([row(0x100, 0x0080006f)])[
+        'first_mismatch']['kind'] == 'unpaired_control_transfer'
+
+
 def test_i_sw_saved_response_and_full_sail_signature_with_mutants():
     package_path = breadth.PACKAGE_ROOT / 'I-sw-00.json'
     reference_path = breadth.REFERENCE_DIR / 'I-sw-00.sig'
