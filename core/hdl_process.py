@@ -470,6 +470,52 @@ def _require_sv_validation_backing_roles(wrapper: Path, dual: bool) -> None:
         raise ValueError('single_shared backing requires no DATA bus ports')
 
 
+def _require_vhdl_dual_separate_backing(wrapper: Path) -> None:
+    """Admit only the declared 32-bit VHDL CORE/DATA private sink roles."""
+    if wrapper.is_symlink() or not wrapper.is_file():
+        raise ValueError('VHDL dual_separate backing requires a regular wrapper')
+    source = re.sub(r'--[^\n]*', '', wrapper.read_text(encoding='utf-8'))
+    entities = re.findall(
+        r'\bentity\s+processorci_top\s+is\b(.*?)'
+        r'\bend\s+(?:entity\s*)?(?:processorci_top\s*)?;',
+        source, re.I | re.S)
+    if len(entities) != 1:
+        raise ValueError('VHDL dual_separate backing requires one processorci_top entity')
+    ports = entities[0]
+    roles = [('sys_clk', 'in', None), ('rst_n', 'in', None)]
+    for prefix in ('core', 'data_mem'):
+        roles.extend((f'{prefix}_{name}', direction, width) for name, direction, width in (
+            ('cyc', 'out', None), ('stb', 'out', None), ('we', 'out', None),
+            ('sel', 'out', 3), ('addr', 'out', 31),
+            ('data_out', 'out', 31), ('data_in', 'in', 31),
+            ('ack', 'in', None)))
+    for name, direction, high in roles:
+        if len(re.findall(rf'^\s*{re.escape(name)}\s*:', ports, re.I | re.M)) != 1:
+            raise ValueError(f'VHDL dual_separate backing requires one {name} port')
+        signal_type = ('std_logic' if high is None else
+                       rf'std_logic_vector\s*\(\s*{high}\s+downto\s*0\s*\)')
+        declaration = re.compile(
+            rf'^\s*{re.escape(name)}\s*:\s*{direction}\s+{signal_type}\s*(?:;|$)',
+            re.I | re.M)
+        if len(declaration.findall(ports)) != 1:
+            raise ValueError(f'VHDL dual_separate backing requires {direction} {name}'
+                             f'{"" if high is None else f"[{high}:0]"}')
+    top = _render_vhdl_verification_top(True)
+    for instance, role, image in (
+        ('MainMemory', 'core', '"/eda/processor_ci_connector/internal/memory.hex"'),
+        ('SecondMemory', 'data_mem', '""'),
+    ):
+        anchor = f'{instance} : entity work.Memory'
+        if top.count(anchor) != 1:
+            raise ValueError(f'VHDL dual_separate backing requires one {instance}')
+        body = top.split(anchor, 1)[1].split('    );', 1)[0]
+        for role_binding in (f'cyc_i  => {role}_cyc', f'stb_i  => {role}_stb',
+                             f'data_o => {role}_data_in', f'ack_o  => {role}_ack',
+                             f'MEMORY_FILE => {image}'):
+            if body.count(role_binding) != 1:
+                raise ValueError(f'VHDL dual_separate backing role changed: {role_binding}')
+
+
 def _vhdl_directed_bench(top_text: str, tb_text: str, *, report_path: Path,
                          final_write: tuple[int, int], cycles: int) -> tuple[str, str]:
     """Add a private edge observer; the wrapper's stdout is never evidence."""
@@ -710,20 +756,29 @@ def validate_wrapper_simulation(
         if validation_backing not in ('single_shared', 'dual_separate'):
             raise ValueError('validation_backing must be single_shared or dual_separate; '
                              'Dual shared backing requires a real arbiter')
-        if is_vhdl or data_memory_width != 32:
-            raise ValueError('validation_backing currently supports only 32-bit SV')
+        if data_memory_width != 32:
+            raise ValueError('validation_backing requires 32-bit memory roles')
+        if is_vhdl and validation_backing != 'dual_separate':
+            raise ValueError('VHDL single_shared backing requires a selected Single wrapper')
         dual = validation_backing == 'dual_separate'
         if second_memory != dual:
             raise ValueError('validation_backing disagrees with selected bus roles')
         if dual and data_memory_file is None:
             raise ValueError('dual_separate backing requires an explicit data_memory_file')
+        if (is_vhdl and dual and
+                (not isinstance(data_memory_file, (str, Path)) or
+                 not Path(data_memory_file).is_file())):
+            raise ValueError('VHDL dual_separate backing requires an existing data image')
         if not dual and data_memory_file is not None:
             raise ValueError('single_shared backing has one image')
         selected_wrapper = Path(wrapper_path) if wrapper_path else (
-            current_dir / output_dir / f'{cpu_name}.sv')
+            current_dir / output_dir / f'{cpu_name}.{"vhd" if is_vhdl else "sv"}')
         if not selected_wrapper.is_absolute():
             selected_wrapper = current_dir / selected_wrapper
-        _require_sv_validation_backing_roles(selected_wrapper, dual)
+        if is_vhdl:
+            _require_vhdl_dual_separate_backing(selected_wrapper)
+        else:
+            _require_sv_validation_backing_roles(selected_wrapper, dual)
     for source_name, caller_flags in (
         ('extra_flags', extra_flags), ('include_flags', include_flags),
     ):
