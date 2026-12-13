@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
-ADAPTER_SHA256 = "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c"
+ADAPTER_SHA256 = "00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08"
 
 BENCH = r"""
 library ieee;

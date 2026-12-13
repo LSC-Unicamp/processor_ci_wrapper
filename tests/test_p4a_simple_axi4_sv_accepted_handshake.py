@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
-EXPECTED_SHA = '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6'
+EXPECTED_SHA = '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d'
 
 BENCH = r"""
 module case_legacy(output bit done);
