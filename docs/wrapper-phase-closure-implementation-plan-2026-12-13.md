@@ -58,9 +58,10 @@ P0-C/P2-C still need complete effective-input and consumed-include identity.
 not yet a reproducible executable corpus across the declared Wishbone, AHB,
 AXI/AXI-Lite, memory topology and HDL-language profiles. The two historical
 CV32E40S signature-passing defect variants have bounded ACT noncompletion and
-response/WB observations, but neither has the required first architectural
-divergence plus completed wrong final state. They cannot be counted as the two
-P1-C counterexamples.
+response/WB observations, but neither has a completed wrong final state. They
+cannot be counted as the two P1-C counterexamples. The frozen P0-A criterion
+asks for the first failing operation and bus-trace classification; it does not
+require a completed wrong final state.
 
 **Implement:** maintain one machine-readable case manifest with source
 revision, flat and neutral config bytes, selected wrapper SHA, tool binaries,
@@ -69,12 +70,16 @@ artifact hashes. Reconstruct a deliberately small representative set in
 disposable roots, separating generated, selected-overlay and captured-only
 jobs. For each signature-pass/RV32I-fail candidate, run the same image and
 reference on a known-good wrapper; capture accepted bus events, retirement or
-architectural state and first divergence, plus a terminal wrong result.
+architectural state and first divergence where the capture supports it. Record
+whether the run completes and any terminal result; a timeout must remain a
+bounded noncompletion.
 Classify wrapper, core, harness or unknown only from this matched evidence.
 
 **Close when:** every declared representative profile has reproducible
 revision/config/tool/wrapper/execution evidence, and the frozen real failure
-criterion is met without counting a timeout as a completed wrong state.
+criterion is met with a classified first operation and bus trace. A bounded
+noncompletion may satisfy that classification when the evidence isolates the
+failure, but cannot be reported as a completed wrong result.
 
 ### P0-B: versioned input, plan and report contract
 
