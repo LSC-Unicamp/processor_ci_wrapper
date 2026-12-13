@@ -369,6 +369,176 @@ def test_public_typed_pico_two_delayed_fetches(tmp_path):
           f'run_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", run_metrics.read_text()).group(1)}')
 
 
+_PICO_DATA_BENCH = r'''`timescale 1ns / 1ps
+module tb;
+    logic sys_clk = 0, rst_n = 0;
+    logic core_cyc, core_stb, core_we, core_ack = 0;
+    logic [3:0] core_sel;
+    logic [31:0] core_addr, core_data_out, core_data_in = 0;
+    logic [31:0] mem [0:127];
+    processorci_top dut (.*);
+
+    int fetches = 0, data_events = 0, requests = 0, acks = 0;
+    int held = 0, post = 0;
+    logic pending = 0, sent_ack = 0, final_accepted = 0;
+    logic [31:0] held_addr = 0, held_data = 0;
+    logic [3:0] held_sel = 0;
+    logic held_we = 0;
+
+    initial begin
+        for (int i = 0; i < 128; i++) mem[i] = 0;
+        mem[0] = 32'h10000093; // addi x1,x0,0x100
+        mem[1] = 32'h0000a103; // lw x2,0(x1)
+        mem[2] = 32'h0020a223; // sw x2,4(x1)
+        mem[3] = 32'h0040a183; // lw x3,4(x1)
+        mem[4] = 32'h02302e23; // sw x3,0x3c(x0)
+        mem[5] = 32'h0e302e23; // sw x3,0xfc(x0)
+        mem[6] = 32'h0fc02203; // lw x4,0xfc(x0)
+        mem[7] = 32'h0000006f; // jal x0,0
+        mem[64] = 5;
+    end
+    always #5 sys_clk = ~sys_clk;
+    always @(negedge sys_clk) begin
+        if (!rst_n) begin
+            core_ack = 0;
+            pending = 0;
+            sent_ack = 0;
+            held = 0;
+        end else if (final_accepted) begin
+            core_ack = 0;
+            if (core_cyc && core_stb && core_we)
+                $fatal(1, "write after final accepted store");
+            post++;
+            if (post == 4) begin
+                if (fetches < 8 || data_events != 6 || mem[65] != 5 || mem[15] != 5 || mem[63] != 5)
+                    $fatal(1, "terminal backing mismatch fetches=%0d data=%0d m104=%h m03c=%h m0fc=%h",
+                           fetches, data_events, mem[65], mem[15], mem[63]);
+                $display("P2B_PICO_TYPED_DATA_PASS fetches=%0d data=6 requests=%0d acks=%0d m104=5 m03c=5 m0fc=5 held=2", fetches, requests, acks);
+                $finish;
+            end
+        end else if (core_cyc && core_stb) begin
+            core_ack = 0;
+            if (!pending) begin
+                if (core_addr[1:0] != 0 || core_addr > 32'h1fc)
+                    $fatal(1, "unaligned or out-of-range request %h", core_addr);
+                held_addr = core_addr;
+                held_data = core_data_out;
+                held_sel = core_sel;
+                held_we = core_we;
+                pending = 1;
+                sent_ack = 0;
+                held = 0;
+                requests++;
+                if (!core_we && core_addr <= 32'h1c) begin
+                    if (fetches < 8) begin
+                        if (core_addr !== 4 * fetches)
+                            $fatal(1, "fetch order mismatch index=%0d address=%h", fetches, core_addr);
+                        fetches++;
+                    end else if (core_addr !== 32'h1c)
+                        $fatal(1, "post-program fetch address %h", core_addr);
+                end else begin
+                    case (data_events)
+                        0: if (core_we !== 0 || core_addr !== 32'h100) $fatal(1, "expected read 0x100");
+                        1: if (core_we !== 1 || core_addr !== 32'h104 || core_data_out !== 5 || core_sel !== 4'hf) $fatal(1, "expected full write 0x104=5");
+                        2: if (core_we !== 0 || core_addr !== 32'h104) $fatal(1, "expected read 0x104");
+                        3: if (core_we !== 1 || core_addr !== 32'h3c || core_data_out !== 5 || core_sel !== 4'hf) $fatal(1, "expected full signature store 0x3c=5");
+                        4: if (core_we !== 1 || core_addr !== 32'hfc || core_data_out !== 5 || core_sel !== 4'hf) $fatal(1, "expected full final-state store 0xfc=5");
+                        5: if (core_we !== 0 || core_addr !== 32'hfc) $fatal(1, "expected final-state read 0xfc");
+                        default: $fatal(1, "extra data request %h", core_addr);
+                    endcase
+                    data_events++;
+                end
+            end
+            if (core_addr !== held_addr || core_data_out !== held_data ||
+                core_sel !== held_sel || core_we !== held_we)
+                $fatal(1, "held request changed");
+            held++;
+            if (held > 2) $fatal(1, "request remained active beyond delayed ACK");
+            if (held == 2) begin
+                core_data_in = mem[held_addr >> 2];
+                core_ack = 1;
+                sent_ack = 1;
+            end
+        end else begin
+            core_ack = 0;
+            if (pending && !sent_ack)
+                $fatal(1, "request withdrew before independent ACK");
+            pending = 0;
+            sent_ack = 0;
+            held = 0;
+        end
+    end
+    always @(posedge sys_clk) begin
+        if (rst_n && core_ack) begin
+            if (!pending || !core_cyc || !core_stb || held != 2)
+                $fatal(1, "ACK without accepted stable request");
+            acks <= acks + 1;
+            if (held_we) begin
+                if (held_sel !== 4'hf) $fatal(1, "unsupported partial write mask");
+                mem[held_addr >> 2] <= held_data;
+            end else if (core_data_in !== mem[held_addr >> 2])
+                $fatal(1, "read response mismatch");
+            else if (held_addr == 32'hfc) final_accepted <= 1;
+        end
+    end
+    initial begin
+        repeat (3) @(negedge sys_clk);
+        rst_n = 1;
+        repeat (500) @(negedge sys_clk);
+        $fatal(1, "bounded program watchdog fetches=%0d data=%0d requests=%0d acks=%0d", fetches, data_events, requests, acks);
+    end
+endmodule
+'''
+
+
+@pytest.mark.skipif(os.environ.get('RUN_P2B_PICO_DATA') != '1',
+                    reason='one coordinated public PicoRV32 data-program runtime run')
+def test_public_typed_pico_response_aware_data_program(tmp_path):
+    available = re.search(r'^MemAvailable:\s+(\d+)',
+                          Path('/proc/meminfo').read_text(), re.M)
+    assert available and int(available.group(1)) >= 12 * 1024 * 1024
+    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
+    config_root, source_root, selection, _, _ = _pico_inputs(tmp_path)
+    source = source_root / 'picorv32.v'
+    config = config_root / 'pico.json'
+    pins = {
+        'source': hashlib.sha256(source.read_bytes()).hexdigest(),
+        'config': hashlib.sha256(config.read_bytes()).hexdigest(),
+        'plan': hashlib.sha256(contract_to_json(selection.plan)).hexdigest(),
+    }
+    assert pins['source'] == selection.expected_source_sha256
+    main.build_wrapper(str(config_root), 'pico', 0, 'unused', str(source_root),
+                       str(tmp_path / 'output'), False, False,
+                       typed_sv_direct=selection)
+    wrapper = tmp_path / 'output' / 'pico.sv'
+    pins['wrapper'] = hashlib.sha256(wrapper.read_bytes()).hexdigest()
+    bench = tmp_path / 'tb.sv'
+    bench.write_text(_PICO_DATA_BENCH)
+    pins['bench'] = hashlib.sha256(bench.read_bytes()).hexdigest()
+    obj = tmp_path / 'obj'
+    compile_metrics = tmp_path / 'compile.time'
+    build_argv = ['/usr/bin/time', '-v', '-o', str(compile_metrics),
+                  shutil.which('verilator'), '--binary', '--timing', '-j', '1',
+                  '--top-module', 'tb', '-Wno-fatal', '-DSIMULATION',
+                  '--Mdir', str(obj), str(bench), str(source), str(wrapper)]
+    build = subprocess.run(build_argv, capture_output=True, text=True, timeout=120)
+    assert build.returncode == 0, (build_argv, build.stdout[-1200:], build.stderr[-1200:])
+    run_metrics = tmp_path / 'run.time'
+    run_argv = ['/usr/bin/time', '-v', '-o', str(run_metrics), str(obj / 'Vtb')]
+    run = subprocess.run(run_argv, capture_output=True, text=True, timeout=15)
+    assert run.returncode == 0, (run_argv, run.stdout[-1200:], run.stderr[-1200:])
+    marker = 'P2B_PICO_TYPED_DATA_PASS'
+    assert marker in run.stdout
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == pins['source']
+    assert hashlib.sha256(config.read_bytes()).hexdigest() == pins['config']
+    assert hashlib.sha256(contract_to_json(selection.plan)).hexdigest() == pins['plan']
+    assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == pins['wrapper']
+    scratch = sum(path.stat().st_size for path in tmp_path.rglob('*') if path.is_file())
+    print(f'{marker} pins={json.dumps(pins, sort_keys=True)} scratch={scratch} '
+          f'compile_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", compile_metrics.read_text()).group(1)} '
+          f'run_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", run_metrics.read_text()).group(1)}')
+
+
 def test_public_typed_direct_rejects_include_before_observation(tmp_path, monkeypatch):
     config_root, source_root, selection = _inputs(tmp_path)
     output = tmp_path / 'output'
