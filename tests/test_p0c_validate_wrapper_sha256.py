@@ -106,6 +106,80 @@ class ValidateWrapperSha256Tests(unittest.TestCase):
             validate.assert_not_called()
             generate.assert_not_called()
 
+    def test_ordered_rtl_pins_match_and_omission_keeps_legacy_route(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / 'wrapper.sv'
+            first = root / 'first.sv'
+            second = root / 'second.sv'
+            wrapper.write_bytes(b'wrapper\n')
+            first.write_bytes(b'first\n')
+            second.write_bytes(b'second\n')
+            pins = [hashlib.sha256(path.read_bytes()).hexdigest() for path in (first, second)]
+            options = ('--rtl-file', str(first), '--rtl-file', str(second))
+            with mock.patch.object(main, 'validate_wrapper_simulation',
+                                   return_value={'status': 'pass'}) as validate:
+                code, result = self._run(wrapper, *options,
+                    '--validate-rtl-sha256', pins[0], '--validate-rtl-sha256', pins[1])
+            self.assertEqual((code, result['status']), (0, 'pass'))
+            self.assertEqual(validate.call_args.kwargs['files_list'], [str(first), str(second)])
+            with mock.patch.object(main, '_regular_validation_source_digest') as digest, \
+                    mock.patch.object(main, 'validate_wrapper_simulation',
+                                      return_value={'status': 'pass'}) as validate:
+                code, result = self._run(wrapper, *options)
+            self.assertEqual((code, result['status']), (0, 'pass'))
+            digest.assert_not_called()
+            validate.assert_called_once()
+
+    def test_rtl_pin_rejects_preflight_and_validator_mutation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / 'wrapper.sv'
+            source = root / 'core.sv'
+            wrapper.write_bytes(b'wrapper\n')
+            source.write_bytes(b'original\n')
+            pin = hashlib.sha256(source.read_bytes()).hexdigest()
+            with mock.patch.object(main, 'validate_wrapper_simulation') as validate:
+                code, result = self._run(wrapper, '--rtl-file', str(source),
+                    '--validate-rtl-sha256', '0' * 64)
+            self.assertEqual((code, result['status']), (1, 'error'))
+            self.assertIn('before validation', result['reason'])
+            validate.assert_not_called()
+
+            def mutate(**_kwargs: object) -> dict:
+                source.write_bytes(b'changed\n')
+                return {'status': 'pass'}
+
+            with mock.patch.object(main, 'validate_wrapper_simulation', side_effect=mutate):
+                code, result = self._run(wrapper, '--rtl-file', str(source),
+                    '--validate-rtl-sha256', pin)
+            self.assertEqual((code, result['status']), (1, 'error'))
+            self.assertIn('after validation', result['reason'])
+
+    def test_rtl_pin_count_and_generation_route_rejected_before_work(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wrapper = root / 'wrapper.sv'
+            source = root / 'core.sv'
+            wrapper.write_bytes(b'wrapper\n')
+            source.write_bytes(b'core\n')
+            invalid_options = (
+                ('--validate', '--wrapper-path', str(wrapper),
+                 '--rtl-file', str(source), '--validate-rtl-sha256', '0' * 64,
+                 '--validate-rtl-sha256', '1' * 64),
+                ('--validate-rtl-sha256', '0' * 64, '-P', str(root)),
+            )
+            for options in invalid_options:
+                with self.subTest(options=options), mock.patch.object(
+                        sys, 'argv', ['main.py', '-p', 'chip', *options]), \
+                        mock.patch.object(main, 'validate_wrapper_simulation') as validate, \
+                        mock.patch.object(main, 'build_wrapper') as generate, \
+                        self.assertRaises(SystemExit) as exited:
+                    main.main()
+                self.assertEqual(exited.exception.code, 2)
+                validate.assert_not_called()
+                generate.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

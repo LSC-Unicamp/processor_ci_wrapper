@@ -1499,6 +1499,8 @@ def _run_validate_route(
                 parser.error(f'{label} requires a VHDL library identifier: {name!r}')
     if args.vhdl_source_library is not None and len(args.vhdl_source_library) != len(args.rtl_file or []):
         parser.error('--vhdl-source-library count must match --rtl-file count')
+    if args.validate_rtl_sha256 is not None and len(args.validate_rtl_sha256) != len(args.rtl_file or []):
+        parser.error('--validate-rtl-sha256 count must match --rtl-file count')
     vhdl_generics = {}
     seen_generics = set()
     for assignment in args.vhdl_generic or []:
@@ -1598,6 +1600,10 @@ def _run_validate_route(
         if args.validate_wrapper_sha256 is not None:
             if _regular_existing_wrapper_digest(wrapper) != args.validate_wrapper_sha256:
                 raise RuntimeError(f'Validation wrapper SHA-256 mismatch before validation: {wrapper}')
+        if args.validate_rtl_sha256 is not None:
+            for source, expected in zip(rtl_files, args.validate_rtl_sha256):
+                if _regular_validation_source_digest(Path(source)) != expected:
+                    raise RuntimeError(f'Validation RTL SHA-256 mismatch before validation: {source}')
         with tempfile.TemporaryDirectory(
             prefix='processorci-validate-'
         ) as build_root:
@@ -1606,6 +1612,10 @@ def _run_validate_route(
             if args.validate_wrapper_sha256 is not None:
                 if _regular_existing_wrapper_digest(wrapper) != args.validate_wrapper_sha256:
                     raise RuntimeError(f'Validation wrapper SHA-256 mismatch after validation: {wrapper}')
+            if args.validate_rtl_sha256 is not None:
+                for source, expected in zip(rtl_files, args.validate_rtl_sha256):
+                    if _regular_validation_source_digest(Path(source)) != expected:
+                        raise RuntimeError(f'Validation RTL SHA-256 mismatch after validation: {source}')
     except Exception as exc:
         # Ordinary validator failures are already structured results; an
         # unexpected error still emits exactly one JSON result instead of a
@@ -1759,6 +1769,10 @@ def main() -> None:
     parser.add_argument('--validate-wrapper-sha256', type=_lower_sha256_arg,
                         help='(--validate only) Require exact regular wrapper SHA-256 before and '
                              'after model-free validation')
+    parser.add_argument('--validate-rtl-sha256', type=_lower_sha256_arg,
+                        action='append', default=None,
+                        help='(--validate only) Require one regular RTL source SHA-256 per '
+                             '--rtl-file in caller order, before and after validation; repeatable')
 
     # Explicit P0-C validation route for an already-existing HDL
     # wrapper. These arguments are used only with --validate; the generation
@@ -1905,6 +1919,8 @@ def main() -> None:
         parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
     if args.validate_wrapper_sha256 is not None:
         parser.error('--validate-wrapper-sha256 applies only to --validate')
+    if args.validate_rtl_sha256 is not None:
+        parser.error('--validate-rtl-sha256 applies only to --validate')
     if args.report_contract_v1:
         parser.error('--report-contract-v1 applies only to --validate')
 
