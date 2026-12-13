@@ -22,6 +22,8 @@ pass-through case was rerun. The focused command was
 'opt_in_local_report_contract or validate_route_never_generates'` and passed
 two tests and three subtests. `py_compile` and `git diff --check` passed. No
 HDL compiler, simulator or broad suite ran for this output selection change.
+The directly implicated existing codec/projection suites also passed sixteen
+tests and eight subtests in one pure invocation.
 
 This is a Wrapper-local consumer-evidence increment, not shared schema
 approval, real-core behavioral qualification, P0-B/P1-D closure or a change

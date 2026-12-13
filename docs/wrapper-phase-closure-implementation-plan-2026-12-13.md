@@ -348,3 +348,10 @@ consumer-evidence increment, not shared schema approval or either gate's
 closure. Risk: public compatibility (high). Validation budget: one focused
 CLI pass/failure comparison using the existing mocked route, syntax and diff
 checks; no HDL or broad suite for this output-only change.
+
+Implemented at `156107d` with default legacy output preserved and opt-in
+unknown-proof failure kept nonzero. The next dependency is review of the
+three contract meanings and old-config compatibility with the shared
+consumers before any default or shared-schema switch. In parallel, P2-C's
+consumed-input closure and P4-A/B's declared protocol/topology matrices can
+advance without waiting for that switch.
