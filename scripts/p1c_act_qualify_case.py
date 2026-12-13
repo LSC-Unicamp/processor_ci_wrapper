@@ -83,6 +83,10 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
                 body = compare_isw_body(receipt, trace.decode())
                 oracle['independent_sail_body'] = body
                 if body['first_mismatch'] is not None:
+                    oracle['status'] = 'failed'
+                    oracle['first_mismatch'] = {
+                        'path': 'independent_sail_body',
+                        'reason': body['first_mismatch']}
                     return _outcome(name, 'failed', 'independent Sail I-sw body differs',
                                     receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
         else:
