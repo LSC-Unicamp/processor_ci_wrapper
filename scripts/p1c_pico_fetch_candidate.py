@@ -168,14 +168,79 @@ def assess(stdout: str, outcome: dict, calls: list[dict],
     return None
 
 
+def assess_reset_reassert(stdout: str, outcome: dict, calls: list[dict]) -> dict | None:
+    """Check two independently completed epochs around a held reset pulse."""
+    if len(calls) != 2 or any(call['returncode'] != 0 for call in calls):
+        return {'path': 'job.stages', 'reason': 'compile or run did not complete'}
+    response, accepted = monitor(stdout), reconcile_accepted(stdout)
+    if response.status != 'pass':
+        return {'path': 'wb.responses', 'reason': response.reason}
+    if accepted.status != 'pass':
+        return {'path': 'wb.accepted', 'reason': accepted.reason}
+    reset_edges = []
+    for line in stdout.splitlines():
+        if not line.startswith('WB_EDGE:core,0,'):
+            continue
+        fields = line.split(',')
+        if len(fields) != 11:
+            return {'path': 'reset.edge', 'reason': 'malformed reset row'}
+        reset_edges.append(int(fields[-1]))
+        if fields[2] == fields[3] == fields[5] == '1':
+            return {'path': 'reset.write', 'cycle': int(fields[-1])}
+    if reset_edges != [108, 110]:
+        return {'path': 'reset.held_edges', 'expected': [108, 110],
+                'observed': reset_edges}
+    for epoch in (0, 1):
+        events = [event for event in response.completions if event.epoch == epoch]
+        if not events:
+            return {'path': 'reset.epoch', 'epoch': epoch, 'reason': 'no completed work'}
+        core_observed, data_observed = [], []
+        terminal = 0
+        for event in events:
+            item = (event.we, event.addr, event.wdata if event.we else event.rdata)
+            if terminal:
+                if item != CORE_PLAN[-1]:
+                    return {'path': 'reset.post_terminal', 'epoch': epoch,
+                            'expected': CORE_PLAN[-1], 'observed': item}
+            elif event.addr < 0x100 and not event.we and event.addr != 0x3C:
+                core_observed.append(item)
+            else:
+                data_observed.append(item)
+            if event.we and event.addr == 0x3C:
+                terminal += 1
+            if event.we and event.sel != 0xF:
+                return {'path': 'reset.write_select', 'epoch': epoch,
+                        'observed': event.sel}
+        for observed, expected, path in ((core_observed, CORE_PLAN, 'core_fetch'),
+                                         (data_observed, DATA_PLAN, 'data_events')):
+            mismatch = first_difference(observed, expected, f'reset.{epoch}.{path}')
+            if mismatch:
+                return mismatch
+        if terminal != 1:
+            return {'path': 'reset.terminal', 'epoch': epoch,
+                    'expected': 1, 'observed': terminal}
+    if any(event.epoch not in (0, 1) for event in response.completions):
+        return {'path': 'reset.epoch', 'reason': 'unexpected third epoch'}
+    snapshots = re.findall(r'^P1C_FETCH_GPR:([0-9a-fA-F,]+)$', stdout, re.M)
+    if len(snapshots) != 2 or any(tuple(int(value, 16) for value in row.split(',')) !=
+                                  (0x100, 5, 5) for row in snapshots):
+        return {'path': 'reset.terminal_gprs', 'observed': snapshots}
+    if outcome.get('status') != 'pass' or outcome.get('smoke_only') is not True:
+        return {'path': 'reset.smoke', 'reason': 'legacy completion absent'}
+    return None
+
+
 def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
-            profile: str = 'zero') -> dict:
+            profile: str = 'zero', reset_reassert: bool = False) -> dict:
     receipt = {'schema': 'p1c-pico-fetch-candidate/v1', 'status': 'failed',
                'candidate': str(candidate), 'candidate_sha256': candidate_sha256,
-               'profile': profile, 'first_mismatch': None, 'smoke_status': 'separate'}
+               'profile': profile, 'reset_reassert': reset_reassert,
+               'first_mismatch': None, 'smoke_status': 'separate'}
     calls: list[dict] = []
     created = False
     try:
+        if reset_reassert and profile != 'zero':
+            raise ValueError('reset reassertion is selected only for zero-base profile')
         pins, instrumented = preflight(candidate, candidate_sha256, profile)
         receipt['source_pins'] = pins
         available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
@@ -208,8 +273,11 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
                           'stdout_sha256': sha(out), 'stderr_sha256': sha(err)})
             return result
 
+        selected_env = {'TRACE_WB_EDGES': '1'}
+        if reset_reassert:
+            selected_env.update(TEST_RESET_AT_CYCLE='108', TEST_RESET_RISING_EDGES='2')
         with mock.patch.object(hdl_process, '_run_capture', side_effect=capture), \
-                mock.patch.dict(os.environ, {'TRACE_WB_EDGES': '1'}):
+                mock.patch.dict(os.environ, selected_env):
             outcome = hdl_process.validate_wrapper_simulation(
                 'picorv32', [str(CORE)], [], wrapper_path=private,
                 config_path=CONFIG, build_dir=run_root / 'build', memory_file=image,
@@ -220,7 +288,8 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
         receipt['smoke_result'] = {'status': outcome.get('status'),
                                    'smoke_only': outcome.get('smoke_only'),
                                    'stage': outcome.get('stage')}
-        receipt['first_mismatch'] = assess(stdout, outcome, calls, profile)
+        receipt['first_mismatch'] = (assess_reset_reassert(stdout, outcome, calls)
+                                     if reset_reassert else assess(stdout, outcome, calls, profile))
         receipt['status'] = 'directed' if receipt['first_mismatch'] is None else 'failed'
         receipt['peak_child_rss_kib'] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         receipt['scratch_bytes'] = sum(path.stat().st_size for path in run_root.rglob('*')
@@ -244,13 +313,15 @@ def main() -> int:
     parser.add_argument('--candidate-sha256', required=True)
     parser.add_argument('--run-root', type=Path, required=True)
     parser.add_argument('--profile', choices=tuple(BASES), default='zero')
+    parser.add_argument('--reassert-reset', action='store_true')
     parser.add_argument('--preflight-only', action='store_true')
     args = parser.parse_args()
     if args.preflight_only:
         pins, _ = preflight(args.candidate, args.candidate_sha256, args.profile)
         print(json.dumps({'source_pins': pins, 'candidate_sha256': args.candidate_sha256}, sort_keys=True))
         return 0
-    result = qualify(args.candidate, args.candidate_sha256, args.run_root, args.profile)
+    result = qualify(args.candidate, args.candidate_sha256, args.run_root,
+                     args.profile, args.reassert_reset)
     print(json.dumps(result, sort_keys=True))
     return 0 if result['status'] == 'directed' else 1
 

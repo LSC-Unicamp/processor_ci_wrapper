@@ -18,6 +18,10 @@ NONZERO_REPORT = ROOT / 'docs/p1c-pico-fetch-nonzero-2026-12-13.json'
 NONZERO_REPORT_SHA = '964ef0a842ea63d03aabbdb54aa8c3b70d37ec9ff37a427638e5820d32aa9e97'
 NONZERO_RAW = ROOT / 'docs/p1c-pico-fetch-nonzero-2026-12-13.stdout.gz'
 NONZERO_RAW_SHA = 'afc5a1d549d6d762ae7a448b4f7032b928a8fb90706ae4c2329db20eb87c4bd8'
+RESET_REPORT = ROOT / 'docs/p1c-pico-fetch-reset-2026-12-13.json'
+RESET_REPORT_SHA = '571c04a00419272457bfa24efb3d2dcb3a5fe103edaafa628bf9248bb0eb3c16'
+RESET_RAW = ROOT / 'docs/p1c-pico-fetch-reset-2026-12-13.stdout.gz'
+RESET_RAW_SHA = '6d3bd7b32fd265f128842ffc493bd391603be6706cc6ae0bb696b64c99d25db2'
 
 
 def test_selected_candidate_and_explicit_image():
@@ -48,6 +52,21 @@ def test_nonzero_base_real_run_replays_exact_relocated_fetch_and_state():
     assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
     assert case.assess(stdout, report['smoke_result'], report['calls'], 'nonzero_0x80') is None
     assert case.assess(stdout, report['smoke_result'], report['calls'], 'zero')['path'] == 'post_terminal'
+
+
+def test_reset_reassertion_replays_two_completed_epochs_and_rejects_missing_hold():
+    assert hashlib.sha256(RESET_REPORT.read_bytes()).hexdigest() == RESET_REPORT_SHA
+    assert hashlib.sha256(RESET_RAW.read_bytes()).hexdigest() == RESET_RAW_SHA
+    report = json.loads(RESET_REPORT.read_text())
+    stdout = gzip.decompress(RESET_RAW.read_bytes()).decode()
+    assert report['status'] == 'directed' and report['first_mismatch'] is None
+    assert report['reset_reassert'] is True
+    assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
+    assert case.assess_reset_reassert(stdout, report['smoke_result'], report['calls']) is None
+    changed = '\n'.join(line for line in stdout.splitlines()
+                        if not line.startswith('WB_EDGE:core,0,0,0,0,0,0x00000000,')) + '\n'
+    assert case.assess_reset_reassert(changed, report['smoke_result'],
+                                     report['calls'])['path'] == 'reset.held_edges'
 
 
 def test_candidate_bytes_and_structure_fail_closed(tmp_path):
