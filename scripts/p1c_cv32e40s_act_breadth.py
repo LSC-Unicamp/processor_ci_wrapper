@@ -1,0 +1,261 @@
+"""Pinned ACT workload capture for the repaired CV32E40S wrapper.
+
+This captures complete edge and final-state records. A captured case is not a
+P1-C qualification until independent per-case expected events are reviewed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import types
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import p0_cv32e40s_passive_rvfi as passive
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / 'docs/p1c-act-breadth-manifest-2026-12-13.json'
+TESTS = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
+PACKAGE_ROOT = TESTS / 'build/act4-cv32e40s/packages'
+CORE = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s')
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def replace_once(source: str, old: str, new: str) -> str:
+    if source.count(old) != 1:
+        raise RuntimeError(f'private monitor marker count changed: {old!r}')
+    return source.replace(old, new, 1)
+
+
+def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[str]]:
+    """Pin both checkouts and all seven packages without launching HDL."""
+    manifest = json.loads(MANIFEST.read_text())
+    if manifest['schema'] != 'p1c-cv32e40s-act-breadth/v1':
+        raise RuntimeError('manifest schema changed')
+    if subprocess.check_output(['git', '-C', str(bench), 'rev-parse', 'HEAD'], text=True).strip() != manifest['rv_bench_revision']:
+        raise RuntimeError('RV-Bench checkout changed')
+    if subprocess.check_output(['git', '-C', str(bench / 'tools/wrappers'), 'rev-parse', 'HEAD'], text=True).strip() != manifest['wrapper_tools_revision']:
+        raise RuntimeError('pinned Wrapper submodule unavailable')
+    if subprocess.check_output(['git', '-C', str(CORE), 'rev-parse', 'HEAD'], text=True).strip() != manifest['core_revision']:
+        raise RuntimeError('CV32E40S source revision changed')
+    for checkout in (bench, bench / 'tools/wrappers', CORE):
+        if subprocess.check_output(['git', '-C', str(checkout), 'status', '--porcelain',
+                                    '--untracked-files=no'], text=True).strip():
+            raise RuntimeError(f'tracked source modifications in {checkout}')
+    prior = passive.prior
+    prior.BENCH = bench
+    prior.CORE = CORE
+    prior.CONFIG = bench / 'config/cores/cv32e40s.json'
+    prior.INTERNAL = bench / 'tools/wrappers/internal'
+    actual, wrappers, _, _, _, _, files, includes = passive.preflight()
+    _, _, _, top, cpp, baseline_tohost, _ = prior.preflight()
+    selected = hashlib.sha256()
+    for filename in files:
+        path = Path(filename)
+        if path.is_symlink() or not path.is_file():
+            raise RuntimeError(f'selected RTL is not a regular file: {path}')
+        selected.update(str(path.relative_to(CORE)).encode() + b'\0' + path.read_bytes() + b'\0')
+    if selected.hexdigest() != manifest['selected_rtl_digest']:
+        raise RuntimeError('selected RTL source bytes changed')
+    if sha(wrappers['C']) != manifest['wrapper_sha256']:
+        raise RuntimeError('repaired C wrapper changed')
+    sys.path.insert(0, str(TESTS))
+    from riscv_test_runner.core.package import initial_memory
+
+    cases = {}
+    for name, item in manifest['cases'].items():
+        package_path = PACKAGE_ROOT / f'{name}.json'
+        package_bytes = package_path.read_bytes()
+        if sha(package_bytes) != item['package_sha256']:
+            raise RuntimeError(f'ACT package changed: {name}')
+        package = json.loads(package_bytes)
+        if (package['test_source'], package['test_id'], package['entry']) != ('ACT4', name, 0):
+            raise RuntimeError(f'ACT package identity changed: {name}')
+        if package['oracle'] != {'type': 'act4_tohost', 'address': item['tohost'],
+                                 'pass_value': 1, 'failure_rule': 'odd value greater than 1'}:
+            raise RuntimeError(f'ACT completion oracle changed: {name}')
+        memory = initial_memory(package, supported_isa={'rv32i', 'rv32im'})
+        if max(memory) + 1 > manifest['memory_bytes'] or item['tohost'] + 8 > manifest['memory_bytes']:
+            raise RuntimeError(f'ACT image exceeds private memory: {name}')
+        image = ''.join(
+            f"{int.from_bytes(bytes(memory.get(address + lane, 0) for lane in range(4)), 'little'):08x}\n"
+            for address in range(0, manifest['memory_bytes'], 4)
+        ).encode()
+        if sha(image) != item['image_sha256']:
+            raise RuntimeError(f'ACT image changed: {name}')
+        cases[name] = {'package_sha256': sha(package_bytes), 'image': image,
+                       'image_sha256': sha(image), 'tohost': item['tohost'],
+                       'gate': item['gate'], 'loaded_high_address': max(memory) + 1}
+    return manifest, cases, top, cpp, baseline_tohost, files, includes
+
+
+def observed_top(base: str, tohost: int) -> str:
+    top = passive.monitor_top(base, tohost)
+    observer = r'''
+  // Private edge receipt: each entry has request fields and coincident ACK/data.
+  integer edge_tick = 0;
+  bit dirty_words [0:131071];
+  always @(posedge clk) begin
+    edge_tick <= edge_tick + 1;
+    if (rst_n && core_cyc && core_stb && core_ack) begin
+      $display("CORE_EDGE:%0d,%0d,%08x,%01x,%08x,%08x", edge_tick,
+        core_we, core_addr, core_sel, core_data_out, core_data_in);
+      if (core_we) dirty_words[core_addr[18:2]] <= 1'b1;
+    end
+    if (rst_n && data_mem_cyc && data_mem_stb && data_mem_ack) begin
+      $display("DATA_EDGE:%0d,%0d,%08x,%01x,%08x,%08x", edge_tick,
+        data_mem_we, data_mem_addr, data_mem_sel, data_mem_data_out, data_mem_data_in);
+      if (data_mem_we) dirty_words[data_mem_addr[18:2]] <= 1'b1;
+    end
+  end
+  always @(posedge final_dump) begin
+    for (int word = 0; word < 131072; word++)
+      if (dirty_words[word])
+        $display("FINAL_WORD:%08x,%08x", word * 4, shared_words[word]);
+  end
+'''
+    return replace_once(top, '\nendmodule', observer + '\nendmodule')
+
+
+def parse_edge_records(stdout: str) -> dict:
+    edges = {'core': [], 'data': []}
+    final_words = []
+    for line in stdout.splitlines():
+        if line.startswith(('CORE_EDGE:', 'DATA_EDGE:')):
+            label, values = line.split(':', 1)
+            tick, write, address, mask, wdata, rdata = values.split(',')
+            entry = {'tick': int(tick), 'write': int(write), 'address': int(address, 16),
+                     'mask': int(mask, 16), 'wdata': int(wdata, 16), 'rdata': int(rdata, 16)}
+            if entry['write'] not in (0, 1) or entry['mask'] > 15:
+                raise RuntimeError('malformed bus edge')
+            edges['core' if label == 'CORE_EDGE' else 'data'].append(entry)
+        elif line.startswith('FINAL_WORD:'):
+            address, value = line[11:].split(',')
+            final_words.append({'address': int(address, 16), 'value': int(value, 16)})
+    for name, records in edges.items():
+        if not records or any(records[i]['tick'] > records[i + 1]['tick'] for i in range(len(records) - 1)):
+            raise RuntimeError(f'missing or unordered {name} response edges')
+    if len({item['address'] for item in final_words}) != len(final_words):
+        raise RuntimeError('duplicate final memory word')
+    return {'response_edges': edges, 'final_written_words': final_words}
+
+
+def run_case(bench: Path, name: str, output: Path) -> int:
+    if output.exists() or output.with_suffix('.stdout.gz').exists():
+        raise RuntimeError('refusing to overwrite ACT evidence')
+    manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(bench)
+    if name not in cases:
+        raise ValueError(f'unlisted ACT case: {name}')
+    item = cases[name]
+    gate = passive.gate_resources()
+    report = {'schema': 'p1c-cv32e40s-act-breadth-run/v1', 'case': name,
+              'gate': item['gate'], 'status': 'unavailable', 'qualified': False,
+              'manifest_sha256': sha(MANIFEST.read_bytes()), 'package_sha256': item['package_sha256'],
+              'image_sha256': item['image_sha256'], 'loaded_high_address': item['loaded_high_address'],
+              'tohost_address': item['tohost'], 'source_pins': passive.prior.PINS,
+              'resource_gate': gate, 'commands': []}
+    top = observed_top(base_top, item['tohost'])
+    cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
+                       f'top.addr == {item["tohost"]}')
+    cpp = passive.monitor_cpp_after_tohost(cpp, item['tohost'])
+    report.update(private_top_sha256=sha(top.encode()), private_cpp_sha256=sha(cpp.encode()))
+    raw_stdout = ''
+    with tempfile.TemporaryDirectory(prefix=f'p1c-act-{name}-') as temporary:
+        work = Path(temporary)
+        shutil.copytree(passive.prior.INTERNAL, work / 'internal')
+        (work / 'internal/memory.hex').write_bytes(item['image'])
+        (work / 'internal/verification_top.sv').write_text(top)
+        (work / 'internal/soc_main.cpp').write_text(cpp)
+        wrapper = work / 'cv32e40s.sv'
+        wrapper.write_bytes(passive.prior.git(bench, 'show',
+                            f'{manifest["rv_bench_revision"]}:{passive.prior.OLD_PATH}'))
+        module = types.ModuleType('core')
+        module.__path__ = [str(bench / 'tools/wrappers/core')]
+        module.BUILD_DIR = str(work / 'build')
+        module.INTERNAL_DIR = str(work / 'internal')
+        sys.modules['core'] = module
+        sys.path.insert(0, str(bench / 'tools/wrappers'))
+        from core import hdl_process
+        original = hdl_process._run_capture
+
+        def recorded(argv, cwd, env=None, timeout=None):
+            if timeout != 120:
+                raise RuntimeError('ACT command timeout changed')
+            passive.gate_resources()
+            started = time.monotonic()
+            result = original(argv, cwd, env=env, timeout=timeout)
+            report['commands'].append({'argv': [str(arg) for arg in argv], 'cwd': str(cwd),
+                                       'timeout_seconds': timeout, 'returncode': result.returncode,
+                                       'elapsed_seconds': round(time.monotonic() - started, 3),
+                                       'child_peak_rss_kib': resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+                                       'stdout_sha256': sha(result.stdout.encode()),
+                                       'stderr_sha256': sha(result.stderr.encode()),
+                                       'stderr_tail': result.stderr[-1000:]})
+            nonlocal raw_stdout
+            if len(report['commands']) == 2:
+                raw_stdout = result.stdout
+            return result
+
+        hdl_process._run_capture = recorded
+        hdl_process.EXPECTED_SIGNATURE = (item['tohost'], 1)
+        try:
+            outcome = hdl_process.validate_wrapper_simulation(
+                'cv32e40s', files, includes, wrapper_path=wrapper, config_path=passive.prior.CONFIG,
+                second_memory=True, build_dir=work / 'build', simulation_cycles=manifest['half_cycle_limit'],
+                trace_all_transactions=True, timeout=120, memory_file=work / 'internal/memory.hex')
+            report.update(validator_status=outcome['status'], validator_stage=outcome['stage'],
+                          validator_reason=outcome['reason'][:1000])
+            if len(report['commands']) == 2 and all(entry['returncode'] == 0 for entry in report['commands']):
+                report.update(passive.parse_retire(raw_stdout))
+                report.update(parse_edge_records(raw_stdout))
+                report['terminal_bus'] = passive.prior.parse_run(raw_stdout)['final_state']
+                report['status'] = ('captured_completion' if outcome['status'] == 'pass' and
+                                    report['terminal_bound_snapshot']['tohost_word'].lower() == '00000001'
+                                    else 'captured_nonpass')
+            else:
+                report['reason'] = 'compile or run unavailable'
+        except Exception as error:
+            report['status'] = 'capture_error'
+            report['reason'] = f'{type(error).__name__}: {error}'
+        report['stdout_sha256'] = sha(raw_stdout.encode())
+        report['scratch_bytes'] = sum(path.stat().st_size for path in work.rglob('*') if path.is_file())
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(gzip.compress((json.dumps(report, sort_keys=True) + '\n').encode(), mtime=0))
+    output.with_suffix('.stdout.gz').write_bytes(gzip.compress(raw_stdout.encode(), mtime=0))
+    return 0 if report['status'] == 'captured_completion' else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--bench-root', type=Path, required=True)
+    parser.add_argument('--case', choices=json.loads(MANIFEST.read_text())['cases'])
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--preflight', action='store_true')
+    args = parser.parse_args()
+    if args.preflight:
+        if args.case or args.output:
+            parser.error('--preflight takes no case or output')
+        manifest, cases, *_ = preflight(args.bench_root.resolve())
+        print(json.dumps({'status': 'source_pinned', 'cases': list(cases),
+                          'manifest_sha256': sha(MANIFEST.read_bytes())}))
+        return 0
+    if not args.case or not args.output:
+        parser.error('--case and --output are required for a run')
+    return run_case(args.bench_root.resolve(), args.case, args.output.resolve())
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
