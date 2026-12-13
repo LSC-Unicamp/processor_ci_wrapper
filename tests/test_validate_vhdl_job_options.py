@@ -92,6 +92,11 @@ class VhdlJobOptionsTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertTrue({'vhdl_standard', 'vhdl_work_library', 'vhdl_source_libraries',
                                  'vhdl_generics'}.isdisjoint(validator.call_args.kwargs))
+                validator.reset_mock()
+                code, _, _ = invoke(wrapper, '--simulation-mode', 'strict')
+                self.assertEqual(code, 0)
+                self.assertTrue(validator.call_args.kwargs['is_vhdl'])
+                self.assertEqual(validator.call_args.kwargs['simulation_mode'], 'strict')
 
     def test_invalid_inputs_rejected_before_build(self):
         with tempfile.TemporaryDirectory() as temp:

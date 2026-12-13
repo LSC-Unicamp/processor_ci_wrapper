@@ -1521,8 +1521,6 @@ def _run_validate_route(
             vhdl_generics[name] = int(value)
         else:
             parser.error(f'--vhdl-generic requires canonical boolean or decimal integer: {assignment!r}')
-    if is_vhdl and args.simulation_mode == 'strict':
-        parser.error('--simulation-mode strict is not supported for VHDL')
     if args.sv_dual_bundled_sink_contract:
         if is_vhdl or not args.second_memory:
             parser.error('--sv-dual-bundled-sink-contract requires an SV Dual wrapper and --second-memory')
@@ -1891,7 +1889,8 @@ def main() -> None:
         type=str,
         choices=('compatibility', 'strict'),
         default='compatibility',
-        help='(--validate) Built-in Verilator control policy',
+        help='(--validate) Simulator control policy; strict VHDL supports only '
+             'VHDL-2008 default-library jobs without caller tool flags or generic overrides',
     )
 
     args = parser.parse_args()

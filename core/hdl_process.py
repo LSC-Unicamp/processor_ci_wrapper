@@ -36,8 +36,9 @@ EXPECTED_SIGNATURE = (0x3C, 0x5)
 # only to the built-in control segment assembled by the validator; caller
 # extra_flags and the second-memory harness defines are appended separately
 # and are never filtered by it. The caller-token guard below rejects exact
-# controls that would disable assertions, blackbox unsupported features, or
-# change assertion-failure handling, plus the four historical defines.
+# controls that would disable assertions, blackbox unsupported features,
+# downgrade all warnings, or change assertion-failure handling, plus the four
+# historical defines.
 _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
     {
         '--no-assert',
@@ -70,9 +71,9 @@ _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
 
 # Strict-mode caller-token guard. These exact Verilator switches disable
 # assertions, blackbox unsupported features, change assertion-failure
-# handling, load unchecked arguments, or separate a define identifier from
-# its switch. Other caller flags (including
-# reviewed fixture -Wno-* waivers, -Wno-fatal and unrelated defines) still
+# handling, downgrade all warnings, load unchecked arguments, or separate a
+# define identifier from its switch. Other caller flags (including reviewed
+# fixture-specific -Wno-* waivers and unrelated defines) still
 # append unchanged. Strict mode rejects response-file switches instead of
 # interpreting their contents;
 # arbitrary macro source effects are not parsed.
@@ -80,6 +81,7 @@ _STRICT_FORBIDDEN_CALLER_TOKENS = {
     '--no-assert': 'it disables Verilator assertions',
     '--no-assert-case': 'it disables Verilator case assertions',
     '--bbox-unsup': 'it blackboxes unsupported language features',
+    '-Wno-fatal': 'it makes all Verilator warnings nonfatal',
     '--no-stop-fail': 'it changes assertion-failure handling',
     '-f': 'it loads unreviewed Verilator arguments from a file',
     '-F': 'it loads unreviewed Verilator arguments from a file',
@@ -496,13 +498,16 @@ def validate_wrapper_simulation(
     ``-Wall`` of the built-in defines/warning controls. Caller ``extra_flags``
     and the second-memory harness defines append unchanged in both modes, with
     strict-mode exceptions for exact caller switches (``--no-assert``,
-    ``--no-assert-case``, ``--bbox-unsup``, ``--no-stop-fail``, ``-f``,
+    ``--no-assert-case``, ``--bbox-unsup``, ``-Wno-fatal``, ``--no-stop-fail``, ``-f``,
     ``-F``, or a standalone ``-D``) and caller ``-D``/``+define+`` tokens defining ``SYNTHESIS``, ``SYNTH``,
     ``EN_EXCEPT`` or ``EN_RVZICSR``. Both caller flag lists are checked before
     build directory work or subprocess. Response files and other macros are
     not interpreted; caller ``-f`` and ``-F`` response-file switches are
     rejected in strict mode before build work. A standalone ``-D`` is also
     rejected so its following macro identifier cannot bypass this guard.
+    For VHDL, strict supports only the VHDL-2008 default-library job without
+    caller tool flags, library maps or generic overrides, and runs GHDL with
+    ``--assert-level=error``. Compatibility retains its historical GHDL argv.
     """
     current_dir = Path.cwd()
     if simulation_mode not in ('compatibility', 'strict'):
@@ -511,7 +516,15 @@ def validate_wrapper_simulation(
             f'got {simulation_mode!r}'
         )
     if is_vhdl and simulation_mode == 'strict':
-        raise ValueError('strict simulation_mode is not supported for VHDL')
+        if vhdl_standard not in (None, '08'):
+            raise ValueError('strict VHDL simulation requires VHDL 2008')
+        if extra_flags or include_flags:
+            raise ValueError('strict VHDL simulation does not accept caller tool flags')
+        if (vhdl_work_library not in (None, 'work') or
+                vhdl_source_libraries is not None or vhdl_generics):
+            raise ValueError('strict VHDL simulation requires default library and generics')
+        if t02x_bundled_sink_contract:
+            raise ValueError('strict VHDL simulation does not cover the bundled T02x sink')
     if type(t02x_bundled_sink_contract) is not bool:
         raise ValueError('t02x_bundled_sink_contract must be a Boolean')
     if type(sv_dual_bundled_sink_contract) is not bool:
@@ -856,6 +869,7 @@ def validate_wrapper_simulation(
                 f'-P{build_path}',
                 *(extra_flags or []),
                 'verification_tb',
+                *(['--assert-level=error'] if simulation_mode == 'strict' else []),
                 f'--vcd={vcd_path}',
                 *([f'--stop-time={int(simulation_cycles) * 10 + 20}ns']
                   if standard == '93c' else []),

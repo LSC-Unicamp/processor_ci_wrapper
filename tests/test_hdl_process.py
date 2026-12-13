@@ -236,14 +236,14 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             result, run = self._capture(
                 paths,
                 simulation_mode="strict",
-                extra_flags=["--lint-only", "-DUSER_OPTION=1", "-Wno-fatal",
+                extra_flags=["--lint-only", "-DUSER_OPTION=1",
                              "+define+SYNTHESIS_EXTRA=1", "-Wno-UNUSED"],
             )
             cmd = run.call_args.args[0]
 
             self.assertNotIn("--lint-only", cmd)
             self.assertEqual(cmd.count("-DUSER_OPTION=1"), 1)
-            self.assertEqual(cmd.count("-Wno-fatal"), 1)
+            self.assertNotIn("-Wno-fatal", cmd)
             self.assertIn("+define+SYNTHESIS_EXTRA=1", cmd)
             self.assertIn("-Wno-UNUSED", cmd)
             # Caller flags append after the strict built-in segment, before
@@ -394,7 +394,7 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
             # _run_capture, creates no fresh build path, and leaves an
             # existing build/build marker untouched.
             for token in ("--no-assert", "--no-assert-case",
-                          "--bbox-unsup", "--no-stop-fail"):
+                          "--bbox-unsup", "-Wno-fatal", "--no-stop-fail"):
                 for source in ("extra_flags", "include_flags"):
                     label = f"{source}-{token.strip('-')}"
 
@@ -429,7 +429,7 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
 
             # Both newly forbidden tokens still pass through either caller
             # list in compatibility mode, at their original argv positions.
-            for token in ("--bbox-unsup", "--no-stop-fail"):
+            for token in ("--bbox-unsup", "-Wno-fatal", "--no-stop-fail"):
                 for source in ("extra_flags", "include_flags"):
                     flags = {source: [token]}
                     compat_result, compat_run = self._capture(paths, **flags)
@@ -557,15 +557,52 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
                 )
             self.assertTrue(marker.exists())
 
-            # Strict controls apply only to Verilator; VHDL cannot silently
-            # run its compatibility command under a strict label.
+            # VHDL strict is a narrow VHDL-2008 default-library profile.
+            # The existing helper supplies an include flag; this must fail
+            # before creating a build directory or invoking GHDL.
             vhdl_build = root / "vhdl-build"
-            with self.assertRaisesRegex(ValueError, "not supported for VHDL"):
+            with self.assertRaisesRegex(ValueError, "does not accept caller tool flags"):
                 self._capture(
                     {**paths, "build": vhdl_build},
                     simulation_mode="strict", is_vhdl=True,
                 )
             self.assertFalse(vhdl_build.exists())
+
+    def test_strict_vhdl_profile_forwards_only_reviewed_ghdl_options(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = self._setup(root)
+            paths["wrapper"] = root / "wrapper.vhd"
+            paths["wrapper"].write_text("entity processorci_top is end entity;\n")
+            paths["source"] = root / "source.vhd"
+            paths["source"].write_text("entity source is end entity;\n")
+            selected = {**paths, "build": root / "strict-vhdl-build"}
+            result, run = self._capture(
+                selected, is_vhdl=True, simulation_mode="strict",
+                include_flags=[],
+            )
+            self.assertEqual(result["status"], "compile_error")
+            self.assertEqual(run.call_args.args[0][:3], ["ghdl", "-i", "--std=08"])
+
+            rejected = (
+                {"extra_flags": ["--assert-level=none"]},
+                {"include_flags": ["-Iunreviewed"]},
+                {"vhdl_standard": "93c"},
+                {"vhdl_work_library": "custom"},
+                {"vhdl_source_libraries": ["custom"]},
+                {"vhdl_generics": {"DISABLE_ASSERT": True}},
+                {"t02x_bundled_sink_contract": True},
+            )
+            for index, controls in enumerate(rejected):
+                with self.subTest(controls=controls):
+                    build = root / f"rejected-{index}"
+                    with self.assertRaises(ValueError):
+                        self._capture(
+                            {**paths, "build": build}, is_vhdl=True,
+                            simulation_mode="strict",
+                            **{"include_flags": [], **controls},
+                        )
+                    self.assertFalse(build.exists())
 
 
 if __name__ == "__main__":
