@@ -314,36 +314,63 @@ def _validate_transactions(stdout: str) -> dict:
     }
 
 
-def _render_vhdl_verification_top(second_memory: bool) -> str:
+def _render_vhdl_verification_top(second_memory: bool,
+                                  byte_mask_opt_in: bool = False) -> str:
     template_path = Path(INTERNAL_DIR) / 'verification_top.vhd'
     if Environment is not None and FileSystemLoader is not None:
         env_loader = Environment(loader=FileSystemLoader(INTERNAL_DIR))
         template = env_loader.get_template('verification_top.vhd')
-        return template.render(second_memory=second_memory)
-
-    text = template_path.read_text(encoding='utf-8')
-    if_else_pattern = (
-        r'{%\s*if second_memory\s*%}'
-        r'((?:(?!{%\s*if second_memory\s*%}).)*?)'
-        r'{%\s*else\s*%}'
-        r'((?:(?!{%\s*if second_memory\s*%}).)*?)'
-        r'{%\s*endif\s*%}'
-    )
-
-    def choose_branch(match):
-        return match.group(1) if second_memory else match.group(2)
-
-    text = re.sub(if_else_pattern, choose_branch, text, flags=re.DOTALL)
-    if second_memory:
-        text = re.sub(r'{%\s*if second_memory\s*%}', '', text)
-        text = re.sub(r'{%\s*endif\s*%}', '', text)
+        text = template.render(second_memory=second_memory)
     else:
-        text = re.sub(
-            r'{%\s*if second_memory\s*%}.*?{%\s*endif\s*%}',
-            '',
-            text,
-            flags=re.DOTALL,
+        text = template_path.read_text(encoding='utf-8')
+        if_else_pattern = (
+            r'{%\s*if second_memory\s*%}'
+            r'((?:(?!{%\s*if second_memory\s*%}).)*?)'
+            r'{%\s*else\s*%}'
+            r'((?:(?!{%\s*if second_memory\s*%}).)*?)'
+            r'{%\s*endif\s*%}'
         )
+        def choose_branch(match):
+            return match.group(1) if second_memory else match.group(2)
+
+        text = re.sub(if_else_pattern, choose_branch, text, flags=re.DOTALL)
+        if second_memory:
+            text = re.sub(r'{%\s*if second_memory\s*%}', '', text)
+            text = re.sub(r'{%\s*endif\s*%}', '', text)
+        else:
+            text = re.sub(
+                r'{%\s*if second_memory\s*%}.*?{%\s*endif\s*%}',
+                '', text, flags=re.DOTALL,
+            )
+
+    if byte_mask_opt_in:
+        # Legacy wrappers omit the select outputs. Keep their rendered top
+        # byte-identical; only an explicitly selected wrapper binds both roles.
+        bindings = [
+            ('      core_we       => core_we,\n',
+             '      core_we       => core_we,\n      core_sel      => core_sel,\n'),
+            ('      we_i   => core_we,\n',
+             '      we_i   => core_we,\n      sel_i  => core_sel,\n'),
+        ]
+        if second_memory:
+            bindings += [
+                ('      data_mem_we       => data_mem_we,\n',
+                 '      data_mem_we       => data_mem_we,\n'
+                 '      data_mem_sel      => data_mem_sel,\n'),
+                ('      we_i   => data_mem_we,\n',
+                 '      we_i   => data_mem_we,\n      sel_i  => data_mem_sel,\n'),
+            ]
+        for old, new in bindings:
+            if text.count(old) != 1:
+                raise ValueError('VHDL byte-mask binding template changed')
+            text = text.replace(old, new, 1)
+        generic = '      MEMORY_SIZE => 4096\n'
+        count = 2 if second_memory else 1
+        if text.count(generic) != count:
+            raise ValueError('VHDL byte-mask memory generic template changed')
+        text = text.replace(generic,
+                            '      MEMORY_SIZE => 4096,\n'
+                            '      BYTE_MASK_OPT_IN => true\n')
     return text
 
 

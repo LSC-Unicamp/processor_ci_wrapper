@@ -16,7 +16,9 @@ entity Memory is
     ACK_DELAY_CYCLES : natural := 0;
     -- Per-instance seeded wait within 1..ACK_DELAY_CYCLES. Zero retains the
     -- fixed-delay path; it is invalid to seed an immediate responder.
-    ACK_DELAY_SEED : natural := 0
+    ACK_DELAY_SEED : natural := 0;
+    -- Existing instances retain whole-word writes until explicitly selected.
+    BYTE_MASK_OPT_IN : boolean := false
   );
   port (
     clk    : in  std_logic;
@@ -24,6 +26,7 @@ entity Memory is
     cyc_i  : in  std_logic;
     stb_i  : in  std_logic;
     we_i   : in  std_logic;
+    sel_i  : in  std_logic_vector(3 downto 0) := (others => '1');
 
     addr_i : in  std_logic_vector(31 downto 0);
     data_i : in  std_logic_vector(31 downto 0);
@@ -167,9 +170,19 @@ begin
     begin
       if rising_edge(clk) then
         if request_valid and we_i = '1' then
-          memory(
-            to_integer(unsigned(addr_i(BIT_INDEX downto 2)))
-          ) <= data_i;
+          if BYTE_MASK_OPT_IN then
+            assert not is_x(sel_i)
+              report "Memory: unknown byte select" severity failure;
+            for byte_index in 0 to 3 loop
+              if sel_i(byte_index) = '1' then
+                memory(to_integer(unsigned(addr_i(BIT_INDEX downto 2))))
+                  (byte_index*8+7 downto byte_index*8) <=
+                  data_i(byte_index*8+7 downto byte_index*8);
+              end if;
+            end loop;
+          else
+            memory(to_integer(unsigned(addr_i(BIT_INDEX downto 2)))) <= data_i;
+          end if;
         end if;
       end if;
     end process;
@@ -184,6 +197,7 @@ begin
     signal we_q      : std_logic := '0';
     signal addr_q    : std_logic_vector(31 downto 0) := (others => '0');
     signal data_q    : std_logic_vector(31 downto 0) := (others => '0');
+    signal sel_q     : std_logic_vector(3 downto 0) := (others => '1');
     signal next_wait : natural range 1 to ACK_DELAY_CYCLES;
     signal completion_ready : boolean;
   begin
@@ -223,7 +237,17 @@ begin
             countdown <= 0;
           elsif countdown = 1 then
             if we_q = '1' then
-              memory(to_integer(unsigned(addr_q(BIT_INDEX downto 2)))) <= data_q;
+              if BYTE_MASK_OPT_IN then
+                for byte_index in 0 to 3 loop
+                  if sel_q(byte_index) = '1' then
+                    memory(to_integer(unsigned(addr_q(BIT_INDEX downto 2))))
+                      (byte_index*8+7 downto byte_index*8) <=
+                      data_q(byte_index*8+7 downto byte_index*8);
+                  end if;
+                end loop;
+              else
+                memory(to_integer(unsigned(addr_q(BIT_INDEX downto 2)))) <= data_q;
+              end if;
             end if;
             pending <= false;
             countdown <= 0;
@@ -231,11 +255,16 @@ begin
             countdown <= countdown - 1;
           end if;
         elsif request_valid then
+          if BYTE_MASK_OPT_IN then
+            assert not is_x(sel_i)
+              report "Memory: unknown byte select" severity failure;
+          end if;
           pending <= true;
           countdown <= next_wait;
           we_q <= we_i;
           addr_q <= addr_i;
           data_q <= data_i;
+          sel_q <= sel_i;
         end if;
       end if;
     end process;
