@@ -1,10 +1,12 @@
 """Extract finite top-port evidence from Verilator's elaborated JSON netlist."""
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import Mapping, Sequence
@@ -23,6 +25,23 @@ class PortEvidence:
     reason: str
     interface: InterfaceSpec | None = None
     argv: tuple[str, ...] = ()
+    source_hashes: tuple[tuple[str, str], ...] = ()
+
+
+def _hash_regular_source(path: Path) -> str:
+    """Hash a selected file through a descriptor that cannot follow its final symlink."""
+    if path.is_symlink():
+        raise ValueError(f"{path} is a symlink")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"{path} is not a regular file")
+        digest = hashlib.sha256()
+        while block := os.read(fd, 1024 * 1024):
+            digest.update(block)
+        return digest.hexdigest()
+    finally:
+        os.close(fd)
 
 
 def observe_sv_top(
@@ -59,8 +78,12 @@ def observe_sv_top(
             return PortEvidence("unsupported", f"Parameter {name!r} requires an integer override.")
 
     try:
-        source_paths = tuple(str(Path(source).resolve()) for source in sources)
-    except (TypeError, ValueError, OSError) as exc:
+        source_inputs = tuple(Path(source).absolute() for source in sources)
+        if any(path.is_symlink() for path in source_inputs):
+            raise ValueError("selected source has a final symlink")
+        source_paths = tuple(str(path.resolve(strict=True)) for path in source_inputs)
+        source_hashes = tuple((path, _hash_regular_source(Path(path))) for path in source_paths)
+    except (TypeError, ValueError, OSError, RuntimeError) as exc:
         return PortEvidence("error", f"Invalid source path: {exc}.")
 
     with TemporaryDirectory(prefix="verilator-port-evidence-") as directory:
@@ -80,6 +103,14 @@ def observe_sv_top(
             return PortEvidence("error", f"Verilator timed out after {timeout} seconds.", argv=argv)
         except OSError as exc:
             return PortEvidence("error", f"Verilator could not run: {exc}.", argv=argv)
+        try:
+            for source_input, (path, before) in zip(source_inputs, source_hashes):
+                if source_input.is_symlink() or str(source_input.resolve(strict=True)) != path:
+                    raise ValueError(f"selected source path changed: {source_input}")
+                if _hash_regular_source(Path(path)) != before:
+                    raise ValueError(f"selected source bytes changed: {path}")
+        except (ValueError, OSError, RuntimeError) as exc:
+            return PortEvidence("error", f"Selected source changed during Verilator observation: {exc}.", argv=argv)
         if completed.returncode:
             detail = (completed.stderr or completed.stdout).strip()
             return PortEvidence("error", f"Verilator exited {completed.returncode}: {detail}", argv=argv)
@@ -141,4 +172,5 @@ def observe_sv_top(
         if unused_roles:
             return PortEvidence("unsupported", f"Role map names no selected top port: {sorted(unused_roles)!r}.", argv=argv)
         interface = InterfaceSpec("interface-spec/v1", protocol, tuple(ports))
-        return PortEvidence("ok", "Observed named top ports from Verilator JSON.", interface, argv)
+        return PortEvidence("ok", "Observed named top ports from Verilator JSON.", interface, argv,
+                            source_hashes)

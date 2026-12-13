@@ -1,9 +1,12 @@
 """Real Verilator checks for finite top-port evidence."""
 
 from pathlib import Path
+import hashlib
 import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from core.verilator_port_evidence import observe_sv_top
 
@@ -43,6 +46,8 @@ endmodule
         self.assertEqual(result.argv[0:2], ("verilator", "--json-only"))
         self.assertEqual(result.argv[6:9], ("--top-module", "top", "-GWIDTH=16"))
         self.assertEqual(result.argv[-1], str(self.source.resolve()))
+        self.assertEqual(result.source_hashes, ((str(self.source.resolve()),
+                          hashlib.sha256(self.source.read_bytes()).hexdigest()),))
 
         typo = observe_sv_top([self.source], "top", protocol="wishbone-classic",
                               roles={**roles, "datta": "data"},
@@ -51,6 +56,24 @@ endmodule
         self.assertIsNone(typo.interface)
         self.assertIn("datta", typo.reason)
         self.assertEqual(typo.argv[0:2], ("verilator", "--json-only"))
+
+    def test_source_change_after_tool_run_rejects_observation(self):
+        self.source.write_text("module top(input logic clk); endmodule\n", encoding="utf-8")
+        original_run = subprocess.run
+
+        def change_after_run(*args, **kwargs):
+            completed = original_run(*args, **kwargs)
+            self.source.write_text("module top(input logic clk, input logic rst); endmodule\n",
+                                   encoding="utf-8")
+            return completed
+
+        with patch("core.verilator_port_evidence.subprocess.run", side_effect=change_after_run):
+            result = observe_sv_top([self.source], "top", protocol="wishbone-classic",
+                                    roles={"clk": "clock"})
+        self.assertEqual(result.status, "error")
+        self.assertIsNone(result.interface)
+        self.assertIn("source bytes changed", result.reason)
+        self.assertEqual(result.argv[0:2], ("verilator", "--json-only"))
 
     def test_missing_role_is_unknown(self):
         self.source.write_text("module top(input logic clk); endmodule\n", encoding="utf-8")
