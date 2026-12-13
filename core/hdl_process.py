@@ -894,6 +894,8 @@ def validate_wrapper_simulation(
             'VHDL validation supports only data_memory_width=32: '
             'verification_top.vhd and memory.vhd have fixed 32-bit data ports'
         )
+    if not is_vhdl and data_memory_width not in (32, 64):
+        raise ValueError('SV validation supports only data_memory_width=32 or 64')
     if not is_vhdl and data_memory_width == 64:
         if not second_memory:
             raise ValueError('64-bit DATA requires second_memory=True')

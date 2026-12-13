@@ -73,3 +73,38 @@ def test_existing_32bit_validation_does_not_select_width_guard(tmp_path):
             second_memory=True, data_memory_width=32)
     guard.assert_not_called()
     assert result['status'] == 'compile_error'
+
+
+def test_supported_widths_keep_selection_and_larger_widths_reject_before_build(tmp_path):
+    for width in (96, 128):
+        build = tmp_path / f'rejected-{width}'
+        try:
+            hdl_process.validate_wrapper_simulation(
+                'wide', [], [], wrapper_path=WIDE, build_dir=build,
+                second_memory=True, data_memory_width=width)
+        except ValueError as error:
+            assert 'supports only data_memory_width=32 or 64' in str(error)
+        else:
+            raise AssertionError(f'{width}-bit SV DATA profile was admitted')
+        assert not build.exists()
+
+    with mock.patch.object(hdl_process, '_run_capture',
+                           return_value=subprocess.CompletedProcess([], 1, '', 'compile stopped')) as run:
+        default = hdl_process.validate_wrapper_simulation(
+            'narrow', [], [], wrapper_path=NARROW,
+            build_dir=tmp_path / 'default', second_memory=True)
+        explicit32 = hdl_process.validate_wrapper_simulation(
+            'narrow', [], [], wrapper_path=NARROW,
+            build_dir=tmp_path / 'explicit32', second_memory=True,
+            data_memory_width=32)
+        wide = hdl_process.validate_wrapper_simulation(
+            'wide', [], [], wrapper_path=WIDE,
+            build_dir=tmp_path / 'explicit64', second_memory=True,
+            data_memory_width=64)
+    assert [default['status'], explicit32['status'], wide['status']] == [
+        'compile_error'] * 3
+    commands = [call.args[0] for call in run.call_args_list]
+    assert len(commands) == 3
+    assert commands[0].count('-DRVBENCH_DATA_MEM_WIDTH=32') == 1
+    assert commands[1].count('-DRVBENCH_DATA_MEM_WIDTH=32') == 1
+    assert commands[2].count('-DRVBENCH_DATA_MEM_WIDTH=64') == 1
