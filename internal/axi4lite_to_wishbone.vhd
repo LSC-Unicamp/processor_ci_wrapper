@@ -267,6 +267,7 @@ begin
               opt_state <= OPT_WRITE;
             elsif ARVALID = '1' and ARREADY = '1' then
               wb_adr_o <= ARADDR;
+              wb_sel_o <= (others => '1');
               wb_we_o <= '0';
               wb_cyc_o <= '1';
               wb_stb_o <= '1';

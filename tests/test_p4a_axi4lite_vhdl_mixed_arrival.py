@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4lite_to_wishbone.vhd"
-ADAPTER_SHA256 = "5bc44e0de92a13abe76556ef1df5cb3be43ea0835abec34ffb092f7a025c440b"
+ADAPTER_SHA256 = "e78076a481522858fe9cb8524c9b986d5eb802754333dee0cf6c713512e99c69"
 PASS = "VHDL_MIXED_ARRIVAL_PASS requests=3 acks=3 aw=2 w=2 ar=1 b=2 r=1 read=A1B2C3D4"
 
 BENCH = r"""
@@ -85,7 +85,8 @@ begin
               report "first WB write launch or fields incorrect" severity failure;
           when 1 =>
             assert aw_count = 1 and w_count = 1 and ar_count = 1 and
-                   b_count = 1 and wb_we_o = '0' and wb_adr_o = x"00002084"
+                   b_count = 1 and wb_we_o = '0' and wb_adr_o = x"00002084" and
+                   wb_sel_o = "1111"
               report "second WB read launch or fields incorrect" severity failure;
           when 2 =>
             assert aw_count = 2 and w_count = 2 and ar_count = 1 and
