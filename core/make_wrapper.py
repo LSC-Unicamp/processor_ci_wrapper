@@ -775,6 +775,7 @@ def generate_instance_vhdl(
     axi4lite_core_feedback: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
     neorv32_record_binding_opt_in: bool = False,
+    axi4_core_feedback: bool = False,
 ):
     """
     Generates a VHDL core instantiation from an entity declaration.
@@ -910,23 +911,30 @@ def generate_instance_vhdl(
             for name in (part.strip() for part in port_match.group(1).split(',')):
                 ports.append((direction, name, width, type_str))
 
-    if axi4lite_core_feedback:
+    if axi4lite_core_feedback and axi4_core_feedback:
+        raise ValueError('Select only one AXI feedback profile')
+    if axi4lite_core_feedback or axi4_core_feedback:
+        feedback_label = ('VHDL simple AXI4' if axi4_core_feedback
+                          else 'VHDL AXI-Lite core')
         if not use_adapter or not isinstance(mapping, dict):
-            raise ValueError('VHDL AXI-Lite feedback requires an adapter and a mapping')
-        feedback_widths = dict(AXI4LITE_CORE_FEEDBACK_WIDTHS)
-        if second_memory:
+            raise ValueError(f'{feedback_label} feedback requires an adapter and a mapping')
+        if axi4_core_feedback and second_memory:
+            raise ValueError('VHDL simple AXI4 feedback supports core-only')
+        feedback_widths = (dict(AXI4_CORE_FEEDBACK_WIDTHS) if axi4_core_feedback
+                           else dict(AXI4LITE_CORE_FEEDBACK_WIDTHS))
+        if second_memory and axi4lite_core_feedback:
             feedback_widths.update(AXI4LITE_DATA_FEEDBACK_WIDTHS)
         for signal, expected_width in feedback_widths.items():
             if mapping.get(signal) != signal:
-                raise ValueError(f'VHDL AXI-Lite core feedback requires {signal} mapped to itself')
+                raise ValueError(f'{feedback_label} feedback requires {signal} mapped to itself')
             if sum(isinstance(value, str) and value.casefold() == signal.casefold()
                    for value in mapping.values()) != 1:
-                raise ValueError(f'VHDL AXI-Lite core feedback has ambiguous mapping for {signal}')
+                raise ValueError(f'{feedback_label} feedback has ambiguous mapping for {signal}')
             matches = [(direction, name, type_str) for direction, name, _, type_str in ports
                        if name.casefold() == signal.casefold()]
             if (len(matches) != 1 or matches[0][0] != 'in' or
                     matches[0][1].casefold() != signal.casefold()):
-                raise ValueError(f'VHDL AXI-Lite core feedback requires one input port {signal}')
+                raise ValueError(f'{feedback_label} feedback requires one input port {signal}')
             type_str = matches[0][2].strip()
             if expected_width == 1:
                 width_ok = re.fullmatch(r'std_logic', type_str, re.IGNORECASE) is not None
@@ -939,10 +947,10 @@ def generate_instance_vhdl(
                                 and int(bounds.group(2)) == 0)
             if not width_ok:
                 raise ValueError(
-                    f'VHDL AXI-Lite core feedback requires {signal} width {expected_width} '
+                    f'{feedback_label} feedback requires {signal} width {expected_width} '
                     'with a resolved std_logic type'
                 )
-        if second_memory:
+        if second_memory and axi4lite_core_feedback:
             # The selected dual profile owns both 32-bit AXI-Lite request
             # roles and the adapter clock/reset wires. Do not accept a
             # cross-role output map simply because the feedback inputs fit.
@@ -983,7 +991,7 @@ def generate_instance_vhdl(
                         )
     
     feedback_port_names = ({name.casefold(): name for name in feedback_widths}
-                           if axi4lite_core_feedback else {})
+                           if axi4lite_core_feedback or axi4_core_feedback else {})
 
     # Apply same signal mapping logic as Verilog
     controller_signals_non_open = dict(CONTROLLER_SIGNALS_NON_OPEN)
@@ -1263,8 +1271,9 @@ def generate_wrapper(
     if decoupled_write_opt_in and bus_type != 'AXI-Lite':
         raise ValueError('decoupled_write_opt_in requires AXI-Lite')
     if type(accepted_handshake_opt_in) is not bool or (
-            accepted_handshake_opt_in and (bus_type != 'AXI' or is_vhdl)):
-        raise ValueError('accepted_handshake_opt_in requires SV AXI')
+            accepted_handshake_opt_in and
+            (bus_type != 'AXI' or (is_vhdl and second_memory))):
+        raise ValueError('accepted_handshake_opt_in requires SV AXI Single/Dual or VHDL AXI core-only')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1286,6 +1295,19 @@ def generate_wrapper(
             adapter = axi4_adapter_vhd
             if second_memory:
                 adapter += '\n' + axi4_data_adapter_vhd
+            if accepted_handshake_opt_in:
+                marker = 'u_axi4_to_wishbone_simple :'
+                if adapter.count(marker) != 1:
+                    raise ValueError('VHDL simple AXI4 core instance boundary changed')
+                adapter_declarations, _, adapter_instance = adapter.partition(marker)
+                adapter = marker + adapter_instance
+                old = '    ID_WIDTH   => 4\n  )\n  port map ('
+                new = ('    ID_WIDTH   => 4,\n'
+                       '    ACCEPTED_HANDSHAKE_OPT_IN => true\n'
+                       '  )\n  port map (')
+                if adapter.count(old) != 1:
+                    raise ValueError('VHDL simple AXI4 generic boundary changed')
+                adapter = adapter.replace(old, new, 1)
         elif bus_type == 'AXI-Lite':
             adapter = axi4_lite_adapter_vhd
             if second_memory:

@@ -515,7 +515,7 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
 def _preflight_accepted_handshake_opt_in(config_data: dict,
                                          override_hdl_type: bool,
                                          generated_route: bool) -> bool:
-    """Select bounded generated SV AXI core or dual adapters explicitly."""
+    """Select bounded generated SV AXI Single/Dual or VHDL AXI Single."""
     key = 'accepted_handshake_opt_in'
     if key in config_data:
         raise ValueError(f'{key} must be inside the selected interface')
@@ -533,9 +533,12 @@ def _preflight_accepted_handshake_opt_in(config_data: dict,
         raise ValueError(f'{key} must be a JSON Boolean')
     if not {'bus_type', 'memory_interface'}.issubset(selected):
         raise ValueError(f'{key} requires complete authored interface metadata')
-    if (selected['bus_type'] != 'AXI' or selected['memory_interface'] not in ('Single', 'Dual')
-            or is_vhdl or override_hdl_type):
-        raise ValueError(f'{key} requires SV AXI Single or Dual')
+    if (selected['bus_type'] != 'AXI' or
+            selected['memory_interface'] not in ('Single', 'Dual') or
+            (is_vhdl and selected['memory_interface'] != 'Single') or
+            override_hdl_type):
+        raise ValueError(
+            f'{key} requires SV AXI Single or Dual, or VHDL AXI Single without HDL override')
     if not generated_route:
         raise ValueError(f'{key} is unsupported for overlay or typed routes')
     return value
@@ -1259,7 +1262,9 @@ def _build_wrapper(
 
     if is_vhdl:
         feedback_options = ({'axi4lite_core_feedback': True}
-                            if decoupled_write_opt_in else {})
+                            if decoupled_write_opt_in else
+                            {'axi4_core_feedback': True}
+                            if accepted_handshake_opt_in else {})
         instance, assign_list, create_signals, component_declarations, use_clauses = generate_instance_vhdl(
             header,
             connections,
