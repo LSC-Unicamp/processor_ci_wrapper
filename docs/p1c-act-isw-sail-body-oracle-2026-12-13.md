@@ -29,3 +29,12 @@ stores match. The 97 stores cover the I-sw body, while startup, printer and
 terminal traffic retain their separate bus/RVFI/map checks. This closes the
 previously missing independent I-sw test-body store plan, while other
 T01–T09 case plans and the public per-case qualification remain open.
+
+The same source-bounded body oracle also replays the six immutable
+fixed1/fixed2/fixed5 and repeated/alternate seeded I-sw receipts. Each
+has 1,087 matching body PCs, 97 matching body stores, a completed saved
+case, and no wait-schedule mismatch. These runs retain their separate
+accepted-response/final-state checks; this replay adds independent ACT
+execution evidence across the T07/T08 wait profiles without another HDL
+run. Seven focused pure cases passed for the body oracle and its mutation
+controls.
