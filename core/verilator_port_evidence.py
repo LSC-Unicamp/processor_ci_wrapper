@@ -44,6 +44,13 @@ def observe_sv_top(
     if not sources:
         return PortEvidence("error", "No SystemVerilog sources supplied.")
 
+    if roles is not None:
+        if not isinstance(roles, Mapping):
+            return PortEvidence("unsupported", "Port roles must be a mapping.")
+        for name in roles:
+            if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name):
+                return PortEvidence("unsupported", f"Unsafe port role name {name!r}.")
+
     overrides = parameter_overrides or {}
     for name, value in overrides.items():
         if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name):
@@ -124,11 +131,14 @@ def observe_sv_top(
                     return PortEvidence("unsupported", f"Port {name!r}: packed range is too large.", argv=argv)
             else:
                 return PortEvidence("unsupported", f"Port {name!r}: unresolved packed range {packed_range!r}.", argv=argv)
-            role = (roles or {}).get(name)
+            role = roles.get(name) if roles is not None else None
             if role is None:
                 return PortEvidence("unknown", f"Port {name!r}: explicit role is missing.", argv=argv)
             if not isinstance(role, str) or role not in _ROLES:
                 return PortEvidence("unsupported", f"Port {name!r}: role {role!r} is unsupported.", argv=argv)
             ports.append(PortSpec(name, direction, width, role, True))
+        unused_roles = set(roles or ()) - seen
+        if unused_roles:
+            return PortEvidence("unsupported", f"Role map names no selected top port: {sorted(unused_roles)!r}.", argv=argv)
         interface = InterfaceSpec("interface-spec/v1", protocol, tuple(ports))
         return PortEvidence("ok", "Observed named top ports from Verilator JSON.", interface, argv)

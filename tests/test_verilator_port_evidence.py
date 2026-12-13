@@ -44,6 +44,14 @@ endmodule
         self.assertEqual(result.argv[6:9], ("--top-module", "top", "-GWIDTH=16"))
         self.assertEqual(result.argv[-1], str(self.source.resolve()))
 
+        typo = observe_sv_top([self.source], "top", protocol="wishbone-classic",
+                              roles={**roles, "datta": "data"},
+                              parameter_overrides={"WIDTH": 16})
+        self.assertEqual(typo.status, "unsupported", typo.reason)
+        self.assertIsNone(typo.interface)
+        self.assertIn("datta", typo.reason)
+        self.assertEqual(typo.argv[0:2], ("verilator", "--json-only"))
+
     def test_missing_role_is_unknown(self):
         self.source.write_text("module top(input logic clk); endmodule\n", encoding="utf-8")
         result = observe_sv_top([self.source], "top", protocol="wishbone-classic")
@@ -72,6 +80,15 @@ class ValidationTests(unittest.TestCase):
                                 parameter_overrides={"BAD-NAME": 3})
         self.assertEqual(result.status, "unsupported")
         self.assertEqual(result.argv, ())
+
+    def test_malformed_role_keys_are_rejected_before_invocation(self):
+        for roles in ({"bad-name": "data"}, {7: "data"}, ["data"]):
+            with self.subTest(roles=roles):
+                result = observe_sv_top(["unused.sv"], "top", protocol="wishbone-classic",
+                                        roles=roles)
+                self.assertEqual(result.status, "unsupported")
+                self.assertIsNone(result.interface)
+                self.assertEqual(result.argv, ())
 
 
 if __name__ == "__main__":
