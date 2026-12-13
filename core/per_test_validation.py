@@ -166,6 +166,8 @@ def run_per_test_validation(
         if report_target.exists():
             raise ValueError('refusing to replace an existing per-test report')
         for selected in (wrapper_path, *files_list, *((config_path,) if config_path is not None else ())):
+            if not isinstance(selected, (str, Path)):
+                raise ValueError('per-test report requires explicit source paths')
             path = Path(selected)
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f'per-test report source must be a regular file: {path}')
@@ -257,5 +259,6 @@ def run_per_test_validation(
                    'selected_source_sha256': selected_sources,
                    'cases': rows, 'first_failure': first_failure}
         report_target.parent.mkdir(parents=True, exist_ok=True)
-        report_target.write_text(json.dumps(payload, sort_keys=True, indent=2) + '\n')
+        with report_target.open('x') as output:
+            output.write(json.dumps(payload, sort_keys=True, indent=2) + '\n')
     return results
