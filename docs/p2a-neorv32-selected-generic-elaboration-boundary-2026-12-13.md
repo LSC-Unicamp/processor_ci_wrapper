@@ -1,0 +1,16 @@
+# NEORV32 selected-generic elaboration boundary
+
+Foundation: Wrapper `b39a47e`. This is one bounded, read-only P2-A diagnostic of the exact selected NEORV32 public VHDL profile. The selected config `/tmp/rvbench-neorv32-selected-record-migration/config/cores/neorv32.json` has SHA-256 `9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba` and authors all 47 typed `generic_map` actuals. The generated `neorv32.vhd` retained from the accepted public migration has SHA-256 `64493e3971552f754a24c9d9334aef64a1d9127ef711342af9586e7f1d5fcc1c`; its named `u_processor : entity neorv32.neorv32_cpu generic map` contains all 47 associations. The core checkout HEAD was `352535060d629fe2d268020e85b7959b83774581`. All 20 ordered source hashes in `core/neorv32_record_binding.py::SOURCES` matched before and after the probe, and that module's exact selected `preflight` passed. The GHDL binary SHA-256 was `6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d` (GHDL 6.0.0).
+
+Before launch, `MemAvailable` was 16,518,508 KiB and `/tmp` free space was 10,576,408,576 bytes, above the 12 GiB and 4 GiB limits. The single isolated root was `/tmp/p2a-neorv32-selected-generics-20261213`. The raw `receipt.json` there has SHA-256 `7593d2a022de6ed1bf6852e2aa70a0b36ed09eeb99cc9d3b4dc3ac6fa17b9bed` and retains every exact argv, return code, output hash, process RSS, elapsed time and cumulative scratch size.
+
+| GHDL call | Exact argv form | Exit | Elapsed / peak RSS | Cumulative scratch |
+| --- | --- | ---: | ---: | ---: |
+| Source analysis | `/usr/bin/ghdl -a --std=08 --work=neorv32` plus the 20 absolute paths in `SOURCES` order | 0 | 0.02 s / 9,932 KiB | See raw receipt |
+| Wrapper analysis | `/usr/bin/ghdl -a --std=08 -P. /tmp/neorv32-public-migration-run/generated/neorv32.vhd` | 0 | 0.00 s / 7,560 KiB | See raw receipt |
+| Top elaboration | `/usr/bin/ghdl -e --std=08 -P. processorci_top` | 0 | 0.03 s / 12,520 KiB | See raw receipt |
+| Hierarchy probe | `/usr/bin/ghdl -r --std=08 -P. processorci_top --no-run --disp-tree=inst` | 0 | 0.06 s / 22,916 KiB | 11,039 bytes |
+
+The final command emitted **zero stdout and zero stderr bytes**; each empty output has SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Its success shows that GHDL accepted and elaborated the exact authored map and pinned source types. It **does not expose 47 resolved per-generic values**. The earlier selected first-fetch run prints CPU ISA and tuning notes for only a subset; those notes cannot stand in for a complete value receipt. The original GHDL XML records generic declarations and types, not this selected instance's values.
+
+**P2-A remains Open.** The selected config and emitted wrapper prove authored choices; this probe proves tool acceptance of their elaboration. A future value-observation check needs an explicit tool output or independently instrumented selected instance covering all 47 values before calling them tool-resolved. No memory-count conclusion follows from the Dual instruction/data role groups. No production helper, test, checklist or ledger change was made. Risk was high cross-tool evidence; this ticket used its one setup/elaboration probe, source/hash preflight and diff check, with no transaction simulation or retry.
