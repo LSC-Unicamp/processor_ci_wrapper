@@ -11,6 +11,7 @@ import re
 import tempfile
 import stat
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 from core import BUILD_DIR
@@ -30,6 +31,8 @@ from core.interface_resolve import (
 )
 from core.make_wrapper import generate_instance, generate_instance_vhdl, generate_wrapper
 from core.contract_json import contract_to_json
+from core.checked_sv_instance import render_checked_sv_instance
+from core.interface_plan import ConnectionPlan, InterfaceSpec, PortSpec
 from core.validation_report import from_legacy_result
 from core.order_files import _order_sv_files, _order_vhdl_files
 from core.preparation_isolation import (
@@ -62,6 +65,32 @@ GHDL_LATCHES_COMPAT_TOPS = {
     'F03x': 'klessydra_f0_3th_core',
     'T02x': 'klessydra_t0_2th_core',
 }
+
+
+@dataclass(frozen=True)
+class TypedSVDirectSelection:
+    """Explicit inputs for the bounded, public SV Wishbone direct route."""
+
+    roles: Mapping[str, str]
+    wrapper_spec: InterfaceSpec
+    plan: ConnectionPlan
+    expected_source_sha256: str
+
+
+_TYPED_SV_SINGLE_WRAPPER_SPEC = InterfaceSpec(
+    'interface-spec/v1', 'wishbone-classic', (
+        PortSpec('clk_core', 'input', 1, 'clock'),
+        PortSpec('rst_core', 'input', 1, 'reset'),
+        PortSpec('core_cyc', 'output', 1, 'unified'),
+        PortSpec('core_stb', 'output', 1, 'unified'),
+        PortSpec('core_we', 'output', 1, 'unified'),
+        PortSpec('core_sel', 'output', 4, 'unified'),
+        PortSpec('core_addr', 'output', 32, 'unified'),
+        PortSpec('core_data_out', 'output', 32, 'unified'),
+        PortSpec('core_ack', 'input', 1, 'unified'),
+        PortSpec('core_data_in', 'input', 32, 'unified'),
+    ),
+)
 
 
 def _ghdl_compatible_flags(
@@ -746,6 +775,93 @@ def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
     return True
 
 
+def _build_typed_sv_direct_wrapper(
+    config: str, processor: str, processor_path: str, output: str,
+    selection: TypedSVDirectSelection,
+) -> None:
+    """Generate one explicit SV Wishbone Single candidate without model inference."""
+    if not isinstance(processor, str) or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', processor) is None:
+        raise ValueError('typed_sv_direct requires a simple processor name')
+    if not isinstance(selection, TypedSVDirectSelection):
+        raise ValueError('typed_sv_direct requires a TypedSVDirectSelection')
+    if selection.wrapper_spec != _TYPED_SV_SINGLE_WRAPPER_SPEC:
+        raise ValueError('typed_sv_direct requires the exact Wishbone Single wrapper port spec')
+    if not isinstance(selection.roles, Mapping):
+        raise ValueError('typed_sv_direct roles must be an explicit mapping')
+    roles = dict(selection.roles)
+    if any(not isinstance(name, str) or not isinstance(role, str)
+           for name, role in roles.items()):
+        raise ValueError('typed_sv_direct roles must contain string names and roles')
+    if not isinstance(selection.plan, ConnectionPlan):
+        raise ValueError('typed_sv_direct requires a ConnectionPlan')
+    if (not isinstance(selection.expected_source_sha256, str) or
+            re.fullmatch(r'[0-9a-f]{64}', selection.expected_source_sha256) is None):
+        raise ValueError('typed_sv_direct requires a lowercase source SHA-256 pin')
+
+    config_path = Path(config).resolve() / f'{processor}.json'
+    config_bytes = config_path.read_bytes()
+    def unique_config_keys(pairs: list[tuple[str, object]]) -> dict:
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f'typed_sv_direct duplicate config key: {key}')
+            result[key] = value
+        return result
+
+    config_data = json.loads(config_bytes.decode('utf-8'),
+                             object_pairs_hook=unique_config_keys)
+    if (not isinstance(config_data, dict) or
+            set(config_data) != {'files', 'top_module', 'interface'} or
+            config_data['interface'] != {'bus_type': 'Wishbone',
+                                         'memory_interface': 'Single'}):
+        raise ValueError('typed_sv_direct requires an unprepared Wishbone Single config')
+    files = config_data['files']
+    top = config_data['top_module']
+    if (not isinstance(files, list) or len(files) != 1 or
+            not isinstance(files[0], str) or not files[0].endswith('.sv') or
+            not isinstance(top, str) or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', top) is None):
+        raise ValueError('typed_sv_direct requires one fixed-width SV source and a named top')
+    source_root = Path(processor_path).resolve(strict=True)
+    selected_source = source_root / files[0]
+    source = selected_source.resolve(strict=True)
+    if (not source.is_relative_to(source_root) or not source.is_file() or
+            selected_source.is_symlink()):
+        raise ValueError('typed_sv_direct source must be a regular file inside the source root')
+    if hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256:
+        raise ValueError('typed_sv_direct source SHA-256 pin mismatch')
+
+    output_dir = Path(output).resolve()
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.wrapper-typed-sv-',
+                                     dir=output_dir.parent) as staging:
+        checked = render_checked_sv_instance(
+            source, top, roles=roles, wrapper_spec=selection.wrapper_spec,
+            plan=selection.plan,
+            expected_source_sha256=selection.expected_source_sha256,
+        )
+        if checked.assignments or checked.declarations:
+            raise ValueError('typed_sv_direct rejects implicit assignments or declarations')
+        generate_wrapper(processor, checked.instance, 'Wishbone', False, staging,
+                         '', '', is_vhdl=False)
+        candidate = Path(staging) / f'{processor}.sv'
+        candidate_digest = _regular_candidate_digest(candidate)
+        lint = subprocess.run(
+            ['verilator', '--lint-only', '--top-module', 'processorci_top',
+             '-DSIMULATION', str(source), str(candidate)],
+            capture_output=True, text=True, timeout=120,
+        )
+        if lint.returncode:
+            raise ValueError(f'typed_sv_direct Verilator lint failed: {lint.stderr[:1200]}')
+        if _regular_candidate_digest(candidate) != candidate_digest:
+            raise RuntimeError('typed_sv_direct candidate changed during lint')
+        if hashlib.sha256(config_path.read_bytes()).digest() != hashlib.sha256(config_bytes).digest():
+            raise RuntimeError('typed_sv_direct config changed before promotion')
+        if hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256:
+            raise RuntimeError('typed_sv_direct source changed before promotion')
+        output_dir.mkdir(parents=True, exist_ok=True)
+        os.replace(candidate, output_dir / candidate.name)
+
+
 def build_wrapper(
     config: str,
     processor: str,
@@ -768,7 +884,20 @@ def build_wrapper(
     expected_wrapper_sha256: str | None = None,
     source_tree_integrity: bool = False,
     t02x_bundled_sink_contract: bool = False,
+    typed_sv_direct: TypedSVDirectSelection | None = None,
 ) -> None:
+    if typed_sv_direct is not None:
+        if (convert or format or override_hdl_type or vhdl_overlay is not None or
+                sv_overlay is not None or ghdl_omit_verilator_latches or
+                ghdl_pipelined_wishbone_generic or f03x_checked_binding or
+                typed_vhdl_binding is not None or neutral_core_config is not None or
+                strict_bus_type or strict_mapping or
+                expected_wrapper_sha256 is not None or source_tree_integrity or
+                t02x_bundled_sink_contract):
+            raise ValueError('typed_sv_direct conflicts with other generation selections')
+        _build_typed_sv_direct_wrapper(config, processor, processor_path, output,
+                                       typed_sv_direct)
+        return
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
     if expected_wrapper_sha256 is not None:
         if (not isinstance(expected_wrapper_sha256, str) or
