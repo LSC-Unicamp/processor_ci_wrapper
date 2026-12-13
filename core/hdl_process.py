@@ -398,6 +398,29 @@ def _require_vhdl_memory_byte_select_wrapper(wrapper: Path,
             raise ValueError(f'VHDL byte-select requires one 4-bit output {name}')
 
 
+def _require_sv_64bit_data_wrapper(wrapper: Path) -> None:
+    """Reject an unadapted 32-bit DATA port before selecting a 64-bit sink."""
+    if wrapper.is_symlink() or not wrapper.is_file():
+        raise ValueError('64-bit DATA wrapper must be a regular file')
+    source = wrapper.read_text(encoding='utf-8')
+    source = re.sub(r'/\*.*?\*/|//[^\n]*', '', source, flags=re.S)
+    modules = re.findall(r'\bmodule\s+processorci_top\s*\((.*?)\)\s*;',
+                         source, re.S)
+    if len(modules) != 1:
+        raise ValueError('64-bit DATA requires one ANSI processorci_top module')
+    for name, direction, high in (
+        ('data_mem_sel', 'output', 7),
+        ('data_mem_data_out', 'output', 63),
+        ('data_mem_data_in', 'input', 63),
+    ):
+        declaration = re.compile(
+            rf'\b{direction}\s+(?:logic|wire|reg)\s*'
+            rf'\[\s*{high}\s*:\s*0\s*\]\s*{name}\s*(?=,|$)',
+        )
+        if len(declaration.findall(modules[0])) != 1:
+            raise ValueError(f'64-bit DATA requires {direction} {name}[{high}:0]')
+
+
 def _vhdl_directed_bench(top_text: str, tb_text: str, *, report_path: Path,
                          final_write: tuple[int, int], cycles: int) -> tuple[str, str]:
     """Add a private edge observer; the wrapper's stdout is never evidence."""
@@ -625,6 +648,14 @@ def validate_wrapper_simulation(
             'VHDL validation supports only data_memory_width=32: '
             'verification_top.vhd and memory.vhd have fixed 32-bit data ports'
         )
+    if not is_vhdl and data_memory_width == 64:
+        if not second_memory:
+            raise ValueError('64-bit DATA requires second_memory=True')
+        selected_wrapper = Path(wrapper_path) if wrapper_path else (
+            current_dir / output_dir / f'{cpu_name}.sv')
+        if not selected_wrapper.is_absolute():
+            selected_wrapper = current_dir / selected_wrapper
+        _require_sv_64bit_data_wrapper(selected_wrapper)
     if vhdl_memory_byte_select:
         selected_wrapper = Path(wrapper_path) if wrapper_path else (
             current_dir / output_dir / f'{cpu_name}.vhd')
