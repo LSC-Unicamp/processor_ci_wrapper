@@ -252,16 +252,35 @@ def compare_reference_image(image: bytes, edges: dict, start: int,
 
 
 def compare_retired_writes(edges: list[dict], retired: list[dict]) -> dict:
+    """Compare the bus lanes with CV32E40S RVFI's unrotated store fields.
+
+    The pinned LSU rotates wdata and shifts byte enables by addr[1:0],
+    while RVFI records ex_mem_trans.wdata and an unshifted size mask. Split
+    writes are left unsupported here until their two-edge pairing is proved.
+    """
     writes = [edge for edge in edges if edge['write']]
     first = None
     for index in range(max(len(writes), len(retired))):
         edge = writes[index] if index < len(writes) else None
         retire = retired[index] if index < len(retired) else None
         actual = None if edge is None else (edge['address'], edge['mask'], edge['wdata'])
-        expected = None if retire is None else (
-            int(retire['address'], 16), int(retire['mask'], 16), int(retire['value'], 16))
+        expected = None
+        if retire is not None:
+            address = int(retire['address'], 16)
+            mask = int(retire['mask'], 16)
+            data = int(retire['value'], 16)
+            lane = address & 3
+            shifted_mask = mask << lane
+            if shifted_mask > 15:
+                first = {'index': index, 'edge': edge, 'retirement': retire,
+                         'reason': 'split_store_pairing_unproved'}
+                break
+            shift = 8 * lane
+            rotated = ((data << shift) | (data >> (32 - shift))) & 0xFFFFFFFF if shift else data
+            expected = (address, shifted_mask, rotated)
         if actual != expected:
-            first = {'index': index, 'edge': edge, 'retirement': retire}
+            first = {'index': index, 'edge': edge, 'retirement': retire,
+                     'normalized_retirement': expected}
             break
     return {'bus_write_count': len(writes), 'retired_write_count': len(retired),
             'first_mismatch': first}

@@ -55,3 +55,26 @@ def test_i_sw_saved_response_and_full_sail_signature_with_mutants():
     next(edge for edge in changed['data'] if not edge['write'])['rdata'] ^= 1
     assert breadth.compare_reference_image(
         image, changed, item['signature_start'], expected)['first_response_mismatch'] is not None
+
+
+def test_i_sb_retired_byte_stores_use_unrotated_rvfi_representation():
+    lsu = breadth.CORE / 'rtl/cv32e40s_load_store_unit.sv'
+    assert hashlib.sha256(lsu.read_bytes()).hexdigest() == (
+        'b9d9868cf3c6ad2dc009a43595bbd4dc315675414eb9cc273f44d84d6a83ff81')
+    path = ROOT / 'docs/p1c-act-I-sb-00-corrected-map-2026-12-13.json.gz'
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == (
+        '7b78be18a9edd5ae4bde509c290c863d0d5e1ca60e90bdbace44562d9fd0bb8d')
+    saved = json.loads(gzip.decompress(path.read_bytes()))
+    assert saved['status'] == 'captured_nonpass'
+    assert saved['retired_write_comparison']['first_mismatch']['index'] == 101
+    comparison = breadth.compare_retired_writes(
+        saved['response_edges']['data'], saved['retired_mem_writes'])
+    assert comparison == {'bus_write_count': 170, 'retired_write_count': 170,
+                          'first_mismatch': None}
+    assert saved['reference_image_comparison']['first_signature_mismatch'] is None
+    assert saved['reference_image_comparison']['first_response_mismatch'] is None
+    assert saved['memory_replay']['first_final_mismatch'] is None
+    assert saved['terminal_bound_snapshot']['tohost_word'] == '00000001'
+    changed = copy.deepcopy(saved['response_edges']['data'])
+    next(edge for edge in changed if edge['address'] == 0xBA2D and edge['write'])['mask'] = 1
+    assert breadth.compare_retired_writes(changed, saved['retired_mem_writes'])['first_mismatch']['index'] == 101
