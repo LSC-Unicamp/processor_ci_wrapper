@@ -1,0 +1,5 @@
+# Selected NEORV32 T09 split-image directed checkpoint
+
+The source-pinned NEORV32 wrapper and 20 selected VHDL inputs are those checked by `test_p4c_neorv32_selected_response_pair.py`. The selected test supplies different instruction and data images and explicitly requests `dual_separate` validation backing. The test-only directed ACK observer compares two ordered DATA completions against an independently stated plan: read address 0 returns 5, then write address 0x3c carries 5 and completes the signature. A versioned `per-test-validation/v1` report records source hashes, image hashes, case timeout and cycles, build path, projected status and first failure.
+
+One GHDL analysis/elaboration/run passed on 2026-12-13. Both ACK pairs were observed at cycles 11 and 17, with no first mismatch. The validator returned `pass`, stage `directed`, `smoke_only=false`; the per-case report's `first_failure` is null. The raw checkpoint and report are at `/tmp/wrapper-p1c-neo-t09-1213/`. This is one real VHDL split-memory workload using a test-only selected wrapper. It does not establish arbitrary dual topology, a general ISA result, or the remaining T01–T08 profiles.
