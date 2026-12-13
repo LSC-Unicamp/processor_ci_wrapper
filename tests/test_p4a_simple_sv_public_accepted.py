@@ -17,8 +17,8 @@ from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE, BENCH
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
 PINS = {
-    'main.py': 'cd5f4372e718864be77278d8a2bda3fdc80b551b937315a0e8e41d1dd9b36606',
-    'core/make_wrapper.py': '3c953672e8e27faf0dcedb683330d8c89188a122e826e0ebdc514e81068410c9',
+    'main.py': 'b91eafe828856a3273222e2ad54befde2e71c878085c85d448d262175c2c784e',
+    'core/make_wrapper.py': 'c739619f3b6a3ad19397005c56d802ad4b9e89c73ee76f0fcb226c6ada8c1fdf',
     'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
         '08ecb194e28dd1a307a1436d2b6d67477051dbf6b9ef4eadb7f6a8dd6102f719',
@@ -96,10 +96,8 @@ def test_source_selection_and_feedback_preflight(tmp_path: Path):
     base = {'files': ['core.sv'],
             'interface': {'bus_type': 'AXI', 'memory_interface': 'Single'}}
     for interface, reason in (
-        ({'bus_type': 'AXI', 'memory_interface': 'Dual',
-          'accepted_handshake_opt_in': True}, 'requires SV AXI Single'),
         ({'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
-          'accepted_handshake_opt_in': True}, 'requires SV AXI Single'),
+          'accepted_handshake_opt_in': True}, 'requires SV AXI Single or Dual'),
         ({'bus_type': 'AXI', 'accepted_handshake_opt_in': True},
          'complete authored interface'),
         ({'bus_type': 'AXI', 'memory_interface': 'Single',
@@ -115,12 +113,15 @@ def test_source_selection_and_feedback_preflight(tmp_path: Path):
         main._preflight_accepted_handshake_opt_in(
             {**base, 'interface': {**base['interface'],
                                    'accepted_handshake_opt_in': True}}, False, False)
-    with pytest.raises(ValueError, match='requires SV AXI Single'):
+    assert main._preflight_accepted_handshake_opt_in(
+        {**base, 'interface': {'bus_type': 'AXI', 'memory_interface': 'Dual',
+                               'accepted_handshake_opt_in': True}}, False, True)
+    with pytest.raises(ValueError, match='requires SV AXI Single or Dual'):
         main._preflight_accepted_handshake_opt_in(
             {**base, 'files': ['core.vhd'],
              'interface': {**base['interface'], 'accepted_handshake_opt_in': True}},
             False, True)
-    with pytest.raises(ValueError, match='requires SV AXI Single'):
+    with pytest.raises(ValueError, match='requires SV AXI Single or Dual'):
         main._preflight_accepted_handshake_opt_in(
             {**base, 'interface': {**base['interface'],
                                    'accepted_handshake_opt_in': True}}, True, True)
