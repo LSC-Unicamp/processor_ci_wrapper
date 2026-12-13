@@ -4,12 +4,14 @@ This module does not select connections, infer roles, or infer backing memory.
 Names are recognized only with a complete direction and width signature.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import re
+from typing import Mapping
 
 from core.ghdl_port_evidence import PortEvidence as VhdlPortEvidence
 from core.interface_plan import InterfaceSpec, PortSpec
+from core.interface_topology import TopologyEvidence, assess_tool_observed_roles
 from core.verilator_port_evidence import PortEvidence as SvPortEvidence, _hash_regular_source
 
 
@@ -19,6 +21,15 @@ class ProtocolDetection:
     protocol: str | None
     profile: str | None
     reason: str
+
+
+@dataclass(frozen=True)
+class SelectedInterfaceAdmission:
+    status: str
+    reason: str
+    protocol: str | None
+    topology: TopologyEvidence | None
+    physical_storage: str = "unknown"
 
 
 def _pins(rows: tuple[tuple[str, str, int], ...]) -> dict[str, tuple[str, int]]:
@@ -117,3 +128,59 @@ def detect_observed_protocol(
     if protocol == "axi4-lite" and present & _AXI_BURST_NAMES:
         return result("unsupported", "Burst/LAST ports are outside the selected AXI4-Lite profile.")
     return result("identified", f"Complete selected {name} port signature.", protocol, name)
+
+
+def admit_typed_wishbone_single(
+    observation: SvPortEvidence | VhdlPortEvidence,
+    roles: Mapping[str, str],
+    *,
+    legacy_two_memory: bool,
+) -> SelectedInterfaceAdmission:
+    """Fail closed before a selected 32-bit direct Wishbone Single binding.
+
+    This does not render a wrapper or infer how many backing memories exist.
+    The public route must explicitly call it before using a connection plan.
+    """
+    def answer(status: str, reason: str, protocol: str | None = None,
+               topology: TopologyEvidence | None = None) -> SelectedInterfaceAdmission:
+        return SelectedInterfaceAdmission(status, reason, protocol, topology)
+
+    if type(legacy_two_memory) is not bool:
+        return answer("unsupported", "Legacy two_memory must be a Boolean.")
+    detected = detect_observed_protocol(observation)
+    if detected.status != "identified":
+        return answer(detected.status, detected.reason)
+    if detected.profile != "wishbone-classic-master32":
+        return answer("unsupported", "Typed Wishbone Single selection conflicts with detected protocol.",
+                      detected.protocol)
+    if not isinstance(roles, Mapping):
+        return answer("unsupported", "Explicit selected-top roles must be a mapping.", detected.protocol)
+    spec = observation.interface
+    expected_names = {port.name for port in spec.ports}
+    if (not all(isinstance(name, str) and isinstance(role, str)
+                for name, role in roles.items()) or set(roles) != expected_names):
+        return answer("unsupported", "Explicit roles must name every selected-top port exactly once.",
+                      detected.protocol)
+    bus_names = set(_PROFILES["wishbone-classic-master32"][1])
+    classified_ports = []
+    for port in spec.ports:
+        role = roles[port.name]
+        if port.name.casefold() in bus_names:
+            if role != "unified":
+                return answer("unsupported", f"Selected Wishbone bus pin {port.name!r} must have unified role.",
+                              detected.protocol)
+        elif role not in {"clock", "reset", "other"}:
+            return answer("unsupported", f"Nonbus pin {port.name!r} has unsupported role {role!r}.",
+                          detected.protocol)
+        classified_ports.append(replace(port, role=role))
+    classified = replace(observation, interface=replace(
+        spec, protocol="wishbone-classic", ports=tuple(classified_ports)))
+    topology = assess_tool_observed_roles(classified, legacy_two_memory=legacy_two_memory)
+    if topology.status != "observed_unified_role":
+        return answer("unsupported", f"Selected Wishbone role topology is {topology.status}: {topology.reason}",
+                      detected.protocol, topology)
+    if topology.legacy_role_disagreement is not False:
+        return answer("conflict", "Observed unified role conflicts with legacy two_memory.",
+                      detected.protocol, topology)
+    return answer("admitted", "Selected protocol and unified roles agree with Wishbone Single.",
+                  detected.protocol, topology)

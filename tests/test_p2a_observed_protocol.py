@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from core.ghdl_port_evidence import observe_vhdl_top
 from core.interface_plan import PortSpec
-from core.observed_protocol import detect_observed_protocol
+from core.observed_protocol import admit_typed_wishbone_single, detect_observed_protocol
 from core.verilator_port_evidence import observe_sv_top
 
 
@@ -161,3 +161,20 @@ def test_other_selected_profile_shapes_are_pure_classification_controls(tmp_path
         ("HREADY", "input", 1), ("HRESP", "input", 2),
     )
     assert detect_observed_protocol(evidence(ahb)).profile == "ahblite-master32"
+
+    wb = (
+        ("cyc_o", "output", 1), ("stb_o", "output", 1),
+        ("we_o", "output", 1), ("sel_o", "output", 4),
+        ("addr_o", "output", 32), ("wdata_o", "output", 32),
+        ("ack_i", "input", 1), ("rdata_i", "input", 32),
+    )
+    roles = {name: "unified" for name, _, _ in wb}
+    admitted = admit_typed_wishbone_single(evidence(wb), roles, legacy_two_memory=False)
+    assert admitted.status == "admitted"
+    assert admitted.protocol == "wishbone-classic"
+    assert admitted.topology.status == "observed_unified_role"
+    assert admitted.physical_storage == "unknown"
+    assert admit_typed_wishbone_single(evidence(wb), roles,
+                                       legacy_two_memory=True).status == "conflict"
+    assert admit_typed_wishbone_single(evidence(axi), roles,
+                                       legacy_two_memory=False).status == "unsupported"
