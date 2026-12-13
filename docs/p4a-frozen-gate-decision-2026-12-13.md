@@ -87,3 +87,7 @@ receipts pin their executed historical artifacts and tool argv separately.
 | `internal/ahblite_to_wishbone.sv` / `.vhd` | `3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d` / `354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb` |
 | Four selected route tests, SV Single/Dual and VHDL Single/Dual | `f1531c1fefe645dad56ba837defa766bcb5a317929e52be59a3fe771e8396780` / `0f3e4e73bfc8a236e5d00826b98714d3bd1ac8a7d26faf7a8b4fa4f48ea3c124` / `a9c0bf5c29795bad471c4832c1ddccf57d03060ba71395f8037e972a06db8370` / `dc85ab0674e5b09efbd36169f2f58827baba764085ccb7a565ba8d173ab46672` |
 | `tests/test_p4a_simple_sv_dual_crossed.py` | `0af579cc021ec6d193ad0d31ed1e5665a7b18dac4a80493a239896bdfa2ff407` |
+
+## Selected source-port exclusion follow-up
+
+The later selected VHDL and SV port guards (`52a6475`, `c1e5755`, `002c4af`) now fail closed on extra AXI-prefixed Processor ports, including mixed-case burst/LAST names, and require exact forward output direction, width and mapping for every selected Single/Dual role. A merged shared width-table reference was corrected at `1670a16`; the final active pin sweep (`fb44ab4`) passed 84 pure cases. These checks exclude malformed selected source interfaces but do not declare or qualify every runtime AXI4 capability. The frozen P4-A decision remains Open.
