@@ -118,6 +118,31 @@ class DirectPlanTests(unittest.TestCase):
             ],
         )
 
+    def test_malformed_binding_names_report_issues_before_lookup(self):
+        core = InterfaceSpec("interface-spec/v1", "wishbone-classic", (
+            PortSpec("ack_i", "input", 1, "instruction"),
+        ))
+        wrapper = InterfaceSpec("interface-spec/v1", "wishbone-classic", (
+            PortSpec("core_ack", "input", 1, "instruction"),
+        ))
+        for wrapper_name, core_name in (([], "ack_i"), ("core_ack", {}),
+                                        ("core-ack", "ack_i"), ("core_ack", "")):
+            with self.subTest(wrapper_name=wrapper_name, core_name=core_name):
+                plan = ConnectionPlan("connection-plan/v1", (
+                    DirectBinding(wrapper_name, core_name),
+                ))
+                issues = validate_direct_plan(core, wrapper, plan)
+                codes = {issue.code for issue in issues}
+                self.assertIn("invalid_wrapper_signal" if wrapper_name != "core_ack"
+                              else "invalid_core_port", codes)
+                self.assertNotIn("unknown_wrapper_signal", codes)
+                self.assertNotIn("unknown_core_port", codes)
+
+        valid = ConnectionPlan("connection-plan/v1", (
+            DirectBinding("core_ack", "ack_i"),
+        ))
+        self.assertEqual(validate_direct_plan(core, wrapper, valid), ())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -106,18 +106,28 @@ def validate_direct_plan(
     referenced_wrapper: set[str] = set()
     for index, binding in enumerate(plan.bindings):
         path = f"bindings[{index}]"
-        wrapper_port = wrapper_ports.get(binding.wrapper_signal)
-        core_port = core_ports.get(binding.core_port)
+        wrapper_name_valid = (isinstance(binding.wrapper_signal, str)
+                              and _IDENTIFIER.fullmatch(binding.wrapper_signal) is not None)
+        core_name_valid = (isinstance(binding.core_port, str)
+                           and _IDENTIFIER.fullmatch(binding.core_port) is not None)
+        if not wrapper_name_valid:
+            add("invalid_wrapper_signal", f"{path}.wrapper_signal",
+                "Wrapper signal must be a nonempty HDL identifier.")
+        if not core_name_valid:
+            add("invalid_core_port", f"{path}.core_port",
+                "Core port must be a nonempty HDL identifier.")
+        wrapper_port = wrapper_ports.get(binding.wrapper_signal) if wrapper_name_valid else None
+        core_port = core_ports.get(binding.core_port) if core_name_valid else None
 
-        if wrapper_port is None:
+        if wrapper_name_valid and wrapper_port is None:
             add("unknown_wrapper_signal", f"{path}.wrapper_signal",
                 f"Wrapper signal {binding.wrapper_signal!r} is not declared.")
-        else:
+        elif wrapper_port is not None:
             referenced_wrapper.add(binding.wrapper_signal)
-        if core_port is None:
+        if core_name_valid and core_port is None:
             add("unknown_core_port", f"{path}.core_port",
                 f"Core port {binding.core_port!r} is not declared.")
-        else:
+        elif core_port is not None:
             referenced_core.add(binding.core_port)
 
         if binding.operation != "identity":
