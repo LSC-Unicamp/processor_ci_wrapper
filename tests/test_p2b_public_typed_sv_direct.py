@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import main
+from core.verilator_port_evidence import PortEvidence
 from core.interface_plan import (
     ConnectionPlan, DirectBinding, InterfaceSpec, PortSpec, validate_direct_plan,
 )
@@ -164,6 +165,38 @@ def test_public_typed_direct_rejects_include_before_observation(tmp_path, monkey
     monkeypatch.setattr(main, 'render_checked_sv_instance', unexpected_observation)
     with pytest.raises(ValueError, match='rejects include directives'):
         _build(tmp_path, config_root, source_root, selected)
+    assert known_good.read_bytes() == b'known good\n'
+
+
+def test_public_typed_direct_rejects_unclassified_role_or_incomplete_bus_before_staging(
+        tmp_path, monkeypatch):
+    # This is a pure public-route admission control; the real observation and
+    # lint path is checked by the positive test above.
+    config_root, source_root, selection = _inputs(tmp_path)
+    source = source_root / 'cpu.sv'
+    output = tmp_path / 'output'
+    output.mkdir()
+    known_good = output / 'tiny.sv'
+    known_good.write_bytes(b'known good\n')
+    ports = tuple(PortSpec(port, direction, width, 'other')
+                  for _, port, direction, width, _ in _PAIRS)
+
+    def observed(selected):
+        return PortEvidence('ok', 'pure admission shape',
+                            InterfaceSpec('interface-spec/v1', 'unclassified', selected),
+                            ('verilator', str(source.resolve())),
+                            ((str(source.resolve()), selection.expected_source_sha256),))
+
+    monkeypatch.setattr(main, 'observe_sv_top', lambda *args, **kwargs: observed(ports))
+    wrong_roles = {**selection.roles, 'cyc_o': 'instruction'}
+    with pytest.raises(ValueError, match='protocol/topology admission failed'):
+        _build(tmp_path, config_root, source_root, replace(selection, roles=wrong_roles))
+    assert known_good.read_bytes() == b'known good\n'
+
+    monkeypatch.setattr(main, 'observe_sv_top', lambda *args, **kwargs: observed(
+        tuple(port for port in ports if port.name != 'ack_i')))
+    with pytest.raises(ValueError, match='protocol/topology admission failed'):
+        _build(tmp_path, config_root, source_root, selection)
     assert known_good.read_bytes() == b'known good\n'
 
 

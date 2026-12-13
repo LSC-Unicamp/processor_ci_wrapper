@@ -33,6 +33,8 @@ from core.make_wrapper import generate_instance, generate_instance_vhdl, generat
 from core.contract_json import contract_to_json
 from core.checked_sv_instance import render_checked_sv_instance
 from core.interface_plan import ConnectionPlan, InterfaceSpec, PortSpec
+from core.observed_protocol import admit_typed_wishbone_single
+from core.verilator_port_evidence import observe_sv_top
 from core.validation_report import from_legacy_result
 from core.order_files import _order_sv_files, _order_vhdl_files
 from core.preparation_isolation import (
@@ -832,6 +834,14 @@ def _build_typed_sv_direct_wrapper(
         raise ValueError('typed_sv_direct rejects include directives in its one-file profile')
     if hashlib.sha256(source_bytes).hexdigest() != selection.expected_source_sha256:
         raise ValueError('typed_sv_direct source SHA-256 pin mismatch')
+    observed_ports = observe_sv_top((source,), top, protocol='unclassified')
+    admission = admit_typed_wishbone_single(
+        observed_ports, roles, legacy_two_memory=False,
+    )
+    if (admission.status != 'admitted' or
+            observed_ports.source_hashes != ((str(source), selection.expected_source_sha256),)):
+        raise ValueError(f'typed_sv_direct protocol/topology admission failed: '
+                         f'{admission.status}: {admission.reason}')
 
     output_dir = Path(output).resolve()
     output_dir.parent.mkdir(parents=True, exist_ok=True)
