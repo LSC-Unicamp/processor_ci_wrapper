@@ -32,6 +32,13 @@ def test_selected_split_topology_keeps_legacy_and_storage_separate(tmp_path):
     assert assess_tool_observed_roles(replace(observed, status="unsupported")).status == "unsupported"
     assert assess_tool_observed_roles(replace(observed, source_hashes=())).status == "unknown"
 
+    source.write_text(source.read_text(encoding="utf-8") + "// changed after observation\n",
+                      encoding="utf-8")
+    stale = assess_tool_observed_roles(observed, legacy_two_memory=False)
+    assert stale.status == "unknown"
+    assert stale.legacy_role_disagreement is None
+    assert stale.port_names_by_role == ()
+
 
 def test_vhdl_observation_shape_preserves_unified_disagreement():
     # The VHDL observer's resolved-port behavior is covered by its own real GHDL test.
