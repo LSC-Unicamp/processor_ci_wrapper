@@ -1244,16 +1244,23 @@ def _build_wrapper(
         )
         return
 
-    interface_and_ports = (
-        config_data.get('interface_sv', config_data.get('interface'))
-        if not is_vhdl else config_data.get('interface')
-    )
+    # A present authored key is a selection, including when its value is
+    # null.  Only a missing key permits the legacy model inference route.
+    interface_key = ('interface_sv' if not is_vhdl and 'interface_sv' in config_data
+                     else 'interface')
+    authored_interface = interface_key in config_data
+    interface_and_ports = config_data.get(interface_key)
 
     logging.info('Extracting interfaces and memory ports...')
 
-    ok = isinstance(interface_and_ports, dict) and {
-        'bus_type', 'memory_interface'
-    }.issubset(interface_and_ports)
+    if authored_interface:
+        if not isinstance(interface_and_ports, dict):
+            raise ValueError(f'{interface_key} must be an object')
+        for field in ('bus_type', 'memory_interface'):
+            value = interface_and_ports.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f'{interface_key}.{field} must be a nonempty string')
+    ok = authored_interface
     if ok:
         logging.info('Using deterministic interface metadata from config.')
     tentativas = 0

@@ -282,6 +282,37 @@ class AuthoredMetadataRejectionTests(_RouteTestCase):
             )
         self.assertIn("'Custom'", str(ctx.exception))
 
+    def test_default_route_rejects_present_null_sv_override(self):
+        config = {'files': ['core.sv'],
+                  'interface': _authored('Wishbone'),
+                  'interface_sv': None}
+        with mock.patch.object(main, 'extract_interface_and_memory_ports') as extract:
+            mocks, error = self.run_inner(config)
+        self.assertIsNotNone(error)
+        self.assertIn('interface_sv must be an object', str(error))
+        extract.assert_not_called()
+        mocks['instance'].assert_not_called()
+
+    def test_default_route_rejects_partial_vhdl_interface(self):
+        config = {'files': ['core.vhd'],
+                  'interface': {'bus_type': 'Custom'}}
+        with mock.patch.object(main, 'extract_interface_and_memory_ports') as extract:
+            mocks, error = self.run_inner(config, is_vhdl=True)
+        self.assertIsNotNone(error)
+        self.assertIn('interface.memory_interface must be a nonempty string', str(error))
+        extract.assert_not_called()
+        mocks['instance'].assert_not_called()
+
+    def test_default_route_preserves_authored_custom_dual(self):
+        config = {'files': ['core.sv'],
+                  'interface': _authored('Custom', 'Dual'),
+                  'connections': OK_CONNECTIONS}
+        with mock.patch.object(main, 'extract_interface_and_memory_ports') as extract:
+            mocks, error = self.run_inner(config)
+        self.assertIsNone(error)
+        extract.assert_not_called()
+        self.assertEqual(mocks['wrapper'].call_args.args[2:4], ('Custom', True))
+
 
 class ModelExtractedMetadataTests(_RouteTestCase):
     """Model-obtained metadata is rejected right after extraction."""
