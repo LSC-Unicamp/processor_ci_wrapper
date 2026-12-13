@@ -22,11 +22,23 @@ PINS = {
     'internal/axi4_to_wishbone.sv':
         '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_simple_sv_dual_public_accepted.py':
-        '14d6ac5218503adc76f9ff847b94c8b889d0759fcdf82a144399ab108c770612',
+        'e73b33f7c8d865fd5e311547ab49020f0640cba858c7128fdfb0a7fe223c9648',
     'tests/test_p4a_axi4lite_public_sv_dual_error_opposite.py':
         'db369c609d2b2e16261141ce2f130c28a060e2c120691a0f29440f407575f1ad',
 }
 RECEIPT_SHA = '7796ae0b937e0ad469bdcec4b83593b45a417b28bce8b6aedbce72223087b11e'
+RECEIPT_SOURCE_PINS = {
+    'main.py': '36af303f61ff0552a2e0a3c678f8fe9101c278e2a05c8f339afe6834a26d097b',
+    'core/make_wrapper.py': 'f90e1973ed4f89c438ae1f7b62ab425fbf8c555afec510c1a8b053dfc91aee5d',
+    'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
+    'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
+    'internal/axi4_to_wishbone.sv':
+        '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
+    'tests/test_p4a_simple_sv_dual_public_accepted.py':
+        '0f3e4e73bfc8a236e5d00826b98714d3bd1ac8a7d26faf7a8b4fa4f48ea3c124',
+    'tests/test_p4a_axi4lite_public_sv_dual_error_opposite.py':
+        '139bfec5562db6979af32a167625f4eaa5dc11094bc7db3ff0d468981f50f8d2',
+}
 
 
 def _replace_once(source: str, old: str, new: str) -> str:
@@ -112,7 +124,9 @@ def test_saved_crossed_receipt():
     path = ROOT / 'docs/p4a-simple-sv-dual-crossed-2026-12-13.json'
     assert hashlib.sha256(path.read_bytes()).hexdigest() == RECEIPT_SHA
     record = json.loads(path.read_text())
-    assert record['source_pins'] == PINS
+    assert record['source_pins'] == RECEIPT_SOURCE_PINS
+    for name, digest in PINS.items():
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, name
     assert record['wrapper_sha256'] == (
         'a94272cb61bbd199800f024c0ed7a1b9640e3ccf8ccc4802404c562ed18c7efd')
     assert [call['returncode'] for call in record['calls']] == [0, 0]

@@ -139,7 +139,7 @@ def test_selected_dual_source_and_fail_closed_controls(tmp_path: Path):
         'bus_type': 'AXI', 'memory_interface': 'Dual'}}
     for interface, reason in (
         ({'bus_type': 'AXI-Lite', 'memory_interface': 'Dual',
-          'accepted_handshake_opt_in': True}, 'requires SV AXI'),
+          'accepted_handshake_opt_in': True}, 'requires SV or VHDL AXI'),
         ({'bus_type': 'AXI', 'accepted_handshake_opt_in': True},
          'complete authored interface'),
         ({'bus_type': 'AXI', 'memory_interface': 'Dual',
