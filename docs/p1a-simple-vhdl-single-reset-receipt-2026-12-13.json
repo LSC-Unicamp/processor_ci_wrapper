@@ -1,0 +1,62 @@
+{
+  "source_pins": {
+    "main.py": "8b1c63a301ba7a4d85980141248cdc696d156e97e1b4878c0ac70ac736452024",
+    "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "internal/axi4_to_wishbone.vhd": "00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "7769657932569b312a92eb03f2709e72fe865a6ccc6eb108ae879d17082f170e"
+  },
+  "config_sha256": "8a5f245a5482084036a4dd80dd58bade8139ac7042a47534262f2a2831bd019d",
+  "core_sha256": "35ed66b8171ea63c8b7161d0f3bef9362d73b8e57a7a61ede72e339dd0e0b265",
+  "wrapper_sha256": "21f09a84a2e07b0390486bcfd4b13b4e258f9f9f9457bba59e1a0abeddddee83",
+  "bench_sha256": "ffecbf56cc6e3c5373876cdb9a7457a41f9151304c1a703a4f29ac2fe9966c4c",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0",
+        "/tmp/wrapper-p1a-simple-single-reset-1213/internal/axi4_to_wishbone.vhd",
+        "/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0/selected/source/fixture_core.vhd",
+        "/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0/selected/output/fixture.vhd",
+        "/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7412",
+      "stdout": "",
+      "stderr": "",
+      "scratch_bytes": 17682
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=9084",
+      "stdout": "",
+      "stderr": "",
+      "scratch_bytes": 19404
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0",
+        "tb",
+        "--stop-time=350ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=12348",
+      "stdout": "/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0/selected/source/fixture_core.vhd:102:13:@205ns:(report note): CORE_FRESH_READ_PASS ar=1 r=1 old_aw=1 old_w=1\n/tmp/pytest-of-gabcro/pytest-439/test_public_vhdl_single_reset0/tb.vhd:110:5:@215ns:(report note): P1A_SIMPLE_VHDL_SINGLE_RESET_PASS old_aw=1 old_w=1 old_wb=5 old_ack=0 fresh_ar=1 fresh_wb=3 fresh_ack=1 fresh_r=1\nsimulation finished @215ns\n",
+      "stderr": "",
+      "scratch_bytes": 19775
+    }
+  ]
+}
