@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "/tmp/p1c-pico-mutant-mask-1213/build/build/Vverification_top",
+    "+MEMORY_HEX=/tmp/wrapper-p1c-small-mutants-1213/internal/memory.hex"
+  ],
+  "case": "mask",
+  "classification": "invalid_image_switch",
+  "counted_as_legacy_smoke": false,
+  "reason": "Memory.MEMORY_FILE is a compile-time parameter used by $readmemh; +MEMORY_HEX is ignored by this binary",
+  "returncode": 0,
+  "same_as_directed_stdout": true,
+  "schema": "p1c-pico-mutant-invalid-runtime-image-switch/v1",
+  "stdout_sha256": "7c711f70a2dcd1ed5c3dfc5f133f5afea0964b115b2cde88d1384f33893e0dd8"
+}

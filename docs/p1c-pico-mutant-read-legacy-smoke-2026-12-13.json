@@ -1,0 +1,197 @@
+{
+  "accepted_count": 11,
+  "accepted_status": "pass",
+  "calls": [
+    {
+      "argv": [
+        "verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--trace",
+        "--no-assert",
+        "--timing",
+        "--bbox-unsup",
+        "-Wno-fatal",
+        "-DSIMULATION",
+        "-DSYNTHESIS",
+        "-DSYNTH",
+        "-DEN_EXCEPT",
+        "-DEN_RVZICSR",
+        "-Wall",
+        "-Wno-PROCASSWIRE",
+        "-Wno-UNOPTFLAT",
+        "-Wno-IMPLICIT",
+        "-Wno-TIMESCALEMOD",
+        "-Wno-UNUSED",
+        "-Wno-EOFNEWLINE",
+        "-Wno-DECLFILENAME",
+        "-Wno-DEFOVERRIDE",
+        "-Wno-PINCONNECTEMPTY",
+        "-Wno-PINMISSING",
+        "-Wno-WIDTHEXPAND",
+        "-Wno-IMPLICITSTATIC",
+        "-Wno-MODDUP",
+        "-Wno-style",
+        "-Wno-BLKANDNBLK",
+        "-Wno-SYMRSVDWORD",
+        "-Wno-STMTDLY",
+        "-Wno-SELRANGE",
+        "--top-module",
+        "verification_top",
+        "--quiet",
+        "--Mdir",
+        "build",
+        "/tmp/wrapper-p1c-small-mutants-1213/internal/soc_main.cpp",
+        "/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v",
+        "/tmp/p1c-pico-mutant-read-legacy-smoke-1213/build/verification_top.sv",
+        "/tmp/wrapper-p1c-small-mutants-1213/tests/fixtures/p1c_pico_mutant_read.sv",
+        "/tmp/p1c-pico-mutant-read-legacy-smoke-1213/build/memory.sv",
+        "/tmp/wrapper-p1c-small-mutants-1213/internal/axi4_to_wishbone.sv",
+        "/tmp/wrapper-p1c-small-mutants-1213/internal/axi4lite_to_wishbone.sv",
+        "/tmp/wrapper-p1c-small-mutants-1213/internal/ahblite_to_wishbone.sv",
+        "-I/tmp/wrapper-p1c-small-mutants-1213/tests/fixtures",
+        "-CFLAGS",
+        "-std=c++17"
+      ],
+      "cwd": "/tmp/p1c-pico-mutant-read-legacy-smoke-1213/build",
+      "elapsed_seconds": 5.445,
+      "returncode": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "timeout": 120
+    },
+    {
+      "argv": [
+        "/tmp/p1c-pico-mutant-read-legacy-smoke-1213/build/build/Vverification_top",
+        "+MEMORY_HEX=/tmp/wrapper-p1c-small-mutants-1213/internal/memory.hex"
+      ],
+      "cwd": "/tmp/p1c-pico-mutant-read-legacy-smoke-1213/build",
+      "elapsed_seconds": 0.004,
+      "returncode": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "711ca5864195fbc746b9c8dd377b92a8f41569c4d2b995e6aca16e1db6eadf24",
+      "timeout": 120
+    }
+  ],
+  "candidate": "/tmp/wrapper-p1c-small-mutants-1213/tests/fixtures/p1c_pico_mutant_read.sv",
+  "candidate_sha256": "58db335b499b63629632b55abd94fcd0343b938fcdf4427e222a1ab270d59216",
+  "case": "read",
+  "compiled_memory_file_occurrences": 1,
+  "completion_count": 11,
+  "generated_verification_top_sha256": "2ff0f3f4afdf36bf054fa1593963fb1bbe0093c850543ad5e78f952e162f089f",
+  "memory_file": "/tmp/wrapper-p1c-small-mutants-1213/internal/memory.hex",
+  "memory_sha256": "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
+  "monitor_status": "pass",
+  "outcome": {
+    "signature_found": true,
+    "smoke_only": true,
+    "stage": "runtime",
+    "status": "pass"
+  },
+  "peak_child_rss_kib": 349068,
+  "resource_preflight": {
+    "mem_available_kib": 16983340,
+    "tmp_free_bytes": 11842310144
+  },
+  "schema": "p1c-small-mutant-legacy-smoke/v1",
+  "scratch_bytes": 1723261,
+  "signature_parser": true,
+  "source_pins": {
+    "/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/picorv32.json": "5d1ebde8a445dccafb619c42a8c10780b9bbcf96d79c13728da13091216d50d1",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v": "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622",
+    "/usr/bin/verilator": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+    "core/hdl_process.py": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8",
+    "core/wishbone_response_monitor.py": "ff67afdf1a9d175c0b92bae2a3353584fab78c1a8d1e59f73adcbd3f73722d6b",
+    "internal/memory.sv": "eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a",
+    "internal/soc_main.cpp": "335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d",
+    "internal/verification_top.sv": "3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb",
+    "tests/fixtures/p1c_pico_alu_raw.hex": "ed3ab06a4a3cf12a8a442d71a036e5c71d563c1a786a0bb9a4793ca1fcae5da4"
+  },
+  "transaction_validation": {
+    "complete": true,
+    "complete_cycle": 700,
+    "ordered": true,
+    "trace_consistent": true,
+    "transaction_count": 11,
+    "transactions": [
+      {
+        "addr": 0,
+        "cycle": 16,
+        "rdata": 5244307,
+        "type": "R",
+        "wdata": 0
+      },
+      {
+        "addr": 4,
+        "cycle": 26,
+        "rdata": 19,
+        "type": "R",
+        "wdata": 0
+      },
+      {
+        "addr": 8,
+        "cycle": 36,
+        "rdata": 19,
+        "type": "R",
+        "wdata": 0
+      },
+      {
+        "addr": 12,
+        "cycle": 46,
+        "rdata": 19,
+        "type": "R",
+        "wdata": 0
+      },
+      {
+        "addr": 16,
+        "cycle": 56,
+        "rdata": 45100579,
+        "type": "R",
+        "wdata": 0
+      },
+      {
+        "addr": 20,
+        "cycle": 66,
+        "rdata": 19,
+        "type": "R",
+        "wdata": 0
+      },
+      {
+        "addr": 60,
+        "cycle": 74,
+        "rdata": 0,
+        "type": "W",
+        "wdata": 5
+      },
+      {
+        "addr": 24,
+        "cycle": 84,
+        "rdata": 19,
+        "type": "R",
+        "wdata": 5
+      },
+      {
+        "addr": 28,
+        "cycle": 94,
+        "rdata": 19,
+        "type": "R",
+        "wdata": 5
+      },
+      {
+        "addr": 32,
+        "cycle": 104,
+        "rdata": 0,
+        "type": "R",
+        "wdata": 5
+      },
+      {
+        "addr": 36,
+        "cycle": 114,
+        "rdata": 0,
+        "type": "R",
+        "wdata": 5
+      }
+    ]
+  }
+}
