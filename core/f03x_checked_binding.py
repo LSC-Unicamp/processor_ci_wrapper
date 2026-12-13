@@ -6,6 +6,7 @@ core interface. HDL elaboration is still responsible for VHDL type semantics.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -78,6 +79,59 @@ CORE_GENERICS = {
     'N_HWLP': ('integer', '2'),
     'N_HWLP_BITS': ('integer', '4'),
 }
+SAVED_GHDL_PORTS = Path(__file__).resolve().parents[1] / 'docs/p2a-f03x-ghdl-ports-2026-12-10.json'
+SAVED_GHDL_SHA = '379c8fe1a22df89852786fdbb7797b1f683936e77a37366af4b2e713429082f5'
+
+
+def admit_saved_semantic_ports(source_top: Path) -> str:
+    """Replay one pinned GHDL declaration observation, never bus behavior."""
+    try:
+        raw = SAVED_GHDL_PORTS.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != SAVED_GHDL_SHA:
+            raise ValueError('saved GHDL artifact SHA-256 drift')
+        saved = json.loads(raw)
+        source_dir = source_top.parent
+        names = list(SOURCE_HASHES)
+        if (source_top.name != 'STR-Klessydra_top.vhd' or
+                saved.get('status') != 'matched' or saved.get('pin_status') != 'verified' or
+                saved.get('tool_exit_code') != 0 or saved.get('entity') != 'klessydra_f0_3th_core' or
+                saved.get('source_revision') != SOURCE_REVISION or
+                saved.get('comparison') != {
+                    'status': 'matched', 'first_difference': None, 'first_unresolved': None,
+                } or saved.get('tool_argv', [])[:3] != ['ghdl', 'file-to-xml', '--std=08'] or
+                len(saved.get('sources', [])) != len(names)):
+            raise ValueError('saved GHDL provenance or selected top differs')
+        for row, name in zip(saved['sources'], names, strict=True):
+            path = source_dir / name
+            if (Path(row['path']).parts[-2:] != (PREFIX.rstrip('/'), name) or
+                    row['sha256'] != SOURCE_HASHES[name] or path.is_symlink() or
+                    not path.is_file() or _sha(path) != SOURCE_HASHES[name]):
+                raise ValueError(f'saved GHDL source differs: {name}')
+        if saved['tool_argv'][3:] != [row['path'] for row in saved['sources']]:
+            raise ValueError('saved GHDL source order differs')
+        expected_generics = [(name.lower(), typ, int(value))
+                             for name, (typ, value) in CORE_GENERICS.items()]
+        generics = [(row['name'], row['type'], row['resolved_default'])
+                    for row in saved.get('generics', [])]
+        if generics != expected_generics:
+            raise ValueError('saved GHDL generic defaults differ')
+        ports = [(row['name'], row['mode'], row['type']['width'])
+                 for row in saved.get('ports', [])]
+        roles = [(row['name'], row['role']) for row in saved.get('accepted_roles', [])]
+        if (ports != [(name, direction, width) for name, direction, width, *_ in ROWS] or
+                roles != [(name, role) for name, _, _, role, *_ in ROWS] or
+                any(row['kind'] != 'interface_signal_declaration' or
+                    row['type']['name'] != ('std_logic' if row['type']['width'] == 1
+                                            else 'std_logic_vector') or
+                    'std_logic_1164.vhdl' not in row['type']['origin']
+                    for row in saved['ports']) or
+                ports[0] != ('clk_i', 'in', 1) or ports[2] != ('rst_ni', 'in', 1)):
+            raise ValueError('saved GHDL port, role, clock or reset differs')
+        # The CPU's request/grant/response ports are a reviewed custom profile.
+        # PIPELINED_WISHBONE belongs to the wrapper, not the CPU declaration.
+        return 'native/custom'
+    except (OSError, KeyError, TypeError, IndexError, json.JSONDecodeError) as error:
+        raise ValueError('saved GHDL F03x semantic evidence unavailable or malformed') from error
 
 
 def _sha(path: Path) -> str:
@@ -186,4 +240,7 @@ def check_binding(source_top: Path, overlay: Path, selected_generics: dict | Non
                 raise ValueError(f'F03x checked binding overlay port map drift: {name}: {actual_map.get(name)!r}; expected {expected_map.get(name)!r}')
     ports = [Port(n, d, w, r) for n, d, w, r, _, _ in ROWS]
     bindings = [Binding(n, k, e, w, r) for n, _, w, r, k, e in ROWS]
-    return checked_port_map(ports, bindings)
+    checked = checked_port_map(ports, bindings)
+    if admit_saved_semantic_ports(source_top) != 'native/custom':
+        raise ValueError('F03x selected CPU protocol is unsupported')
+    return checked

@@ -1,4 +1,5 @@
 """Focused checks for the opt-in F03x production binding gate."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import main
+from core import f03x_checked_binding as profile
 from core.f03x_checked_binding import check_binding, check_identity, PREFIX, ROWS, SOURCE_HASHES
 
 RV = Path('/home/gabcro/Code/Processor_CI/RV-Bench')
@@ -34,6 +36,19 @@ class F03xCheckedConsumerTest(unittest.TestCase):
     def test_complete_map_and_pins(self):
         check_identity(CONFIG, PATCH, SOURCE, OVERLAY, [PREFIX + n for n in SOURCE_HASHES])
         self.assertEqual(len(check_binding(TOP, OVERLAY, {'PIPELINED_WISHBONE': True})), 40)
+
+    def test_saved_semantic_evidence_is_required_before_selected_render(self):
+        with tempfile.TemporaryDirectory() as directory:
+            changed = Path(directory) / 'ports.json'
+            saved = json.loads(profile.SAVED_GHDL_PORTS.read_text())
+            saved['accepted_roles'][7]['role'] = 'data_request'
+            changed.write_text(json.dumps(saved))
+            with patch.object(profile, 'SAVED_GHDL_PORTS', changed):
+                with self.assertRaisesRegex(ValueError, 'artifact SHA-256 drift'):
+                    check_binding(TOP, OVERLAY, {'PIPELINED_WISHBONE': True})
+                with patch.object(profile, 'SAVED_GHDL_SHA', hashlib.sha256(changed.read_bytes()).hexdigest()):
+                    with self.assertRaisesRegex(ValueError, 'port, role, clock or reset differs'):
+                        check_binding(TOP, OVERLAY, {'PIPELINED_WISHBONE': True})
 
     def test_missing_swapped_and_generic_drift(self):
         source = TOP.read_text()
