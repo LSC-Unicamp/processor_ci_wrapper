@@ -71,7 +71,7 @@ AXI4_CORE_FEEDBACK_WIDTHS = {
 AXI4_DATA_FEEDBACK_WIDTHS = {
     'DATA_' + name: width for name, width in AXI4_CORE_FEEDBACK_WIDTHS.items()
 }
-AXI4_VHDL_DUAL_FORWARD_WIDTHS = {
+AXI4_VHDL_SIMPLE_FORWARD_WIDTHS = {
     'AXI_AWID': 4, 'AXI_AWADDR': 32, 'AXI_AWVALID': 1,
     'AXI_WDATA': 32, 'AXI_WSTRB': 4, 'AXI_WVALID': 1,
     'AXI_BREADY': 1, 'AXI_ARID': 4, 'AXI_ARADDR': 32,
@@ -995,25 +995,38 @@ def generate_instance_vhdl(
                             f'VHDL AXI-Lite dual requires {signal} width {expected_width} '
                             'with a resolved std_logic type'
                         )
-        if second_memory and axi4_core_feedback:
+        if axi4_core_feedback:
+            role_prefixes = ('', 'DATA_') if second_memory else ('',)
+            allowed_axi_ports = {name.casefold() for name in feedback_widths}
+            allowed_axi_ports.update(
+                (prefix + name).casefold()
+                for prefix in role_prefixes
+                for name in AXI4_VHDL_SIMPLE_FORWARD_WIDTHS
+            )
+            for _direction, port, _width, _type_str in ports:
+                folded = port.casefold()
+                if (folded.startswith(('axi_', 'data_axi_')) and
+                        folded not in allowed_axi_ports):
+                    raise ValueError(
+                        f'VHDL simple AXI4 selected profile has unsupported port {port}')
             for signal in ('clk_i', 'rst_ni'):
                 matches = [(direction, type_str.strip()) for direction, name, _, type_str
                            in ports if name.casefold() == signal]
                 if len(matches) != 1 or matches[0][0] != 'in' or (
                         re.fullmatch('std_logic', matches[0][1], re.IGNORECASE) is None):
-                    raise ValueError(f'VHDL simple AXI4 Dual requires one {signal} input std_logic')
-            for prefix in ('', 'DATA_'):
-                for name, expected_width in AXI4_VHDL_DUAL_FORWARD_WIDTHS.items():
+                    raise ValueError(f'VHDL simple AXI4 selected profile requires one {signal} input std_logic')
+            for prefix in role_prefixes:
+                for name, expected_width in AXI4_VHDL_SIMPLE_FORWARD_WIDTHS.items():
                     signal = prefix + name
                     if mapping.get(signal) != signal:
-                        raise ValueError(f'VHDL simple AXI4 Dual requires {signal} mapped to itself')
+                        raise ValueError(f'VHDL simple AXI4 selected profile requires {signal} mapped to itself')
                     if sum(isinstance(value, str) and value.casefold() == signal.casefold()
                            for value in mapping.values()) != 1:
-                        raise ValueError(f'VHDL simple AXI4 Dual has ambiguous mapping for {signal}')
+                        raise ValueError(f'VHDL simple AXI4 selected profile has ambiguous mapping for {signal}')
                     matches = [(direction, type_str.strip()) for direction, port, _, type_str
                                in ports if port.casefold() == signal.casefold()]
                     if len(matches) != 1 or matches[0][0] != 'out':
-                        raise ValueError(f'VHDL simple AXI4 Dual requires one output port {signal}')
+                        raise ValueError(f'VHDL simple AXI4 selected profile requires one output port {signal}')
                     type_str = matches[0][1]
                     if expected_width == 1:
                         width_ok = re.fullmatch('std_logic', type_str, re.IGNORECASE) is not None
@@ -1026,15 +1039,16 @@ def generate_instance_vhdl(
                                         and int(bounds.group(2)) == 0)
                     if not width_ok:
                         raise ValueError(
-                            f'VHDL simple AXI4 Dual requires {signal} width {expected_width} '
+                            f'VHDL simple AXI4 selected profile requires {signal} width {expected_width} '
                             'with a resolved std_logic type')
     
     feedback_port_names = ({name.casefold(): name for name in feedback_widths}
                            if axi4lite_core_feedback or axi4_core_feedback else {})
     selected_forward_port_names = (
         {(prefix + name).casefold(): prefix + name
-         for prefix in ('', 'DATA_') for name in AXI4_VHDL_DUAL_FORWARD_WIDTHS}
-        if second_memory and axi4_core_feedback else {})
+         for prefix in (('', 'DATA_') if second_memory else ('',))
+         for name in AXI4_VHDL_SIMPLE_FORWARD_WIDTHS}
+        if axi4_core_feedback else {})
 
     # Apply same signal mapping logic as Verilog
     controller_signals_non_open = dict(CONTROLLER_SIGNALS_NON_OPEN)
