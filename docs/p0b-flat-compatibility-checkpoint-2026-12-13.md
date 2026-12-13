@@ -1,0 +1,23 @@
+# P0-B flat input projection checkpoint
+
+Foundation: `f4d1c0d`. This is an opt-in, model-free Wrapper-local API in `core/flat_compatibility.py`; existing `main.py` commands, flat generation, validation, and output bytes are unchanged. No neutral `core-config/v1` schema or shared integration report is introduced.
+
+## Executable compatibility decision
+
+`project_flat_config` returns `wrapper-flat-compatibility/v1`. It records `absent`, `null`, or `value` for 13 legacy fields without changing the input, selects `interface_sv` and `connections_sv` by key presence for SV (VHDL selects the base keys), preserves root `two_memory` as legacy metadata, and separately records the generated second-interface branch implied by an authored `Single`/`Dual` interface. Physical backing remains `unknown`. Absent selected interface or connections means `requires_inference` on the existing legacy route. A present null/malformed interface is unsupported; authored null connections never become constants. Custom/Dual and unqualified electrical fields are explicit unsupported classifications, not direct typed admissions. Every result includes a `validation-report/v1` at level `unknown`, with issues and no fabricated signature or simulation pass.
+
+A direct `interface-spec/v1` and `connection-plan/v1` pair is returned only for an authored SV `Wishbone` interface and plain-name connection map accompanied by independently supplied typed core and wrapper port evidence. The existing direct validator checks required bindings, names, directions, widths, roles, clock/reset shape, and identity operations. An empty map, missing evidence, mismatch, expression, or null fails closed. The bounded classic responder defaults are a **separate local electrical decision**: rising write clock, no responder reset port, byte address with zero base, 32-bit data and four write lanes, full-word reads, request `cyc && stb`, default combinational ACK with edge write. The default legacy address truncation and strict opt-in alignment/range rule remain distinct. No arbitrary core endianness or physical storage is inferred. The sidecar is not encoded into `InterfaceSpec/v1`, which has no electrical fields.
+
+The five historical shapes pinned at RV-Bench `bc479527debe00bee704f16a86b2ae739114adad` all load into this projection. Ibex and VexRiscv retain missing-interface inference status. NEORV32, F03x and T02x preserve authored `Custom`/`Dual` and root `two_memory=false`, while remaining unsupported for direct v1; T02x preserves three authored null output connections. All lack authored root clock/reset/address-unit/endian/mask fields and retain explicit unavailable electrical status. Historical configuration hashes are in [the audited inventory](p0b-old-config-compatibility-2026-12-13.json); current NEORV32 and T02x workspace bytes are different from those historical pins.
+
+## Original P0-B clause assessment
+
+1. **Three versioned contracts and compatibility behavior:** met locally by the existing three v1 codecs/schemas plus this versioned flat-state projection. `ValidationReport` remains unknown until an actual validator result is supplied to its existing report adapter.
+2. **Allowed port/electrical/address/mask/controller semantics:** documented and executable only for the bounded synthetic classic SV responder and direct identity plan. Selected AXI4-like and historical Custom/VHDL electrical behavior remain explicitly unsupported by this P0 direct profile. Whether that narrow supported-profile boundary satisfies original Phase 0 is a coordinator decision; the projection does not assert it.
+3. **Old configs load with explicit compatibility defaults:** all five audited flat shapes parse without mutation; the omitted, null and topology rules are explicit. None is silently converted to a validated typed electrical contract. Existing commands remain on the historical flat route.
+
+The original Phase 0 text does not add shared consumer approval as a P0-B criterion. A shared integration report belongs to WRAP-03. This checkpoint does not edit the frozen 13-ID ledger/checklist or claim that Custom/Dual is electrically qualified.
+
+## Verification
+
+The focused pure test checks all five audited field shapes, one supplied-evidence classic direct plan against the three JSON schemas, unknown report level, and adversarial null, empty, malformed, electrical and width cases. Source pins from this foundation: `main.py` `87439c62`, `core/interface_plan.py` `29dcdff3`, `core/contract_json.py` `8964c821`, `core/validation_report.py` `54f60984`, `internal/memory.sv` `eb742c59`, the old-config audit `c8478658`, and the electrical decision `d0cde1b0` (SHA-256 prefixes). No HDL, model, or simulator was used.
