@@ -202,10 +202,11 @@ def project_flat_config(
             } if not is_vhdl else {
                 "MEMORY_SIZE": 4096,
                 "DATA_WIDTH_FIXED_BITS": 32,
-                "ACK_DELAY_CYCLES": "unsupported_no_VHDL_parameter",
-                "STRICT_ADDRESS_CHECKS": "unsupported_no_VHDL_parameter",
-                "ACK_DELAY_SEED": "unsupported_no_VHDL_parameter",
-                "CANCEL_ON_RESET": "unsupported_no_VHDL_parameter",
+                "ACK_DELAY_CYCLES": 0,
+                "STRICT_ADDRESS_CHECKS": False,
+                "ACK_DELAY_SEED": 0,
+                "BYTE_MASK_OPT_IN": False,
+                "CANCEL_ON_RESET": "unsupported_no_VHDL_reset_port",
             }),
         },
     }
