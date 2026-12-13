@@ -27,6 +27,7 @@ class TestCase:
     directed_workload: str | None = None
     vhdl_expected_ack_events: tuple[VhdlAckEvent, ...] | None = None
     vhdl_final_write: tuple[int, int] | None = None
+    vhdl_completion_on_signature: bool = False
 
 
 def run_per_test_validation(
@@ -97,8 +98,11 @@ def run_per_test_validation(
             raise ValueError(f"simulation_cycles must be positive for {case.test_id!r}")
         if type(case.timeout) is not int or case.timeout <= 0:
             raise ValueError(f"timeout must be positive for {case.test_id!r}")
+        if type(case.vhdl_completion_on_signature) is not bool:
+            raise ValueError(f"vhdl_completion_on_signature must be bool for {case.test_id!r}")
         directed_vhdl = (case.vhdl_expected_ack_events is not None
-                         or case.vhdl_final_write is not None)
+                         or case.vhdl_final_write is not None
+                         or case.vhdl_completion_on_signature)
         if directed_vhdl:
             if not is_vhdl:
                 raise ValueError(f"VHDL directed ACK options require is_vhdl=True for {case.test_id!r}")
@@ -118,12 +122,12 @@ def run_per_test_validation(
                     or any(type(value) is not int or not 0 <= value <= 0xFFFFFFFF
                            for value in final)):
                 raise ValueError(f"VHDL directed ACK report requires a 32-bit final write for {case.test_id!r}")
-            if (final == EXPECTED_SIGNATURE
+            if ((final == EXPECTED_SIGNATURE) != case.vhdl_completion_on_signature
                     or not any(event.we and (event.addr, event.wdata) == EXPECTED_SIGNATURE
                                for event in events)
                     or not events[-1].we
                     or (events[-1].addr, events[-1].wdata) != final):
-                raise ValueError(f"Expected ACK plan must include signature and end with distinct final write for {case.test_id!r}")
+                raise ValueError(f"Expected ACK plan must include signature and end with the selected completion write for {case.test_id!r}")
         prepared.append(case)
 
     # Capture the whole batch before the first simulator invocation. Otherwise
@@ -179,5 +183,6 @@ def run_per_test_validation(
             vhdl_standard=vhdl_standard,
             vhdl_expected_ack_events=case.vhdl_expected_ack_events,
             vhdl_final_write=case.vhdl_final_write,
+            vhdl_completion_on_signature=case.vhdl_completion_on_signature,
         )
     return results

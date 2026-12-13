@@ -555,6 +555,7 @@ def validate_wrapper_simulation(
     data_memory_file: str | Path | None = None,
     vhdl_expected_ack_events: Sequence[VhdlAckEvent] | None = None,
     vhdl_final_write: tuple[int, int] | None = None,
+    vhdl_completion_on_signature: bool = False,
     t02x_bundled_sink_contract: bool = False,
     sv_dual_bundled_sink_contract: bool = False,
     vhdl_memory_byte_select: bool = False,
@@ -713,7 +714,10 @@ def validate_wrapper_simulation(
         _require_vhdl_memory_byte_select_wrapper(selected_wrapper, second_memory)
     if data_memory_file is not None and not second_memory:
         raise ValueError('data_memory_file requires second_memory=True')
-    directed_vhdl = vhdl_expected_ack_events is not None or vhdl_final_write is not None
+    if type(vhdl_completion_on_signature) is not bool:
+        raise ValueError('vhdl_completion_on_signature must be bool')
+    directed_vhdl = (vhdl_expected_ack_events is not None or vhdl_final_write is not None
+                     or vhdl_completion_on_signature)
     if directed_vhdl:
         if not is_vhdl:
             raise ValueError('VHDL directed ACK options require is_vhdl=True')
@@ -732,13 +736,13 @@ def validate_wrapper_simulation(
                 or any(type(value) is not int or not 0 <= value <= 0xFFFFFFFF
                        for value in vhdl_final_write)):
             raise ValueError('VHDL directed ACK report requires a 32-bit final write (address, data)')
-        if (vhdl_final_write == EXPECTED_SIGNATURE
+        if ((vhdl_final_write == EXPECTED_SIGNATURE) != vhdl_completion_on_signature
                 or not any(event.we and (event.addr, event.wdata) == EXPECTED_SIGNATURE
                            for event in vhdl_expected_ack_events)
                 or not vhdl_expected_ack_events[-1].we
                 or (vhdl_expected_ack_events[-1].addr,
                     vhdl_expected_ack_events[-1].wdata) != vhdl_final_write):
-            raise ValueError('Expected ACK plan must include signature and end with distinct final write')
+            raise ValueError('Expected ACK plan must include signature and end with the selected completion write')
         if int(simulation_cycles) < 1:
             raise ValueError('VHDL directed ACK report requires positive simulation_cycles')
     build_path = Path(build_dir or BUILD_DIR).resolve()
