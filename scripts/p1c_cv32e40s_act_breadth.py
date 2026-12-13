@@ -27,10 +27,13 @@ from p1c_act_wait_schedule import (WAIT_PROFILES, delayed_top, parse_wait_sample
                                    verify_wait_samples)
 from p1c_act_obi_parity import corrected_private_wrapper
 from p1c_act_terminal_drain import terminal_cpp, terminal_top
+from p1c_act_subword_oracle import compare_subword_loads, parse_retload
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / 'docs/p1c-act-breadth-manifest-2026-12-13.json'
+SUBWORD_MANIFEST = ROOT / 'docs/p1c-act-subword-load-manifest-2026-12-13.json'
+SUBWORD_SHA256 = '03df334847bf55879175a99f29082b9226968df55e763d942bc76e34e4c5879b'
 TESTS = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
 PACKAGE_ROOT = TESTS / 'build/act4-cv32e40s/packages'
 CORE = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/cv32e40s')
@@ -49,11 +52,21 @@ def replace_once(source: str, old: str, new: str) -> str:
     return source.replace(old, new, 1)
 
 
-def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[str]]:
-    """Pin both checkouts and all seven packages without launching HDL."""
+def preflight(bench: Path, *, subword_loads: bool = False) -> tuple[dict, dict, str, str, int, list[str], list[str]]:
+    """Pin both checkouts and selected ACT packages without launching HDL."""
     manifest = json.loads(MANIFEST.read_text())
     if manifest['schema'] != 'p1c-cv32e40s-act-breadth/v1':
         raise RuntimeError('manifest schema changed')
+    if subword_loads:
+        if sha(SUBWORD_MANIFEST.read_bytes()) != SUBWORD_SHA256:
+            raise RuntimeError('ACT subword extension changed')
+        extension = json.loads(SUBWORD_MANIFEST.read_text())
+        if (extension['schema'] != 'p1c-cv32e40s-act-subword-extension/v1' or
+                extension['base_manifest_sha256'] != sha(MANIFEST.read_bytes()) or
+                set(extension['cases']) != {'I-lb-00', 'I-lbu-00', 'I-lh-00', 'I-lhu-00'} or
+                set(extension['cases']) & set(manifest['cases'])):
+            raise RuntimeError('ACT subword extension identity changed')
+        manifest['cases'].update(extension['cases'])
     producer = {
         'act_revision': subprocess.check_output(
             ['git', '-C', str(ACT_UPSTREAM), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -102,6 +115,10 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
 
     cases = {}
     for name, item in manifest['cases'].items():
+        if name in {'I-lb-00', 'I-lbu-00', 'I-lh-00', 'I-lhu-00'}:
+            assembly = ACT_UPSTREAM / f'tests/rv32i/I/{name}.S'
+            if sha(assembly.read_bytes()) != item['assembly_source_sha256']:
+                raise RuntimeError(f'ACT subword assembly source changed: {name}')
         package_path = PACKAGE_ROOT / f'{name}.json'
         package_bytes = package_path.read_bytes()
         if sha(package_bytes) != item['package_sha256']:
@@ -154,12 +171,33 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
 def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
                  wait_profile: str | None = None,
                  diagnose_fixed2: bool = False,
-                 drain_tohost: bool = False) -> str:
+                 drain_tohost: bool = False,
+                 capture_subword_loads: bool = False) -> str:
     from run_act4_cv32e40s_rtl import COHERENT_MEMORY
     mapped = map_private_top(base, COHERENT_MEMORY)
     if wait_profile is not None:
         mapped = delayed_top(mapped, wait_profile)
     top = passive.monitor_top(mapped, tohost)
+    if capture_subword_loads:
+        top = replace_once(top,
+            'logic [4*cv32e40s_rvfi_pkg::NMEM-1:0] rvfi_mem_wmask_local;',
+            'logic [4*cv32e40s_rvfi_pkg::NMEM-1:0] rvfi_mem_wmask_local;\n'
+            '  logic [4*cv32e40s_rvfi_pkg::NMEM-1:0] rvfi_mem_rmask_local;\n'
+            '  logic [32*cv32e40s_rvfi_pkg::NMEM-1:0] rvfi_mem_rdata_local;')
+        top = replace_once(top,
+            '.rvfi_mem_wmask          ( rvfi_mem_wmask_local ),',
+            '.rvfi_mem_rmask          ( rvfi_mem_rmask_local ),\n'
+            '         .rvfi_mem_rdata          ( rvfi_mem_rdata_local ),\n'
+            '         .rvfi_mem_wmask          ( rvfi_mem_wmask_local ),')
+        top = replace_once(top, '\nendmodule', '''
+  always @(negedge clk) if (rst_n && rvfi_valid_mon) begin
+    for (int slot = 0; slot < cv32e40s_rvfi_pkg::NMEM; slot++)
+      if (rvfi_mem_rmask_local[slot*4 +: 4] != 0)
+        $display("RETLOAD:%0d,%0d,%08x,%01x,%08x", rvfi_order_mon, slot,
+          rvfi_mem_addr_local[slot*32 +: 32], rvfi_mem_rmask_local[slot*4 +: 4],
+          rvfi_mem_rdata_local[slot*32 +: 32]);
+  end
+endmodule''')
     if capture_jalr:
         top = replace_once(top,
             'logic [31:0] rvfi_pc_mon, rvfi_insn_mon, rvfi_rd_wdata_mon;',
@@ -448,7 +486,8 @@ def run_case(bench: Path, name: str, output: Path,
              wait_profile: str | None = None,
              diagnose_fixed2: bool = False,
              fix_obi_parity: bool = False,
-             drain_tohost: bool = False) -> int:
+             drain_tohost: bool = False,
+             subword_loads: bool = False) -> int:
     if output.exists() or output.with_suffix('.stdout.gz').exists():
         raise RuntimeError('refusing to overwrite ACT evidence')
     if diagnose_fixed2 and (name != 'I-sw-00' or wait_profile != 'fixed2'):
@@ -458,9 +497,12 @@ def run_case(bench: Path, name: str, output: Path,
     if drain_tohost and (name != 'I-sw-00' or wait_profile not in WAIT_PROFILES or
                          not fix_obi_parity or diagnose_fixed2):
         raise ValueError('terminal drain requires a delayed I-sw parity control')
-    manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(bench)
+    manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(
+        bench, subword_loads=subword_loads)
     if name not in cases:
         raise ValueError(f'unlisted ACT case: {name}')
+    if subword_loads and name not in {'I-lb-00', 'I-lbu-00', 'I-lh-00', 'I-lhu-00'}:
+        raise ValueError('subword extension selects only four load packages')
     item = cases[name]
     gate = passive.gate_resources()
     report = {'schema': 'p1c-cv32e40s-act-breadth-run/v1', 'case': name,
@@ -470,6 +512,7 @@ def run_case(bench: Path, name: str, output: Path,
               'private_obi_parity_control': fix_obi_parity,
               'drain_tohost': drain_tohost,
               'manifest_sha256': sha(MANIFEST.read_bytes()), 'package_sha256': item['package_sha256'],
+              'subword_manifest_sha256': SUBWORD_SHA256 if subword_loads else None,
               'image_sha256': item['image_sha256'], 'loaded_high_address': item['loaded_high_address'],
               'tohost_address': item['tohost'], 'source_pins': passive.prior.PINS,
               'sail_signature_sha256': item['sail_signature_sha256'],
@@ -477,7 +520,8 @@ def run_case(bench: Path, name: str, output: Path,
               'resource_gate': gate, 'commands': []}
     top = observed_top(base_top, item['tohost'], capture_jalr=name == 'I-jalr-00',
                        wait_profile=wait_profile, diagnose_fixed2=diagnose_fixed2,
-                       drain_tohost=drain_tohost)
+                       drain_tohost=drain_tohost,
+                       capture_subword_loads=subword_loads)
     cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
                        f'top.addr == {item["tohost"]}')
     cpp = passive.monitor_cpp_after_tohost(cpp, item['tohost'])
@@ -545,6 +589,10 @@ def run_case(bench: Path, name: str, output: Path,
                     attach_jalr_target_records(raw_stdout, report['retired'])
                 report.update(parse_edge_records(
                     raw_stdout, require_both_ports=outcome['status'] == 'pass'))
+                if subword_loads:
+                    report['subword_loads'] = compare_subword_loads(
+                        report['retired'], parse_retload(raw_stdout),
+                        report['response_edges']['data'])
                 if wait_profile is not None:
                     report['wait_schedule'] = verify_wait_samples(
                         parse_wait_samples(raw_stdout), wait_profile)
@@ -572,6 +620,7 @@ def run_case(bench: Path, name: str, output: Path,
                     report['retired_write_comparison']['first_mismatch'] is None and
                     (not drain_tohost or report['terminal_drain'] == {
                         'retired_marker_count': 1, 'timeout_marker_count': 0}) and
+                    (not subword_loads or report['subword_loads']['first_mismatch'] is None) and
                     (wait_profile is None or report['wait_schedule']['first_mismatch'] is None) and
                     (item['gate'] != 'T06' or report['retired_control_flow']['first_mismatch'] is None)
                     else 'captured_nonpass')
@@ -591,21 +640,24 @@ def run_case(bench: Path, name: str, output: Path,
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bench-root', type=Path, required=True)
-    parser.add_argument('--case', choices=json.loads(MANIFEST.read_text())['cases'])
+    parser.add_argument('--case')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--wait-profile', choices=WAIT_PROFILES)
     parser.add_argument('--diagnose-fixed2', action='store_true')
     parser.add_argument('--fix-obi-parity', action='store_true')
     parser.add_argument('--drain-tohost', action='store_true')
+    parser.add_argument('--subword-loads', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     args = parser.parse_args()
     if args.preflight:
         if (args.case or args.output or args.wait_profile or args.diagnose_fixed2 or
                 args.fix_obi_parity or args.drain_tohost):
             parser.error('--preflight takes no case or output')
-        manifest, cases, *_ = preflight(args.bench_root.resolve())
+        manifest, cases, *_ = preflight(args.bench_root.resolve(),
+                                        subword_loads=args.subword_loads)
         print(json.dumps({'status': 'source_pinned', 'cases': list(cases),
-                          'manifest_sha256': sha(MANIFEST.read_bytes())}))
+                          'manifest_sha256': sha(MANIFEST.read_bytes()),
+                          'subword_manifest_sha256': SUBWORD_SHA256 if args.subword_loads else None}))
         return 0
     if not args.case or not args.output:
         parser.error('--case and --output are required for a run')
@@ -613,7 +665,8 @@ def main() -> int:
                     wait_profile=args.wait_profile,
                     diagnose_fixed2=args.diagnose_fixed2,
                     fix_obi_parity=args.fix_obi_parity,
-                    drain_tohost=args.drain_tohost)
+                    drain_tohost=args.drain_tohost,
+                    subword_loads=args.subword_loads)
 
 
 if __name__ == '__main__':
