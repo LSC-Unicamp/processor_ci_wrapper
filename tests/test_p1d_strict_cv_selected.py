@@ -18,6 +18,7 @@ from core import hdl_process
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import p0_cv32e40s_arch_differential as prior
 import test_p1d_real_core_load_store_pair as pair
+from p1d_cv32_strict_overlay_candidate import strict_overlay_candidate
 
 
 BENCH = pair.BENCH
@@ -34,11 +35,13 @@ def sha(path: Path) -> str:
 @pytest.mark.skipif(os.environ.get('RUN_P1D_STRICT_CV') != '1',
                     reason='one bounded selected real-core Verilator job')
 def test_selected_cv_strict_compile_then_three_events(tmp_path: Path):
+    candidate_mode = os.environ.get('P1D_STRICT_CV_CANDIDATE') == '1'
     root = Path(os.environ.get('P1D_STRICT_CV_ROOT', tmp_path))
     root.mkdir(parents=True, exist_ok=True)
     gate = pair.resource_gate()
     head = prior.git(BENCH, 'rev-parse', 'HEAD').decode().strip()
-    assert head == SELECTED_BENCH_HEAD
+    if not candidate_mode:
+        assert head == SELECTED_BENCH_HEAD
     original_verify = prior.verify_pins
 
     def verify_selected(actual: dict, expected: dict = prior.PINS) -> None:
@@ -48,7 +51,13 @@ def test_selected_cv_strict_compile_then_three_events(tmp_path: Path):
         pins, wrappers, _, top, _, _, _ = prior.preflight()
     wrapper_bytes = wrappers['C']
     assert prior.sha(wrapper_bytes) == prior.PINS['reference_wrapper_sha256']
-    assert sha(BENCH / prior.OLD_PATH) == prior.PINS['reference_wrapper_sha256']
+    if candidate_mode:
+        snapshot = Path('/tmp/p1d-cv-selected-input-snapshot-1213')
+        assert sha(snapshot / 'cv32e40s.sv') == prior.PINS['reference_wrapper_sha256']
+        assert sha(snapshot / 'cv32e40s.json') == prior.PINS['config_sha256']
+        wrapper_bytes = strict_overlay_candidate(wrapper_bytes, ['-DENABLE_SECOND_MEMORY'])
+    else:
+        assert sha(BENCH / prior.OLD_PATH) == prior.PINS['reference_wrapper_sha256']
     assert hashlib.sha256(top.encode()).hexdigest() == SELECTED_TOP_SHA
     assert hashlib.sha256(pair.CV_CPP.encode()).hexdigest() == SELECTED_CPP_SHA
 
@@ -77,6 +86,10 @@ def test_selected_cv_strict_compile_then_three_events(tmp_path: Path):
         'pins': dict(pins, rv_bench_revision=head),
         'selected_source_hashes': source_hashes,
         'wrapper_sha256': sha(wrapper), 'image_sha256': sha(memory_file),
+        'candidate_mode': candidate_mode,
+        'selected_outer_revision': SELECTED_BENCH_HEAD,
+        'observed_outer_revision': head,
+        'outer_revision_drift': head != SELECTED_BENCH_HEAD,
         'top_sha256': sha(internal / 'verification_top.sv'),
         'cpp_sha256': sha(internal / 'soc_main.cpp'), 'calls': [],
     }
@@ -120,6 +133,7 @@ def test_selected_cv_strict_compile_then_three_events(tmp_path: Path):
                                                   if line.strip()), None),
                   scratch_bytes=sum(path.stat().st_size for path in root.rglob('*') if path.is_file()))
     compile_argv = record['calls'][0]['argv']
+    assert compile_argv.count('-DENABLE_SECOND_MEMORY') == 1
     assert '--no-assert' not in compile_argv
     assert '--bbox-unsup' not in compile_argv
     assert not any(flag.startswith('-Wno-') for flag in compile_argv)
