@@ -329,6 +329,7 @@ begin
             elsif AXI_ARVALID = '1' and arready_s = '1' then
               selected_addr <= AXI_ARADDR;
               selected_id <= AXI_ARID;
+              selected_wstrb <= (others => '1');
               selected_state <= WB_READ_SELECTED;
             end if;
           when WB_WRITE_SELECTED =>

@@ -241,6 +241,7 @@ module axi4_to_wishbone_simple #(
                         end else if (ar_accept) begin
                             addr_reg <= AXI_ARADDR;
                             id_reg <= AXI_ARID;
+                            wstrb_reg <= '1;
                             state <= WB_READ;
                         end
                     end

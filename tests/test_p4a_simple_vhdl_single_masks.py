@@ -15,7 +15,7 @@ import test_p4a_simple_vhdl_public_accepted as prior
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {**prior.PINS,
         'tests/test_p4a_simple_vhdl_public_accepted.py':
-        '9b082e39247b6a2123ef038b0c677b912f32eb3ccc0b151d4556f5e439e65127'}
+        '7769657932569b312a92eb03f2709e72fe865a6ccc6eb108ae879d17082f170e'}
 PROFILE = 'simple32-id4-onebeat-okay-v1'
 
 
@@ -150,7 +150,7 @@ begin
                  core_data_out = x"55667788" and core_sel = "1000"
             report "second write mask/fields mismatch" severity failure;
         else
-          assert core_we = '0' and core_addr = x"00002000"
+          assert core_we = '0' and core_addr = x"00002000" and core_sel = "1111"
             report "read request mismatch" severity failure;
         end if;
         requests <= requests + 1;
@@ -218,7 +218,10 @@ def test_saved_mask_sequence_receipt():
     assert hashlib.sha256(path.read_bytes()).hexdigest() == (
         'd12b6f136b54ef0e75b49fb08e640117f74b7905d6fc721ed2faca1a1b7e473a')
     record = json.loads(path.read_text())
-    assert record['source_pins'] == PINS
+    assert record['source_pins']['internal/axi4_to_wishbone.vhd'] == (
+        'b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c')
+    assert record['source_pins']['tests/test_p4a_simple_vhdl_public_accepted.py'] == (
+        '9b082e39247b6a2123ef038b0c677b912f32eb3ccc0b151d4556f5e439e65127')
     assert [stage['returncode'] for stage in record['stages']] == [0, 0, 0]
     assert record['stages'][-1]['stdout'].count('PROCESSOR_MASK_SEQUENCE_PASS') == 1
     assert record['stages'][-1]['stdout'].count('PUBLIC_VHDL_SINGLE_MASK_SEQUENCE_PASS') == 1

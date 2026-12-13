@@ -18,12 +18,12 @@ from test_p4a_axi4lite_public_vhdl_core_active import BENCH as LITE_BENCH
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19",
+    "main.py": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4",
     "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
-    "tests/test_p4a_axi4lite_public_vhdl_core_active.py": "d5078a7765e9a6993067a3a49dc0f2dbc7cdf4928729a014f1562995cc742e2c",
+    "internal/axi4_to_wishbone.vhd": "00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08",
+    "tests/test_p4a_axi4lite_public_vhdl_core_active.py": "39ec9adc7375ede7ab9164892b007fa47c484c87497b423bf1e6bca7746d4a2b",
 }
 CHANNELS = (
     "AWID", "AWADDR", "AWVALID", "AWREADY", "WDATA", "WSTRB",

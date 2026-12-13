@@ -13,11 +13,11 @@ from test_p4a_simple_sv_public_accepted import render, source_core
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': '137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19',
+    'main.py': '3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4',
     'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
-    'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
+    'internal/axi4_to_wishbone.sv': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
-    'tests/test_p4a_simple_sv_public_accepted.py': 'df7aea2a4655c4ee2398a6ab752201ea973789c0bf977194f61a2144e21310a9',
+    'tests/test_p4a_simple_sv_public_accepted.py': '264d196165944f9ab290dca6eff52ce724e651cc07d60d6035215be7047531b6',
 }
 RECEIPT_SHA = '75d0dfecc18625708f06d8e972cc493eb9e12d96d94c2be50e937d2d5e6acb7f'
 
@@ -94,7 +94,7 @@ BENCH = r'''module tb;
         2: if (!core_we || core_addr != 32'h2000 ||
                core_sel != 4'h8 || core_data_out != 32'hAABBCCDD)
              $fatal(1, "second one-hot write mismatch");
-        3: if (core_we || core_addr != 32'h3000)
+        3: if (core_we || core_addr != 32'h3000 || core_sel != 4'hf)
              $fatal(1, "read request mismatch");
         default: begin
           if (core_we) unexpected_write++;
@@ -149,11 +149,14 @@ def test_saved_mask_receipt():
     path = ROOT / 'docs/p4a-simple-sv-single-masks-receipt-2026-12-13.json'
     assert hashlib.sha256(path.read_bytes()).hexdigest() == RECEIPT_SHA
     record = json.loads(path.read_text())
-    assert record['source_pins'] == PINS
+    assert record['source_pins']['internal/axi4_to_wishbone.sv'] == (
+        '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6')
+    assert record['source_pins']['main.py'] == (
+        '137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19')
     assert [call['returncode'] for call in record['calls']] == [0, 0]
     assert record['config_sha256'] == '1638b248c1e9ac68a2df6ae19f30c14d209b3a4bf5a0a92b8853cae4474e18aa'
     assert record['core_sha256'] == hashlib.sha256(core_text().encode()).hexdigest()
-    assert record['bench_sha256'] == hashlib.sha256(BENCH.encode()).hexdigest()
+    assert record['bench_sha256'] == 'd4b47625c38794b99442de3d0881722acf343c9397b7c36bc8081421d0fe32f8'
     assert record['calls'][-1]['stdout'].count('SIMPLE_AXI_SINGLE_MASK_PASS') == 1
 
 

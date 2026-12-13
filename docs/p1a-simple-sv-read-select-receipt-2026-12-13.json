@@ -1,0 +1,49 @@
+{
+  "source_pins": {
+    "main.py": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4",
+    "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
+    "internal/axi4_to_wishbone.sv": "38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d",
+    "templates/wrapper_sv.j2": "dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e",
+    "tests/test_p4a_simple_sv_public_accepted.py": "264d196165944f9ab290dca6eff52ce724e651cc07d60d6035215be7047531b6"
+  },
+  "config_sha256": "1638b248c1e9ac68a2df6ae19f30c14d209b3a4bf5a0a92b8853cae4474e18aa",
+  "core_sha256": "cb540b074ab15ca2d1e40b7151b1e41c96d77531eb75b1301db3ed6367bb73ee",
+  "wrapper_sha256": "c642710b30227bfeb691f542cd7cc04e8b7aa10d8434015f9c8d6e78e14377ee",
+  "bench_sha256": "bbc098b1576d1492257d6ed2a0456675697a0700646f109638a69d8cbb00350e",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/verilator",
+        "--binary",
+        "--timing",
+        "--Wno-fatal",
+        "-j",
+        "1",
+        "-DSIMULATION",
+        "--top-module",
+        "tb",
+        "--Mdir",
+        "/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/obj",
+        "/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/tb.sv",
+        "/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/run/output/fixture.sv",
+        "/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/run/source/core.sv",
+        "/tmp/wrapper-p1a-matrix-1213/internal/axi4_to_wishbone.sv"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=4.95 peak_rss_kib=399260",
+      "stdout": "make: Entering directory '/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/obj'\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated.o /usr/share/verilator/include/verilated.cpp\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated_timing.o /usr/share/verilator/include/verilated_timing.cpp\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated_threads.o /usr/share/verilator/include/verilated_threads.cpp\npython3 /usr/share/verilator/bin/verilator_includer -DVL_INCLUDE_OPT=include Vtb.cpp Vtb___024root__0.cpp Vtb__main.cpp Vtb___024root__Slow.cpp Vtb___024root__0__Slow.cpp Vtb__Syms__Slow.cpp > Vtb__ALL.cpp\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o Vtb__ALL.o Vtb__ALL.cpp\ng++    verilated.o verilated_timing.o verilated_threads.o Vtb__ALL.a    -pthread -lpthread -latomic   -o Vtb\nrm Vtb__ALL.verilator_deplist.tmp\nmake: Leaving directory '/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/obj'\n- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054\n- Verilator: Built from 0.113 MB sources in 6 modules, into 0.077 MB in 6 C++ files needing 0.000 MB\n- Verilator: Walltime 4.927 s (elab=0.001, cvt=0.004, bld=4.918); cpu 0.009 s on 1 threads; allocated 17.355 MB\n",
+      "stderr": "%Warning-TIMESCALEMOD: /tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/tb.sv:1:8: Timescale missing on this module as other modules have it (IEEE 1800-2023 3.14.2.3)\n    1 | module tb;\n      |        ^~\n                       /tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/run/output/fixture.sv:10:8: ... Location of module with timescale\n   10 | module processorci_top (\n      |        ^~~~~~~~~~~~~~~\n                       ... For warning description see https://verilator.org/warn/TIMESCALEMOD?v=5.054\n                       ... Use \"/* verilator lint_off TIMESCALEMOD */\" and lint_on around source to disable this message.\n",
+      "scratch_bytes": 883669
+    },
+    {
+      "argv": [
+        "/tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/obj/Vtb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=4056",
+      "stdout": "SIMPLE_AXI_SINGLE_MASK_PASS aw=2 w=2 b=2 ar=1 r=1 wb_request=3 wb_ack=3 masks=1,8 unsolicited_write=0\n- /tmp/pytest-of-gabcro/pytest-419/test_generated_single_masks_on0/tb.sv:63: Verilog $finish\n- S i m u l a t i o n   R e p o r t: Verilator 5.054 2026-11-01\n- Verilator: $finish at 407ns; walltime 0.000 s; speed 12.983 ms/s\n- Verilator: cpu 0.000 s on 1 threads; allocated 4 MB\n",
+      "stderr": "",
+      "scratch_bytes": 889418
+    }
+  ]
+}
