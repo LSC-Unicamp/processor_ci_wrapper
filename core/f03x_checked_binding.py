@@ -197,7 +197,8 @@ def _parenthesized(text: str, keyword: str) -> str:
     raise ValueError(f'F03x checked binding unterminated {keyword} clause')
 
 
-def check_binding(source_top: Path, overlay: Path, selected_generics: dict | None) -> dict[str, str]:
+def check_binding(source_top: Path, overlay: Path, selected_generics: dict | None,
+                  *, legacy_two_memory: object = False) -> dict[str, str]:
     if selected_generics != {'PIPELINED_WISHBONE': True}:
         raise ValueError('F03x checked binding requires selected PIPELINED_WISHBONE=true translation')
     top = source_top.read_text(encoding='utf-8')
@@ -241,6 +242,16 @@ def check_binding(source_top: Path, overlay: Path, selected_generics: dict | Non
     ports = [Port(n, d, w, r) for n, d, w, r, _, _ in ROWS]
     bindings = [Binding(n, k, e, w, r) for n, _, w, r, k, e in ROWS]
     checked = checked_port_map(ports, bindings)
-    if admit_saved_semantic_ports(source_top) != 'native/custom':
+    protocol = admit_saved_semantic_ports(source_top)
+    if protocol != 'native/custom':
         raise ValueError('F03x selected CPU protocol is unsupported')
+    from core.pinned_vhdl_split_topology import admit_selected_split_roles
+    receipt = admit_selected_split_roles(
+        'F03x', protocol,
+        tuple(row[0] for row in ROWS if row[0].startswith('instr_')),
+        tuple(row[0] for row in ROWS if row[0].startswith('data_')),
+        legacy_two_memory,
+    )
+    if receipt.status != 'observed_split_roles':
+        raise ValueError(f'F03x selected split-role topology unsupported: {receipt.reason}')
     return checked

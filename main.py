@@ -779,11 +779,19 @@ def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
     }
     if any(connections.get(name) != port for name, port in expected_roles.items()):
         raise ValueError(f'{key} requires the pinned instruction/data roles')
-    from core.t02x_semantic_admission import admit_selected_t02x_semantics
-    if admit_selected_t02x_semantics(
-            Path(processor_path), expected_files, source_hashes,
-            config_data.get('generic_map')) != 'native/custom':
+    from core.t02x_semantic_admission import ROLE_GROUPS, admit_selected_t02x_semantics
+    protocol = admit_selected_t02x_semantics(
+        Path(processor_path), expected_files, source_hashes,
+        config_data.get('generic_map'))
+    if protocol != 'native/custom':
         raise ValueError(f'{key} requires admitted native/custom T02x CPU semantics')
+    from core.pinned_vhdl_split_topology import admit_selected_split_roles
+    receipt = admit_selected_split_roles(
+        'T02x', protocol, tuple(ROLE_GROUPS['instruction']),
+        tuple(ROLE_GROUPS['data']), config_data.get('two_memory'),
+    )
+    if receipt.status != 'observed_split_roles':
+        raise ValueError(f'{key} requires admitted split-role topology: {receipt.reason}')
     return True
 
 
@@ -1380,7 +1388,8 @@ def _build_wrapper(
         if processor != 'F03x' or selected_overlay is None or not is_vhdl:
             raise ValueError('F03x checked binding requires selected F03x VHDL overlay')
         check_f03x_binding(Path(processor_path) / 'klessydra-f0-3th/STR-Klessydra_top.vhd',
-                           selected_overlay, selected_vhdl_generics)
+                           selected_overlay, selected_vhdl_generics,
+                           legacy_two_memory=config_data.get('two_memory'))
 
     logging.info('Processing HDL code...')
 
