@@ -17,7 +17,7 @@ from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE, BENCH
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
 PINS = {
-    'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
+    'main.py': '137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19',
     'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
     'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
@@ -60,6 +60,8 @@ def render(root: Path, selection: object, *, core_override=None, mapping_overrid
     interface = {'bus_type': 'AXI', 'memory_interface': 'Single'}
     if selection is not None:
         interface['accepted_handshake_opt_in'] = selection
+        if selection is True:
+            interface['axi4_capability_profile'] = 'simple32-id4-onebeat-okay-v1'
     (cfg / 'fixture.json').write_text(json.dumps({
         'files': ['core.sv'], 'top_module': 'fixture_core',
         'interface': interface,
@@ -115,10 +117,12 @@ def test_source_selection_and_feedback_preflight(tmp_path: Path):
                                    'accepted_handshake_opt_in': True}}, False, False)
     assert main._preflight_accepted_handshake_opt_in(
         {**base, 'interface': {'bus_type': 'AXI', 'memory_interface': 'Dual',
-                               'accepted_handshake_opt_in': True}}, False, True)
+                               'accepted_handshake_opt_in': True,
+                               'axi4_capability_profile': 'simple32-id4-onebeat-okay-v1'}}, False, True)
     assert main._preflight_accepted_handshake_opt_in(
         {**base, 'files': ['core.vhd'],
-         'interface': {**base['interface'], 'accepted_handshake_opt_in': True}},
+         'interface': {**base['interface'], 'accepted_handshake_opt_in': True,
+                       'axi4_capability_profile': 'simple32-id4-onebeat-okay-v1'}},
         False, True)
     with pytest.raises(ValueError, match='requires SV or VHDL AXI Single or Dual'):
         main._preflight_accepted_handshake_opt_in(

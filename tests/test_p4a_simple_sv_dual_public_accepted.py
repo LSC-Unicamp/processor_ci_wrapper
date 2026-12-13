@@ -25,7 +25,7 @@ CORE_CHANNELS = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
 FEEDBACK = ('AWREADY', 'WREADY', 'BID', 'BRESP', 'BVALID',
             'ARREADY', 'RID', 'RDATA', 'RRESP', 'RVALID')
 PINS = {
-    'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
+    'main.py': '137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19',
     'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4_to_wishbone.sv':
@@ -34,7 +34,7 @@ PINS = {
     'tests/test_p4a_axi4lite_public_sv_dual_write_read.py':
         '55136cf17e19b445d30236d1034915abfd70f8afcbe7817379713b89e89a3ade',
     'tests/test_p4a_simple_sv_public_accepted.py':
-        'e25efd222526447729ef177035725fff454902a8ff230830f0728328e00e727a',
+        'df7aea2a4655c4ee2398a6ab752201ea973789c0bf977194f61a2144e21310a9',
 }
 RECEIPT_SHA = {
     'first': 'c55867176977490259cc9c28b9ce67b7f50a516e25cc1b47ad19937ad22e356d',
@@ -102,6 +102,8 @@ def render(root: Path, selection: object, *, core_override: str | None = None,
     interface = {'bus_type': 'AXI', 'memory_interface': 'Dual'}
     if selection is not None:
         interface['accepted_handshake_opt_in'] = selection
+        if selection is True:
+            interface['axi4_capability_profile'] = 'simple32-id4-onebeat-okay-v1'
     mapping = {f'AXI_{name}': f'AXI_{name}' for name in CORE_CHANNELS}
     mapping.update({f'DATA_AXI_{name}': f'DATA_AXI_{name}' for name in CORE_CHANNELS})
     config = {'files': ['core.sv'], 'top_module': 'fixture_core',

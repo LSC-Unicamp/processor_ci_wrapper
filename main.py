@@ -515,22 +515,37 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
 def _preflight_accepted_handshake_opt_in(config_data: dict,
                                          override_hdl_type: bool,
                                          generated_route: bool) -> bool:
-    """Select bounded generated SV/VHDL AXI Single/Dual adapters."""
+    """Select the explicitly declared simple, one-beat AXI4 subset."""
     key = 'accepted_handshake_opt_in'
+    profile_key = 'axi4_capability_profile'
+    profile = 'simple32-id4-onebeat-okay-v1'
+    # These authored requests cannot be implemented by the simple adapter.
+    # Its 32-bit and four-bit ID port checks are enforced separately against
+    # the selected Processor source, not inferred from metadata here.
+    incompatible_capabilities = {'beats', 'max_beats', 'awlen', 'arlen',
+                                 'bresp', 'rresp'}
     if key in config_data:
         raise ValueError(f'{key} must be inside the selected interface')
+    if profile_key in config_data:
+        raise ValueError(f'{profile_key} must be inside the selected interface')
     is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
     selected_key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
     other_key = 'interface_sv' if selected_key == 'interface' else 'interface'
     other = config_data.get(other_key)
-    if isinstance(other, dict) and key in other:
-        raise ValueError(f'{key} in unselected {other_key} is ambiguous')
+    if isinstance(other, dict):
+        for authored_key in (key, profile_key):
+            if authored_key in other:
+                raise ValueError(f'{authored_key} in unselected {other_key} is ambiguous')
     selected = config_data.get(selected_key)
     if not isinstance(selected, dict) or key not in selected:
+        if isinstance(selected, dict) and profile_key in selected:
+            raise ValueError(f'{profile_key} requires {key}=true')
         return False
     value = selected[key]
     if type(value) is not bool:
         raise ValueError(f'{key} must be a JSON Boolean')
+    if not value and profile_key in selected:
+        raise ValueError(f'{profile_key} requires {key}=true')
     if not {'bus_type', 'memory_interface'}.issubset(selected):
         raise ValueError(f'{key} requires complete authored interface metadata')
     if (selected['bus_type'] != 'AXI' or
@@ -540,6 +555,20 @@ def _preflight_accepted_handshake_opt_in(config_data: dict,
             f'{key} requires SV or VHDL AXI Single or Dual without HDL override')
     if not generated_route:
         raise ValueError(f'{key} is unsupported for overlay or typed routes')
+    if value:
+        if selected.get(profile_key) != profile or type(selected.get(profile_key)) is not str:
+            raise ValueError(f'{profile_key} requires exact {profile}')
+        conflicts = sorted(
+            authored_key for authored_key in selected
+            if authored_key != profile_key and (
+                authored_key.casefold() in incompatible_capabilities or
+                authored_key.casefold().startswith('axi4_') or
+                authored_key.casefold().endswith('width') or
+                any(token in authored_key.casefold()
+                    for token in ('burst', 'last', 'error')))
+        )
+        if conflicts:
+            raise ValueError(f'{profile_key} conflicts with authored capability {conflicts[0]}')
     return value
 
 

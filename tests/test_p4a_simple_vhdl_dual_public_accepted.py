@@ -19,12 +19,12 @@ from test_p4a_simple_vhdl_public_accepted import CHANNELS, FEEDBACK
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653",
+    "main.py": "137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19",
     "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "tests/test_p4a_simple_vhdl_public_accepted.py": "8bc2e87765b0df3184105cd4a50d0d72418494112e1453c054ac00df287905b3",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "9b082e39247b6a2123ef038b0c677b912f32eb3ccc0b151d4556f5e439e65127",
 }
 
 DATA_PORTS = """
@@ -241,6 +241,8 @@ def _render(root: Path, selection: object, *, core_text: str | None = None,
     interface = {"bus_type": "AXI", "memory_interface": "Dual"}
     if selection is not None:
         interface["accepted_handshake_opt_in"] = selection
+        if selection is True:
+            interface["axi4_capability_profile"] = "simple32-id4-onebeat-okay-v1"
     (config / "fixture.json").write_text(json.dumps({
         "files": [core.name] + ([str(ADAPTER)] if include_adapter else []),
         "top_module": "fixture_core", "interface": interface,

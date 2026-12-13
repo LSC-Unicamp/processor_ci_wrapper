@@ -18,7 +18,7 @@ from test_p4a_axi4lite_public_vhdl_core_active import BENCH as LITE_BENCH
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653",
+    "main.py": "137ef02d84920eebda5169dda189ade1c678130d137db6b9965bdc09c7cd0c19",
     "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
@@ -84,6 +84,8 @@ def _render(root: Path, selected: object, *, core_text: str | None = None,
     interface = {"bus_type": "AXI", "memory_interface": "Single"}
     if selected is not None:
         interface["accepted_handshake_opt_in"] = selected
+        if selected is True:
+            interface["axi4_capability_profile"] = "simple32-id4-onebeat-okay-v1"
     (config / "fixture.json").write_text(json.dumps({
         "files": [core.name], "top_module": "fixture_core",
         "interface": interface,
