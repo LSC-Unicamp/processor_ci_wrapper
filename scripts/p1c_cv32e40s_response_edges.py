@@ -48,6 +48,8 @@ def parse_edges(stdout: str) -> dict:
     pending = {'I': [], 'D': []}
     counts = {'I': [0, 0], 'D': [0, 0]}
     first_unmatched = None
+    printer_bytes = []
+    printer_total = None
     for line in stdout.splitlines():
         if line.startswith('EDGE_ACCEPT:'):
             port, addr, we, sel, data = line[12:].split(',')
@@ -78,11 +80,26 @@ def parse_edges(stdout: str) -> dict:
             if totals is not None:
                 raise RuntimeError('duplicate EDGE_TOTAL')
             totals = [int(value) for value in line[11:].split(',')]
+        elif line.startswith('PRINTER_BYTE:'):
+            index, value = line[13:].split(',')
+            if int(index) != len(printer_bytes):
+                raise RuntimeError('printer byte index gap')
+            printer_bytes.append(int(value, 16))
+        elif line.startswith('PRINTER_COUNT:'):
+            if printer_total is not None:
+                raise RuntimeError('duplicate PRINTER_COUNT')
+            printer_total = int(line[14:])
     if totals is None or len(totals) != 4:
         raise RuntimeError('missing or malformed EDGE_TOTAL')
     observed = [*counts['I'], *counts['D']]
     if observed != totals:
         raise RuntimeError(f'edge total mismatch: {observed} != {totals}')
+    if printer_total is not None:
+        expected_printer = [int(row['data'], 16) & 0xFF for row in rows
+                            if row['kind'] == 'accept' and row['port'] == 'D'
+                            and row['write'] == 1 and row['address'] == '10000000']
+        if printer_total != len(printer_bytes) or printer_bytes != expected_printer:
+            raise RuntimeError('printer accepts or final count differ')
     terminal_cutoff_accounted = (
         first_unmatched is None and not pending['D'] and len(pending['I']) == 1
         and pending['I'][0] is rows[-1]
@@ -94,7 +111,8 @@ def parse_edges(stdout: str) -> dict:
             'outstanding': outstanding, 'terminal_pending': pending,
             'first_unmatched': first_unmatched,
             'reconciled': first_unmatched is None and all(value == 0 for value in outstanding.values()),
-            'terminal_cutoff_accounted': terminal_cutoff_accounted}
+            'terminal_cutoff_accounted': terminal_cutoff_accounted,
+            'printer_count': printer_total, 'printer_bytes': printer_bytes}
 
 
 def select_profile(name: str) -> None:

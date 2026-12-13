@@ -16,10 +16,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import p0_cv32e40s_passive_rvfi as passive
+import p1c_act_memory_map as act_map
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / 'docs/p0a-cv32e40s-passive-rvfi-post-write-checkpoint.json.gz'
 REFERENCE_SHA256 = 'cc5425318020c0722a441db63816a61a96280c10fdea815e4209625bf4fd6cf5'
+ACT_MAP_HELPER_SHA256 = '86a2b6105363352b4c7831dbe0af5a7a08c008f4845d8f0b3717f77faa318806'
 OLD = b'data_rdata_q <= _data_mem_data_in;'
 NEW = b'data_rdata_q <= {_data_mem_data_in[15:0], _data_mem_data_in[31:16]};'
 
@@ -57,7 +59,13 @@ def main() -> int:
     assert reference['terminal_bound_snapshot']['tohost_word'] == '00000001'
     assert any(row['address'].lower() == f'{tohost:08x}' and row['value'] == '00000001'
                for row in reference['retired_mem_writes'])
-    _, _, _, _, plain_cpp, _, _ = prior.preflight()
+    _, _, _, base_top, plain_cpp, _, _ = prior.preflight()
+    from run_act4_cv32e40s_rtl import COHERENT_MEMORY
+    if digest((ROOT / 'scripts/p1c_act_memory_map.py').read_bytes()) != ACT_MAP_HELPER_SHA256:
+        raise RuntimeError('ACT memory-map helper drifted')
+    if top != passive.monitor_top(base_top, tohost):
+        raise RuntimeError('legacy RVFI top differs from pinned ACT base')
+    top = passive.monitor_top(act_map.map_private_top(base_top, COHERENT_MEMORY), tohost)
     cpp = passive.monitor_cpp(passive.monitor_cpp_after_tohost(plain_cpp, tohost))
     if 'MONITOR_TOP' in globals():
         top = MONITOR_TOP(top)
