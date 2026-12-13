@@ -167,3 +167,27 @@ def test_live_job_pin_or_argv_mutation_fails_before_hash_waiver(tmp_path):
         assert result['status_level'] == 'failed'
         assert result['first_failure']['path'] == expected
         assert qualify('I-sw-00', changed)['status_level'] == 'failed'
+
+
+def test_four_pinned_t04_load_cases_replay_without_hdl(tmp_path):
+    expected = {'I-lb-00': (334, 'captured_nonpass'),
+                'I-lbu-00': (335, 'captured_completion'),
+                'I-lh-00': (322, 'captured_completion'),
+                'I-lhu-00': (323, 'captured_completion')}
+    for name, (loads, raw_status) in expected.items():
+        path = ROOT / 'docs' / f'p1c-act-{name}-subword-2026-12-13.json.gz'
+        result = qualify(name, path)
+        assert result['status_level'] == 'directed', (name, result)
+        assert result['raw_capture_status'] == raw_status
+        assert result['oracle']['load_result_replay']['loads'] == loads
+        assert result['oracle']['load_result_replay']['first_mismatch'] is None
+        assert result['oracle']['retired_write_replay']['first_mismatch'] is None
+        assert result['first_failure'] is None
+
+        changed = tmp_path / f'{name}.json.gz'
+        record = json.loads(gzip.decompress(path.read_bytes()))
+        record['response_edges']['data'][0]['rdata'] ^= 1
+        changed.write_bytes(gzip.compress((json.dumps(record, sort_keys=True) + '\n').encode(), mtime=0))
+        failed = qualify(name, changed)
+        assert failed['status_level'] == 'failed'
+        assert failed['first_failure']['path'] == 'receipt.sha256'

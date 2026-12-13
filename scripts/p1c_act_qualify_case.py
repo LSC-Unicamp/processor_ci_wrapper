@@ -12,19 +12,32 @@ from pathlib import Path
 
 from p1c_act_isw_case_oracle import assess as assess_isw
 from p1c_act_isw_sail_body import compare_body as compare_isw_body
+from p1c_act_subword_oracle import compare_subword_loads, parse_retload
 from p1c_act_t05_cv_trap_context import compare_trap_context
 from p1c_act_t05_sail_store_plan import (compare_saved, elf_load_segments,
                                           parse_trace)
 from p1c_act_execution_oracle_audit import selected_signature_write_bytes
 from p1c_cv32e40s_act_breadth import (compare_reference_image,
-                                       compare_retired_writes)
+                                       compare_retired_writes, preflight as act_preflight,
+                                       SUBWORD_MANIFEST, SUBWORD_SHA256)
 from p1c_act_memory_map import replay_data_writes
 from p1c_t06_sail_body_oracle import image_from_package
 from p1c_t06_sail_body_oracle import assess as assess_t06
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SELECTED = ('I-sw-00', 'I-sb-00', 'I-sh-00', 'I-beq-00', 'I-jal-00', 'I-jalr-00')
+T04_RECEIPTS = {
+    'I-lb-00': ('d4d61986836a19f0e960079567041ac14a317531120bff0fe3ef4e602247f222',
+                '589a25d0c25eaf1fa955a844e93da8374da6fa3d6b4facf3b386f7bccd56e031'),
+    'I-lbu-00': ('d8ba918fa230e9283905a5cc75b1369d717a4f55d2fa1924c408f2e4ea7d2b1e',
+                 'ebdb2d9c0eb71e6aecedef3a1d7573e3276a1435654b78ff28f1a9bb23c9e442'),
+    'I-lh-00': ('92576f362c497e10a285d629924281a6327811d8013e42dfa141d2bad1d4e688',
+                '1f83e0617bce7d76acb366985745af242db8065ea997d5927be596a949d06350'),
+    'I-lhu-00': ('7cd88a92114b1b4cd9e7534f132ae1be720c98a2e2150617b4038f1a9fd0792d',
+                 'cd761673c35e0942a9f04002367505f63560f902c3fd27e92253f78b8d08d244'),
+}
+SELECTED = ('I-sw-00', 'I-sb-00', 'I-sh-00', 'I-beq-00', 'I-jal-00', 'I-jalr-00',
+            *T04_RECEIPTS)
 DEFAULT_TESTS_ROOT = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
 DEFAULT_BENCH_ROOT = Path('/tmp/rv-bench-p1c-act-breadth')
 LIVE_ISW_REFERENCE = 'p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.gz'
@@ -179,6 +192,67 @@ def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
             'data_responses': len(edges['data']), 'core_responses': len(edges['core'])}
 
 
+def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Path,
+                bench_root: Path) -> dict:
+    """Recheck one exact saved subword capture against source and raw load rows."""
+    def fail(path: str, reason: str) -> dict:
+        return {'status': 'failed', 'raw_capture_status': receipt.get('status'),
+                'first_mismatch': {'path': path, 'reason': reason}}
+
+    expected_receipt, expected_stdout = T04_RECEIPTS[name]
+    if _sha(receipt_bytes) != expected_receipt:
+        return fail('receipt.sha256', 'saved subword receipt changed')
+    stdout = source_root / 'docs' / f'p1c-act-{name}-subword-2026-12-13.json.stdout.gz'
+    raw_bytes = stdout.read_bytes()
+    if _sha(raw_bytes) != expected_stdout:
+        return fail('receipt.stdout_sha256', 'saved raw stdout changed')
+    raw = gzip.decompress(raw_bytes).decode()
+    if _sha(raw.encode()) != receipt.get('stdout_sha256'):
+        return fail('receipt.stdout', 'receipt and raw stdout differ')
+    if _sha(SUBWORD_MANIFEST.read_bytes()) != SUBWORD_SHA256:
+        return fail('source.subword_manifest', 'selected load manifest changed')
+    _, cases, *_ = act_preflight(bench_root, subword_loads=True)
+    item = cases[name]
+    if (receipt.get('schema') != 'p1c-cv32e40s-act-breadth-run/v1'
+            or receipt.get('case') != name or receipt.get('gate') != 'T04'
+            or receipt.get('subword_manifest_sha256') != SUBWORD_SHA256
+            or receipt.get('package_sha256') != item['package_sha256']
+            or receipt.get('image_sha256') != item['image_sha256']
+            or receipt.get('sail_signature_sha256') != item['sail_signature_sha256']
+            or receipt.get('tohost_address') != item['tohost']
+            or receipt.get('validator_status') != 'pass'
+            or any(command['returncode'] != 0 for command in receipt['commands'])):
+        return fail('receipt.identity', 'selected source or case identity differs')
+    expected_status = 'captured_nonpass' if name == 'I-lb-00' else 'captured_completion'
+    if receipt.get('status') != expected_status:
+        return fail('receipt.raw_status', 'historical raw status differs')
+    load = compare_subword_loads(receipt['retired'], parse_retload(raw),
+                                 receipt['response_edges']['data'])
+    if load['first_mismatch'] is not None:
+        return fail('receipt.subword_loads', str(load['first_mismatch']))
+    writes = compare_retired_writes(receipt['response_edges']['data'],
+                                    receipt['retired_mem_writes'])
+    if writes['first_mismatch'] is not None:
+        return fail('receipt.retired_writes', str(writes['first_mismatch']))
+    reference = compare_reference_image(item['image'], receipt['response_edges'],
+                                        item['signature_start'], item['reference_words'])
+    for key in ('first_invalid', 'first_response_mismatch', 'first_signature_mismatch'):
+        if reference[key] is not None:
+            return fail(f'receipt.{key}', str(reference[key]))
+    replay = replay_data_writes(item['image'], receipt['response_edges']['data'],
+                                receipt['final_written_words'])
+    if replay['first_invalid'] is not None or replay['first_final_mismatch'] is not None:
+        return fail('receipt.final_written_words',
+                    str(replay['first_invalid'] or replay['first_final_mismatch']))
+    if receipt['terminal_bound_snapshot']['tohost_word'] != '00000001':
+        return fail('receipt.tohost', 'terminal state differs')
+    return {'status': 'directed_saved', 'first_mismatch': None,
+            'raw_capture_status': expected_status, 'load_result_replay': load,
+            'retired_write_replay': writes, 'core_responses': len(receipt['response_edges']['core']),
+            'data_responses': len(receipt['response_edges']['data']),
+            'printer_bytes': replay['printer_count']}
+
+
 def _normalized_commands(receipt: dict) -> list[dict]:
     rows = receipt['commands']
     if len(rows) != 2 or rows[0]['cwd'] != rows[1]['cwd']:
@@ -211,7 +285,8 @@ def _live_isw_job_check(receipt: dict, source_root: Path) -> dict | None:
 
 
 def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT,
-            source_root: Path = ROOT, *, _generated_here: bool = False) -> dict:
+            source_root: Path = ROOT, *, _generated_here: bool = False,
+            bench_root: Path = DEFAULT_BENCH_ROOT) -> dict:
     """Bind one receipt to one independently pinned case oracle and stage pair."""
     if name not in SELECTED:
         return _outcome(name, 'unsupported', 'no accepted public per-case oracle for this ACT case')
@@ -222,6 +297,13 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
         if receipt.get('case') != name:
             return _outcome(name, 'failed', 'receipt case differs from selection',
                             receipt_sha256=_sha(receipt_bytes), stages=stages)
+        if name in T04_RECEIPTS:
+            oracle = _assess_t04(name, receipt, receipt_bytes, source_root, bench_root)
+            if oracle['status'] != 'directed_saved':
+                return _outcome(name, 'failed', 'saved subword load oracle rejected the run',
+                                receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
+            return _outcome(name, 'directed', 'pinned subword load and final replay passed',
+                            receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
         manifest_bytes = (source_root / 'docs/p1c-act-breadth-manifest-2026-12-13.json').read_bytes()
         manifest = json.loads(manifest_bytes)
         package = (tests_root / f'build/act4-cv32e40s/packages/{name}.json').read_bytes()
@@ -327,7 +409,7 @@ def main() -> int:
         parser.error('live qualification currently selects only I-sw-00')
     result = (run_live_isw(args.receipt, bench_root=args.bench_root,
                           tests_root=args.tests_root) if args.live else
-              qualify(args.case, args.receipt, args.tests_root))
+              qualify(args.case, args.receipt, args.tests_root, bench_root=args.bench_root))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('x') as output:
         output.write(json.dumps(result, sort_keys=True, indent=2) + '\n')
