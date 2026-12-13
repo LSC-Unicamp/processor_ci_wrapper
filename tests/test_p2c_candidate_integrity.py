@@ -21,6 +21,50 @@ def digest(data: bytes) -> str:
 
 
 class CandidateIntegrityTests(unittest.TestCase):
+    def test_config_change_between_parse_and_snapshot_preserves_known_good(self) -> None:
+        for change in (False, True):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as root_name:
+                root = Path(root_name)
+                config_dir, source_dir, output_dir = (
+                    root / name for name in ('config', 'source', 'output')
+                )
+                for directory in (config_dir, source_dir, output_dir):
+                    directory.mkdir()
+                config = config_dir / 'chip.json'
+                config.write_text(json.dumps({
+                    'files': ['chip.sv'], 'top_module': 'chip',
+                    'interface': {'bus_type': 'Wishbone', 'memory_interface': 'Single'},
+                    'connections': {},
+                }))
+                (source_dir / 'chip.sv').write_text('module chip; endmodule\n')
+                destination = output_dir / 'chip.sv'
+                destination.write_bytes(b'known-good\n')
+                preflight = main._preflight_decoupled_write_opt_in
+
+                def change_after_parse(config_data, *args):
+                    if change:
+                        config.write_bytes(config.read_bytes() + b'\n')
+                    return preflight(config_data, *args)
+
+                def stage(**kwargs):
+                    Path(kwargs['output'], 'chip.sv').write_bytes(b'candidate\n')
+
+                with mock.patch.object(main, '_preflight_decoupled_write_opt_in',
+                                       side_effect=change_after_parse), \
+                        mock.patch.object(main, '_build_wrapper', side_effect=stage) as build:
+                    if change:
+                        with self.assertRaisesRegex(RuntimeError,
+                                                    'Parsed config changed before input snapshot'):
+                            main.build_wrapper(str(config_dir), 'chip', 0, 'unused',
+                                               str(source_dir), str(output_dir), False, False)
+                        build.assert_not_called()
+                    else:
+                        main.build_wrapper(str(config_dir), 'chip', 0, 'unused',
+                                           str(source_dir), str(output_dir), False, False)
+                        build.assert_called_once()
+                self.assertEqual(destination.read_bytes(),
+                                 b'known-good\n' if change else b'candidate\n')
+
     def test_all_public_render_paths_bind_validator_candidate_bytes(self) -> None:
         for route in ('generated_sv', 'generated_vhdl', 'sv_overlay', 'vhdl_overlay'):
             for change in ('unchanged', 'mutated', 'removed', 'symlink', 'late_mutated'):

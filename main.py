@@ -800,8 +800,10 @@ def build_wrapper(
         raise ValueError('Typed VHDL binding conflicts with legacy binding or output flags')
     config_dir = Path(config).resolve()
     config_path = config_dir / f'{processor}.json'
-    with open(config_path, 'r', encoding='utf-8') as file:
-        config_data = json.load(file)
+    with open(config_path, 'rb') as file:
+        config_bytes = file.read()
+    config_data = json.loads(config_bytes.decode('utf-8'))
+    parsed_config_digest = hashlib.sha256(config_bytes).hexdigest()
 
     if type(source_tree_integrity) is not bool:
         raise ValueError('source_tree_integrity must be a Boolean')
@@ -877,6 +879,8 @@ def build_wrapper(
     canonical_hashes = selected_input_hashes(
         config_path, config_data, resolved_processor_path, patch_path,
     )
+    if canonical_hashes.get(config_path.resolve()) != parsed_config_digest:
+        raise RuntimeError(f'Parsed config changed before input snapshot: {config_path}')
     receipt = None
     typed_input_hashes = None
     if typed_route:
