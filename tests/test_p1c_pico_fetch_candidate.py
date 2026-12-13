@@ -1,0 +1,93 @@
+"""Finite source and oracle controls for the small wrapper-only fetch case."""
+
+import gzip
+import hashlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import p1c_pico_fetch_candidate as case
+
+CANDIDATE = ROOT / 'tests/fixtures/p1b_picorv32_native_single.sv'
+CANDIDATE_SHA = '64845ec8e98e9a7415bdcf3bfc704c04dfc6d8addecd46a300aee2d098b2b65f'
+
+
+def test_selected_candidate_and_explicit_image():
+    pins, instrumented = case.preflight(CANDIDATE, CANDIDATE_SHA)
+    assert pins[str(case.CORE)] == case.PINS[case.CORE]
+    assert instrumented.count('P1C_FETCH_GPR:') == 1
+    assert case.image_text().splitlines()[64:66] == ['00000005', '00000000']
+    assert case.PROGRAM[0] == 0x10000093
+
+
+def test_candidate_bytes_and_structure_fail_closed(tmp_path):
+    try:
+        case.preflight(CANDIDATE, '0' * 64)
+    except ValueError as error:
+        assert 'SHA-256 differs' in str(error)
+    else:
+        assert False, 'changed candidate hash accepted'
+    changed = tmp_path / 'changed.sv'
+    changed.write_text(CANDIDATE.read_text().replace('picorv32_wb u_core (',
+                                                    'picorv32_wb wrong ('))
+    try:
+        case.preflight(changed, case.sha(changed))
+    except ValueError as error:
+        assert 'unsupported selected' in str(error)
+    else:
+        assert False, 'changed bridge structure accepted'
+
+
+def _assess(rows, snapshot='00000100,00000005,00000005'):
+    events = [SimpleNamespace(we=we, addr=addr, wdata=value if we else 0,
+                              rdata=0 if we else value, sel=0xF if we else 0)
+              for we, addr, value in rows]
+    response = SimpleNamespace(status='pass', reason='', completions=events)
+    accepted = SimpleNamespace(status='pass', reason='')
+    with mock.patch.object(case, 'monitor', return_value=response), \
+            mock.patch.object(case, 'reconcile_accepted', return_value=accepted):
+        return case.assess('P1C_FETCH_GPR:' + snapshot,
+                           {'status': 'pass', 'smoke_only': True},
+                           [{'returncode': 0}, {'returncode': 0}])
+
+
+def test_independent_fetch_and_final_state_oracle():
+    # Pico may fetch the next instruction before the preceding DATA completes.
+    interleaved = [case.CORE_PLAN[0], case.CORE_PLAN[1], case.CORE_PLAN[2],
+                   case.DATA_PLAN[0], case.CORE_PLAN[3], case.DATA_PLAN[1],
+                   case.CORE_PLAN[4], case.DATA_PLAN[2], case.CORE_PLAN[5],
+                   case.DATA_PLAN[3]]
+    assert _assess(interleaved) is None
+    wrong_fetch = list(interleaved)
+    wrong_fetch[1] = (False, 4, 0x00000013)
+    assert _assess(wrong_fetch)['path'] == 'core_fetch'
+    assert _assess(interleaved[:-1])['path'] == 'data_events'
+    assert _assess(interleaved, '00000100,00000005,00000006')['path'] == 'terminal.gprs'
+    wrong_data = list(interleaved)
+    wrong_data[5] = (True, 0x104, 6)
+    assert _assess(wrong_data)['path'] == 'data_events'
+    assert _assess(interleaved + [(True, 0x108, 5)])['path'] == 'post_terminal'
+
+
+def test_pinned_failed_first_attempt_replays_after_interleaving_correction():
+    receipt_path = ROOT / 'docs/p1c-pico-fetch-small-first-attempt-2026-12-13.json'
+    raw_path = ROOT / 'docs/p1c-pico-fetch-small-first-attempt-2026-12-13.stdout.gz'
+    assert case.sha(receipt_path) == 'd3570d97a01e35c8e4cb02023d9ed10127a08c9c76c3b57152c2de34e0bfcdd5'
+    assert case.sha(raw_path) == '160f2f9854628a44226bb04b181752390586fb0a18271addfab37b97bf2259a5'
+    receipt = json.loads(receipt_path.read_text())
+    raw = gzip.decompress(raw_path.read_bytes())
+    assert hashlib.sha256(raw).hexdigest() == receipt['calls'][1]['stdout_sha256']
+    assert receipt['status'] == 'failed'
+    assert receipt['first_mismatch']['path'] == 'accepted_plan'
+    assert receipt['first_mismatch']['index'] == 2
+    assert case.assess(raw.decode(), receipt['smoke_result'], receipt['calls']) is None
+    # A changed instruction response must fail while the other accepted edges
+    # and the terminal store remain intact.
+    mutated = raw.decode().replace('0x0020A223,36', '0x00000013,36')
+    assert mutated != raw.decode()
+    assert case.assess(mutated, receipt['smoke_result'], receipt['calls'])['path'] in (
+        'wb.accepted', 'core_fetch')

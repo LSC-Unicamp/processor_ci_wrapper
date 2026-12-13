@@ -1,0 +1,117 @@
+{
+  "schema": "p1c-pico-fetch-candidate/v1",
+  "status": "failed",
+  "candidate": "tests/fixtures/p1b_picorv32_native_single.sv",
+  "candidate_sha256": "64845ec8e98e9a7415bdcf3bfc704c04dfc6d8addecd46a300aee2d098b2b65f",
+  "first_mismatch": {
+    "path": "accepted_plan",
+    "index": 2,
+    "expected": [
+      false,
+      256,
+      5
+    ],
+    "observed": [
+      false,
+      8,
+      2138659
+    ]
+  },
+  "smoke_status": "separate",
+  "source_pins": {
+    "/tmp/wrapper-p1c-pico-fetch-small-1213/core/hdl_process.py": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8",
+    "/tmp/wrapper-p1c-pico-fetch-small-1213/core/wishbone_response_monitor.py": "ff67afdf1a9d175c0b92bae2a3353584fab78c1a8d1e59f73adcbd3f73722d6b",
+    "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/memory.sv": "eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a",
+    "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/verification_top.sv": "3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb",
+    "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/soc_main.cpp": "335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v": "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/picorv32.json": "5d1ebde8a445dccafb619c42a8c10780b9bbcf96d79c13728da13091216d50d1",
+    "/usr/bin/verilator": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9"
+  },
+  "resource_gate": {
+    "mem_available_kib": 17149168,
+    "tmp_free_bytes": 12157906944
+  },
+  "private_sha256": "8dfee6fc0ba2ab48ee1ade759df35d54e7fd176f1c163421525c7aec1ebb4f63",
+  "image_sha256": "b0b5457da75c5696ab1287c249d3d57387115f0a79c410a53aafa35f55733ce4",
+  "calls": [
+    {
+      "argv": [
+        "verilator",
+        "--cc",
+        "--exe",
+        "--build",
+        "--trace",
+        "--no-assert",
+        "--timing",
+        "--bbox-unsup",
+        "-Wno-fatal",
+        "-DSIMULATION",
+        "-DSYNTHESIS",
+        "-DSYNTH",
+        "-DEN_EXCEPT",
+        "-DEN_RVZICSR",
+        "-Wall",
+        "-Wno-PROCASSWIRE",
+        "-Wno-UNOPTFLAT",
+        "-Wno-IMPLICIT",
+        "-Wno-TIMESCALEMOD",
+        "-Wno-UNUSED",
+        "-Wno-EOFNEWLINE",
+        "-Wno-DECLFILENAME",
+        "-Wno-DEFOVERRIDE",
+        "-Wno-PINCONNECTEMPTY",
+        "-Wno-PINMISSING",
+        "-Wno-WIDTHEXPAND",
+        "-Wno-IMPLICITSTATIC",
+        "-Wno-MODDUP",
+        "-Wno-style",
+        "-Wno-BLKANDNBLK",
+        "-Wno-SYMRSVDWORD",
+        "-Wno-STMTDLY",
+        "-Wno-SELRANGE",
+        "--top-module",
+        "verification_top",
+        "--quiet",
+        "--Mdir",
+        "build",
+        "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/soc_main.cpp",
+        "/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v",
+        "/tmp/p1c-pico-fetch-small-run-1213/build/verification_top.sv",
+        "/tmp/p1c-pico-fetch-small-run-1213/candidate.sv",
+        "/tmp/p1c-pico-fetch-small-run-1213/build/memory.sv",
+        "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/axi4_to_wishbone.sv",
+        "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/axi4lite_to_wishbone.sv",
+        "/tmp/wrapper-p1c-pico-fetch-small-1213/internal/ahblite_to_wishbone.sv",
+        "-I/tmp/p1c-pico-fetch-small-run-1213",
+        "-CFLAGS",
+        "-std=c++17"
+      ],
+      "cwd": "/tmp/p1c-pico-fetch-small-run-1213/build",
+      "timeout": 120,
+      "returncode": 0,
+      "elapsed_seconds": 5.464,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "argv": [
+        "/tmp/p1c-pico-fetch-small-run-1213/build/build/Vverification_top",
+        "+MEMORY_HEX=/tmp/p1c-pico-fetch-small-run-1213/image.hex"
+      ],
+      "cwd": "/tmp/p1c-pico-fetch-small-run-1213/build",
+      "timeout": 120,
+      "returncode": 0,
+      "elapsed_seconds": 0.007,
+      "stdout_sha256": "b13e73ae86d8b0290a614d17373cad30ccf40faf88898aef5f4b86f6c6152051",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "smoke_result": {
+    "status": "pass",
+    "smoke_only": true,
+    "stage": "runtime"
+  },
+  "peak_child_rss_kib": 347044,
+  "scratch_bytes": 1714884
+}
