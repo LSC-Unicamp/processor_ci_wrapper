@@ -38,7 +38,7 @@ def test_isw_body_matches_independent_sail_flow_and_all_97_stores():
     assert run(pinned)['status'] == 'directed_saved'
     receipt = json.loads(gzip.decompress(pinned[5]))
     assert compare_body(receipt, trace) == {
-        'body_instructions': 1083, 'body_stores': 97, 'first_mismatch': None}
+        'body_instructions': 1087, 'body_stores': 97, 'first_mismatch': None}
 
     wrong_path = copy.deepcopy(receipt)
     first = next(i for i, row in enumerate(wrong_path['retired'])

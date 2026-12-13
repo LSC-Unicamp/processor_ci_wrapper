@@ -9,9 +9,9 @@ hash equals the existing ACT manifest reference hash
 The [compressed trace](p1c-act-I-sw-sail-body-trace-2026-12-13.gz) is retained
 so this comparison does not depend on a temporary file or a later model run.
 
-The pinned ELF symbol table places `I_sw_cg_cp_rs1_nx0_b1` at `0x90` and
+The pinned ELF symbol table places `rvtest_code_begin` at `0x80` and
 `rvtest_code_end` at `0x161c`. Sail and the accepted seeded-baseline-A
-CV32E40S receipt have exactly **1,083** ordered instruction PCs between
+CV32E40S receipt have exactly **1,087** ordered instruction PCs between
 those source labels, inclusive, with no trap in the selected CV body.
 All **97** Sail test-body stores match the CV retired store address, full
 mask and value at the same instruction, including the distinct assembly

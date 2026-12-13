@@ -1,6 +1,6 @@
 """Compare the pinned ACT I-sw body with an independent Sail instruction trace.
 
-The body starts at I_sw_cg_cp_rs1_nx0_b1 (0x90) and ends at
+The body starts at rvtest_code_begin (0x80) and ends at
 rvtest_code_end (0x161c) in the pinned I-sw ELF. Platform setup and trap
 handling are outside this comparison.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 
-START_PC = 0x90
+START_PC = 0x80
 END_PC = 0x161C
 _INSTRUCTION = re.compile(r'^\[(\d+)\] \[M\]: 0x([0-9A-F]+) \(')
 _WRITE = re.compile(r'^mem\[W,0x([0-9A-F]+)\] <- 0x([0-9A-F]+)')
@@ -59,7 +59,7 @@ def compare_body(receipt: dict, trace: str) -> dict:
         sa, sb = _bounds(sail, START_PC, END_PC)
         ca, cb = _bounds(cv, START_PC, END_PC)
         sail_body, cv_body = sail[sa:sb], cv[ca:cb]
-        if len(sail_body) != 1083 or len(cv_body) != len(sail_body):
+        if len(sail_body) != 1087 or len(cv_body) != len(sail_body):
             return _fail(0, 'body_length', len(sail_body), len(cv_body))
         writes = receipt['retired_mem_writes']
         if len({row['order'] for row in writes}) != len(writes):
