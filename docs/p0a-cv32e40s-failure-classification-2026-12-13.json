@@ -1,0 +1,120 @@
+{
+  "evidence": {
+    "fence_control": {
+      "path": "docs/p0a-cv32e40s-fence-control-checkpoint.json.gz",
+      "sha256": "cbdeb24b49ca8819452d48ce9e1e6782c983ce8823e3697da0ea55a79966f2a2"
+    },
+    "fence_smoke": {
+      "path": "docs/p0-cv32e40s-fence-candidate-2026-12-10.json",
+      "sha256": "cc0d6a60150070e420a6b5b212ded94b424fd7e78984d78ca955bbb27f063279"
+    },
+    "historical_smoke": {
+      "path": "docs/p0-cv32e40s-historical-pair-2026-12-10.json",
+      "sha256": "aab72bb4fc3f64a2f6a21324889cd3b118b36592676f35c9420118092a64263f"
+    },
+    "reference_post_write": {
+      "path": "docs/p0a-cv32e40s-passive-rvfi-post-write-checkpoint.json.gz",
+      "sha256": "cc5425318020c0722a441db63816a61a96280c10fdea815e4209625bf4fd6cf5"
+    },
+    "response_control": {
+      "path": "docs/p0a-cv32e40s-response-control-checkpoint.json.gz",
+      "sha256": "9fc258c907c136f9e2b7aceb5ce752f760e73cd3ebea24b4f9e9498f2d55caef"
+    },
+    "response_edges": {
+      "path": "docs/p0-cv32e40s-response-trace-2026-12-10.json",
+      "sha256": "b72d85e9164b9ed88a8c1d5cace46282798c3a846c7cc4bce3ee246483a6f919"
+    },
+    "rvfi": {
+      "path": "docs/p0a-cv32e40s-passive-rvfi-checkpoint.json.gz",
+      "sha256": "a9c6293d295d42b6b70ce12a821fab447def15fda4308c8e0ceef8da21a276bf"
+    }
+  },
+  "failures": {
+    "A": {
+      "accepted_bus_prefix_length": 1,
+      "classification": "wrapper_write_response_gate_stall_in_pinned_profile",
+      "completed_wrong_final_state": false,
+      "control": "E changes only the write-response gate, is byte-identical to B, and retires the blocked store",
+      "execution": "bounded_noncompletion",
+      "first_absent_reference_retirement": {
+        "insn": "24832823",
+        "mem_write": 1,
+        "order": 29,
+        "pc": "00041104",
+        "rd": 0,
+        "trap": 0,
+        "value": "00000000"
+      },
+      "first_accepted_bus_event": {
+        "address": "00008360",
+        "cycle": 82,
+        "response_valid": 0,
+        "write": 1
+      },
+      "response_edges": [
+        "EDGE:80,POST,clk=1,pc=0004110C,req=1,gnt=1,ack=1,rvalid=0,we=1,addr=00008360",
+        "EDGE:82,PRE,clk=1,pc=0004110C,req=1,gnt=1,ack=1,rvalid=0,we=1,addr=00008360",
+        "EDGE:82,POST,clk=1,pc=00041110,req=0,gnt=0,ack=0,rvalid=0,we=1,addr=00000000"
+      ],
+      "retired_prefix_length": 28,
+      "signature_smoke": "pass"
+    },
+    "B": {
+      "accepted_bus_prefix_length": 765,
+      "classification": "wrapper_fence_ack_tieoff_stall_in_pinned_profile",
+      "completed_wrong_final_state": false,
+      "control": "D changes only the fence ACK tie-off and matches completed C retirement, bus and final state",
+      "execution": "bounded_noncompletion",
+      "fence_ack_source_after": "    .fencei_flush_ack_i  (1'b1),",
+      "fence_ack_source_before": "    .fencei_flush_ack_i  (0),",
+      "first_absent_reference_retirement": {
+        "insn": "0000100f",
+        "mem_write": 0,
+        "order": 2546,
+        "pc": "000034fc",
+        "rd": 0,
+        "trap": 0,
+        "value": "00000000"
+      },
+      "last_accepted_bus_event": {
+        "address": "00008358",
+        "cycle": 7366,
+        "response_valid": 0,
+        "write": 0
+      },
+      "live_fence_ack_edge_observed": false,
+      "retired_prefix_length": 2545,
+      "signature_smoke": "pass"
+    }
+  },
+  "limits": [
+    "A and B timed out; zero tohost is a terminal-bound snapshot, not a completed wrong final state.",
+    "The first difference is in the captured retirement stream; unlogged CSR state may have diverged earlier.",
+    "B's fence ACK is proven from source and the one-line control, not a sampled live ACK edge.",
+    "Both defects use one pinned core and ACT image; representative profile breadth remains separate."
+  ],
+  "matched_pins": {
+    "act_package_sha256": "0b3d677cebd54bf713769a3483589a54300a36567c73f8ed4dbb43a4c1e2a4ec",
+    "config_sha256": "a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8",
+    "core_revision": "9d9cae78b01a11458953133d1173c61933a2ba86",
+    "historical_wrapper_sha256": "94a9c545600a457515ffde1de363e211899ce08f241d5621146a3a8f39caed84",
+    "memory_image_sha256": "fad50ce401746303b90b24753f66530ad67d75e0417ae1911ddfee97eaa474fa",
+    "reference_wrapper_sha256": "e2e78b35e7a46cfce55f3d2a5c7d106a60ef4efe4f32a7c6e6f181fb8714b3b2",
+    "rv_bench_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+    "smoke_memory_sha256": "5adad510333a71b8b538f440db4f082579a40e8b06e678910994e4571344d5ec",
+    "store_response_wrapper_sha256": "a2f5c65d16837c352d3afa9313c2234713ba7605c0a3f4e172445450c16c1b82",
+    "verilator_executable_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+    "verilator_version": "Verilator 5.054 2026-11-01 rev v5.054"
+  },
+  "positive_reference": {
+    "completed": true,
+    "one_line_D_matches_C_retirement_bus_and_final": true,
+    "retirements": 2982,
+    "tohost_word": "00000001",
+    "variants": [
+      "C",
+      "D"
+    ]
+  },
+  "schema": "wrapper-p0a-cv32e40s-failure-classification/v1"
+}
