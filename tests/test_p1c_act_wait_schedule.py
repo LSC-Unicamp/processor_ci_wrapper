@@ -1,0 +1,68 @@
+"""Pure ACT delayed-ACK request/response contract controls."""
+
+import gzip
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import p1c_cv32e40s_act_breadth as breadth
+from p1c_act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
+
+
+def test_wait_transform_preserves_zero_delay_receipt_and_map():
+    bench = Path('/tmp/rv-bench-p1c-act-breadth')
+    if not bench.is_dir():
+        pytest.skip('pinned ACT bench unavailable')
+    _, cases, base, *_ = breadth.preflight(bench)
+    saved = json.loads(gzip.decompress((ROOT /
+        'docs/p1c-act-I-sw-00-corrected-map-2026-12-13.json.gz').read_bytes()))
+    zero = breadth.observed_top(base, cases['I-sw-00']['tohost'])
+    assert breadth.sha(zero.encode()) == saved['private_top_sha256']
+    fixed = breadth.observed_top(base, cases['I-sw-00']['tohost'], wait_profile='fixed2')
+    seeded = breadth.observed_top(base, cases['I-sw-00']['tohost'], wait_profile='seeded')
+    assert fixed != zero != seeded
+    for top in (fixed, seeded):
+        assert top.count('32\'h10000000') == 1
+        assert top.count('if (data_mem_ack && printer_write)') == 1
+        assert top.count('if (data_mem_ack && data_ram && data_mem_we)') == 1
+        assert top.count('!core_served') >= 2 and top.count('!data_served') >= 2
+        assert top.count('WAIT_SAMPLE:') == 2
+    assert 'localparam integer ACT_WAIT = 2;' in fixed
+    assert 'localparam integer ACT_WAIT = -1;' in seeded
+    with pytest.raises(ValueError, match='unsupported'):
+        breadth.observed_top(base, cases['I-sw-00']['tohost'], wait_profile='fixed0')
+    with pytest.raises(ValueError, match='pinned'):
+        delayed_top(zero + '\n', 'fixed2')
+
+
+def test_fixed_wait_rearms_changed_fields_cancels_and_never_duplicates_held_request():
+    def row(tick, port, request, ack, address):
+        return f'WAIT_SAMPLE:{tick},{port},{request},{ack},{address:08x},0,f,00000000'
+
+    core = [(1, 0, 0), (1, 0, 0), (1, 1, 0), (1, 0, 0),
+            (1, 0, 4), (1, 0, 4), (1, 1, 4), (0, 0, 4)]
+    data = [(1, 0, 8), (0, 0, 8), (1, 0, 12), (1, 0, 12),
+            (1, 1, 12), (1, 0, 12), (0, 0, 12), (0, 0, 12)]
+    raw = '\n'.join(row(tick, 'C', *c) + '\n' + row(tick, 'D', *d)
+                    for tick, (c, d) in enumerate(zip(core, data)))
+    samples = parse_wait_samples(raw)
+    result = verify_wait_samples(samples, 'fixed1')
+    assert result['first_mismatch'] is None
+    assert result['ports'] == {
+        'C': {'captures': 2, 'grants': 2, 'cancellations': 0},
+        'D': {'captures': 2, 'grants': 1, 'cancellations': 1}}
+
+    held_duplicate = [dict(sample) for sample in samples]
+    held_duplicate[6]['ack'] = 1  # same CORE request after its first grant
+    assert verify_wait_samples(held_duplicate, 'fixed1')['first_mismatch']['tick'] == 3
+    early_change = [dict(sample) for sample in samples]
+    early_change[2]['address'] = 4  # CORE changes before its first ACK
+    assert verify_wait_samples(early_change, 'fixed1')['first_mismatch']['reason'] == (
+        'request_changed_before_ack')
+    with pytest.raises(ValueError, match='missing'):
+        verify_wait_samples(samples[:-1], 'fixed1')

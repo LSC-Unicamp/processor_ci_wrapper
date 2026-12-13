@@ -23,6 +23,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 import p0_cv32e40s_passive_rvfi as passive
 from p1c_act_memory_map import classify_data_address, map_private_top, replay_data_writes
+from p1c_act_wait_schedule import (WAIT_PROFILES, delayed_top, parse_wait_samples,
+                                   verify_wait_samples)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,9 +149,13 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
     return manifest, cases, top, cpp, baseline_tohost, files, includes
 
 
-def observed_top(base: str, tohost: int, *, capture_jalr: bool = False) -> str:
+def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
+                 wait_profile: str | None = None) -> str:
     from run_act4_cv32e40s_rtl import COHERENT_MEMORY
-    top = passive.monitor_top(map_private_top(base, COHERENT_MEMORY), tohost)
+    mapped = map_private_top(base, COHERENT_MEMORY)
+    if wait_profile is not None:
+        mapped = delayed_top(mapped, wait_profile)
+    top = passive.monitor_top(mapped, tohost)
     if capture_jalr:
         top = replace_once(top,
             'logic [31:0] rvfi_pc_mon, rvfi_insn_mon, rvfi_rd_wdata_mon;',
@@ -414,7 +420,8 @@ def compare_retired_control_flow(retired: list[dict]) -> dict:
                             and counts['jalr_seen'] else 'unproved_without_rs1_or_pc_wdata')}
 
 
-def run_case(bench: Path, name: str, output: Path) -> int:
+def run_case(bench: Path, name: str, output: Path,
+             wait_profile: str | None = None) -> int:
     if output.exists() or output.with_suffix('.stdout.gz').exists():
         raise RuntimeError('refusing to overwrite ACT evidence')
     manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(bench)
@@ -424,13 +431,15 @@ def run_case(bench: Path, name: str, output: Path) -> int:
     gate = passive.gate_resources()
     report = {'schema': 'p1c-cv32e40s-act-breadth-run/v1', 'case': name,
               'gate': item['gate'], 'status': 'unavailable', 'qualified': False,
+              'wait_profile': wait_profile or 'legacy_zero_delay',
               'manifest_sha256': sha(MANIFEST.read_bytes()), 'package_sha256': item['package_sha256'],
               'image_sha256': item['image_sha256'], 'loaded_high_address': item['loaded_high_address'],
               'tohost_address': item['tohost'], 'source_pins': passive.prior.PINS,
               'sail_signature_sha256': item['sail_signature_sha256'],
               'signature_range': [item['signature_start'], item['signature_end']],
               'resource_gate': gate, 'commands': []}
-    top = observed_top(base_top, item['tohost'], capture_jalr=name == 'I-jalr-00')
+    top = observed_top(base_top, item['tohost'], capture_jalr=name == 'I-jalr-00',
+                       wait_profile=wait_profile)
     cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
                        f'top.addr == {item["tohost"]}')
     cpp = passive.monitor_cpp_after_tohost(cpp, item['tohost'])
@@ -486,6 +495,9 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                 if name == 'I-jalr-00':
                     attach_jalr_target_records(raw_stdout, report['retired'])
                 report.update(parse_edge_records(raw_stdout))
+                if wait_profile is not None:
+                    report['wait_schedule'] = verify_wait_samples(
+                        parse_wait_samples(raw_stdout), wait_profile)
                 report['terminal_bus'] = passive.prior.parse_run(raw_stdout)['final_state']
                 report['memory_map'] = 'act_ram_exact_printer'
                 report['memory_replay'] = replay_data_writes(
@@ -508,6 +520,7 @@ def run_case(bench: Path, name: str, output: Path) -> int:
                     all(report['reference_image_comparison'][key] is None for key in
                         ('first_signature_mismatch', 'first_response_mismatch', 'first_invalid')) and
                     report['retired_write_comparison']['first_mismatch'] is None and
+                    (wait_profile is None or report['wait_schedule']['first_mismatch'] is None) and
                     (item['gate'] != 'T06' or report['retired_control_flow']['first_mismatch'] is None)
                     else 'captured_nonpass')
             else:
@@ -528,10 +541,11 @@ def main() -> int:
     parser.add_argument('--bench-root', type=Path, required=True)
     parser.add_argument('--case', choices=json.loads(MANIFEST.read_text())['cases'])
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--wait-profile', choices=WAIT_PROFILES)
     parser.add_argument('--preflight', action='store_true')
     args = parser.parse_args()
     if args.preflight:
-        if args.case or args.output:
+        if args.case or args.output or args.wait_profile:
             parser.error('--preflight takes no case or output')
         manifest, cases, *_ = preflight(args.bench_root.resolve())
         print(json.dumps({'status': 'source_pinned', 'cases': list(cases),
@@ -539,7 +553,8 @@ def main() -> int:
         return 0
     if not args.case or not args.output:
         parser.error('--case and --output are required for a run')
-    return run_case(args.bench_root.resolve(), args.case, args.output.resolve())
+    return run_case(args.bench_root.resolve(), args.case, args.output.resolve(),
+                    wait_profile=args.wait_profile)
 
 
 if __name__ == '__main__':
