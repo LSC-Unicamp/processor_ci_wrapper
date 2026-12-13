@@ -46,6 +46,7 @@ def run_per_test_validation(
     extra_flags: Sequence[str] = (),
     config_path: str | Path | None = None,
     second_memory: bool = False,
+    validation_backing: str | None = None,
     is_vhdl: bool = False,
     simulation_mode: str = "compatibility",
     strict_warning_waivers: Mapping[str, str] | None = None,
@@ -210,6 +211,8 @@ def run_per_test_validation(
             config_path=config_path,
             build_dir=root / case.test_id,
             second_memory=second_memory,
+            **({'validation_backing': validation_backing}
+               if validation_backing is not None else {}),
             is_vhdl=is_vhdl,
             simulation_mode=simulation_mode,
             **({"strict_warning_waivers": dict(warning_reviews)}
