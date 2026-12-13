@@ -1,0 +1,79 @@
+"""One-receipt public ACT case qualification stays separate from smoke."""
+
+import gzip
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from p1c_act_qualify_case import main, qualify  # noqa: E402
+
+
+RECEIPTS = {
+    'I-sw-00': 'p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.gz',
+    'I-beq-00': 'p1c-act-I-beq-00-corrected-map-2026-12-13.json.gz',
+    'I-jal-00': 'p1c-act-I-jal-00-corrected-map-2026-12-13.json.gz',
+    'I-jalr-00': 'p1c-act-I-jalr-00-corrected-map-2026-12-13.json.gz',
+}
+
+
+def test_each_selected_case_has_one_pinned_directed_receipt_and_two_stages():
+    for name, filename in RECEIPTS.items():
+        receipt = ROOT / 'docs' / filename
+        result = qualify(name, receipt)
+        assert result['status_level'] == 'directed', (name, result)
+        assert result['legacy_signature_status'] == 'smoke_only'
+        assert result['receipt_sha256'] == hashlib.sha256(receipt.read_bytes()).hexdigest()
+        assert result['first_failure'] is None
+        assert result['oracle']['status'] == 'directed_saved'
+        assert [row['stage'] for row in result['stages']] == ['compile', 'run']
+        assert [row['returncode'] for row in result['stages']] == [0, 0]
+        assert all(row['argv'] for row in result['stages'])
+
+
+def test_wrong_case_and_changed_body_fail_without_promoting_smoke(tmp_path):
+    beq = ROOT / 'docs' / RECEIPTS['I-beq-00']
+    wrong_case = qualify('I-jal-00', beq)
+    assert wrong_case['status_level'] == 'failed'
+    assert wrong_case['first_failure']['path'] == 'qualification'
+    assert wrong_case['legacy_signature_status'] == 'smoke_only'
+
+    record = json.loads(gzip.decompress(beq.read_bytes()))
+    row = next(i for i, event in enumerate(record['retired'])
+               if event['pc'] == '00001018' and not event['trap'])
+    record['retired'][row + 1]['pc'] = '00001020'
+    record['retired'][row + 1]['insn'] = record['retired'][row + 2]['insn']
+    changed = tmp_path / 'changed.json.gz'
+    changed.write_bytes(gzip.compress((json.dumps(record, sort_keys=True) + '\n').encode(), mtime=0))
+    result = qualify('I-beq-00', changed)
+    assert result['status_level'] == 'failed'
+    assert result['first_failure']['path'].endswith('body[1]')
+    assert result['stages'][0]['returncode'] == result['stages'][1]['returncode'] == 0
+    assert result['legacy_signature_status'] == 'smoke_only'
+
+    unsupported = qualify('I-lw-00', beq)
+    assert unsupported['status_level'] == 'unsupported'
+    assert unsupported['first_failure']['path'] == 'qualification'
+    missing = qualify('I-sw-00', tmp_path / 'absent.json.gz')
+    assert missing['status_level'] == 'failed'
+    assert missing['first_failure']['path'] == 'qualification'
+
+
+def test_new_cli_writes_one_versioned_report_without_replacing_it(tmp_path, monkeypatch):
+    report = tmp_path / 'result.json'
+    args = ['p1c_act_qualify_case.py', '--case', 'I-sw-00', '--receipt',
+            str(ROOT / 'docs' / RECEIPTS['I-sw-00']), '--output', str(report)]
+    monkeypatch.setattr(sys, 'argv', args)
+    assert main() == 0
+    saved = json.loads(report.read_bytes())
+    assert saved['schema'] == 'p1c-act-per-case-qualification/v1'
+    assert saved['status_level'] == 'directed'
+    try:
+        main()
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError('qualification command replaced an existing report')
