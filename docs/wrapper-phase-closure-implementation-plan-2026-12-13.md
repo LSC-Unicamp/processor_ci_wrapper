@@ -84,8 +84,9 @@ failure, but cannot be reported as a completed wrong result.
 ### P0-B: versioned input, plan and report contract
 
 **Missing:** Wrapper-local `InterfaceSpec`, `ConnectionPlan` and
-`ValidationReport` v1 codecs exist, but public consumer semantics, electrical
-meaning, old-config defaults and shared schema approval are incomplete.
+`ValidationReport` v1 codecs exist, but electrical meaning and old-config
+defaults are incomplete. Shared consumer approval is a later WRAP-03 handoff,
+outside the frozen P0-B acceptance.
 
 **Implement:** publish exact schema/version and compatibility projections for
 the three contracts; specify port direction/width, clock/reset polarity,
@@ -96,9 +97,11 @@ field-level error. Expose the local report projection as an opt-in public
 model-free output while keeping legacy JSON and exit codes stable; seek shared
 consumer approval before making it the default or calling the schema shared.
 
-**Close when:** all three named contracts are versioned with accepted
+**Close when:** all three named contracts are versioned with Wrapper-local
 compatibility and electrical semantics, and old configs load with documented
-explicit defaults. A pure codec by itself does not close P0-B.
+explicit defaults. Unsupported or ambiguous profiles may load into a
+fail-closed report; loading them does not validate their electrical behavior.
+A pure codec by itself does not close P0-B.
 
 ### P0-C: safe, deterministic generation and model-free validation
 
