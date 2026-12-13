@@ -18,10 +18,10 @@ NONZERO_REPORT = ROOT / 'docs/p1c-pico-fetch-nonzero-2026-12-13.json'
 NONZERO_REPORT_SHA = '964ef0a842ea63d03aabbdb54aa8c3b70d37ec9ff37a427638e5820d32aa9e97'
 NONZERO_RAW = ROOT / 'docs/p1c-pico-fetch-nonzero-2026-12-13.stdout.gz'
 NONZERO_RAW_SHA = 'afc5a1d549d6d762ae7a448b4f7032b928a8fb90706ae4c2329db20eb87c4bd8'
-RESET_REPORT = ROOT / 'docs/p1c-pico-fetch-reset-2026-12-13.json'
-RESET_REPORT_SHA = '571c04a00419272457bfa24efb3d2dcb3a5fe103edaafa628bf9248bb0eb3c16'
-RESET_RAW = ROOT / 'docs/p1c-pico-fetch-reset-2026-12-13.stdout.gz'
-RESET_RAW_SHA = '6d3bd7b32fd265f128842ffc493bd391603be6706cc6ae0bb696b64c99d25db2'
+RESET_REPORT = ROOT / 'docs/p1c-small-matrix-reset-case-2026-12-13.json'
+RESET_REPORT_SHA = '656d1bf9695b68c6c60567b1206dba71e5998839b31995095a34c4d80807319e'
+RESET_RAW = ROOT / 'docs/p1c-pico-fetch-reset-guard-first-attempt-2026-12-13.stdout.gz'
+RESET_RAW_SHA = '43369e8c9d96a2b0f225dadcacaf5e0f26d1a8f7d161631ce5cbe42b2ace1b33'
 
 
 def test_selected_candidate_and_explicit_image():
@@ -55,6 +55,8 @@ def test_nonzero_base_real_run_replays_exact_relocated_fetch_and_state():
 
 
 def test_reset_reassertion_replays_two_completed_epochs_and_rejects_missing_hold():
+    _, guarded = case.preflight(CANDIDATE, CANDIDATE_SHA, reset_guard=True)
+    assert 'P1C_RESET_EDGE:' in guarded and '$fatal(1, "P1C reset-time write")' in guarded
     assert hashlib.sha256(RESET_REPORT.read_bytes()).hexdigest() == RESET_REPORT_SHA
     assert hashlib.sha256(RESET_RAW.read_bytes()).hexdigest() == RESET_RAW_SHA
     report = json.loads(RESET_REPORT.read_text())

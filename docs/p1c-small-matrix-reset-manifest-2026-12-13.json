@@ -1,0 +1,12 @@
+{
+  "schema": "p1c-selected-candidate-matrix/v1",
+  "cases": [
+    {
+      "id": "T01-reset-guard",
+      "profile": "pico_fetch",
+      "pico_fetch_mode": "reset_reassert",
+      "candidate": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/tests/fixtures/p1b_picorv32_native_single.sv",
+      "candidate_sha256": "64845ec8e98e9a7415bdcf3bfc704c04dfc6d8addecd46a300aee2d098b2b65f"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "accepted_count": 31,
+  "accepted_status": "pass",
+  "completed_count": 31,
+  "corrected_first_mismatch": null,
+  "corrected_saved_replay_status": "directed",
+  "first_attempt_mismatch": {
+    "expected_count": 7,
+    "observed": [
+      [
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "1",
+        "1",
+        "0"
+      ],
+      [
+        "0",
+        "0",
+        "0"
+      ]
+    ],
+    "path": "reset.initial_and_reasserted"
+  },
+  "first_attempt_status": "failed",
+  "hdl_rerun_performed": false,
+  "monitor_status": "pass",
+  "observed_reset_rows": [
+    "P1C_RESET_EDGE:0,0,0",
+    "P1C_RESET_EDGE:0,0,0",
+    "P1C_RESET_EDGE:0,0,0",
+    "P1C_RESET_EDGE:0,0,0",
+    "P1C_RESET_EDGE:1,1,0",
+    "P1C_RESET_EDGE:0,0,0"
+  ],
+  "raw_archive_sha256": "43369e8c9d96a2b0f225dadcacaf5e0f26d1a8f7d161631ce5cbe42b2ace1b33",
+  "raw_stdout_sha256": "18a68a7fe1d52053dc7307574aa32ef74b67d22210520b1e713feac6036a64f6",
+  "report_sha256": "96fdd39471ff82cc6567191f5a7ad7fbd14c930784f80b829ae207269180a1a4",
+  "schema": "p1c-pico-reset-guard-saved-replay/v1"
+}

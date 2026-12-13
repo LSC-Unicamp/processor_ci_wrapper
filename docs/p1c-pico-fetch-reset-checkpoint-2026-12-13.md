@@ -1,5 +1,10 @@
 # Small PicoRV32 reset/restart checkpoint — 2026-12-13
 
+**Evidence correction:** This first run did not log the initial held-reset
+edges. Its later reset/restart observations remain valid, but its T01
+no-pre-reset-write claim is superseded by the private guarded run in
+[the matrix reset checkpoint](p1c-small-matrix-reset-guard-checkpoint-2026-12-13.md).
+
 Phase 1 §1C T01 requires reset held, released, and reasserted with no
 reset-time writes and a legal restart. The selected Wrapper-local PicoRV32
 Single Wishbone six-word program now has a default-off reset-reassertion mode.

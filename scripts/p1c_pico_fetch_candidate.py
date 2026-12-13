@@ -68,7 +68,8 @@ def first_difference(observed: list, expected: tuple, path: str) -> dict | None:
     return None
 
 
-def instrument(source: str, base: int = 0) -> str:
+def instrument(source: str, base: int = 0,
+               reset_guard: bool = False) -> str:
     if (source.count('module processorci_top (') != 1 or
             source.count('picorv32_wb u_core (') != 1 or
             source.count('endmodule') != 1):
@@ -78,7 +79,15 @@ def instrument(source: str, base: int = 0) -> str:
     if base:
         source = source.replace('picorv32_wb u_core (',
                                 f"picorv32_wb #(.PROGADDR_RESET(32'h{base:08x})) u_core (")
-    snapshot = '''
+    reset_observer = '''
+    always @(posedge sys_clk)
+      if (!rst_n) begin
+        $display("P1C_RESET_EDGE:%0d,%0d,%0d", core_cyc, core_stb, core_we);
+        if (core_cyc && core_stb && core_we)
+          $fatal(1, "P1C reset-time write");
+      end
+''' if reset_guard else ''
+    snapshot = reset_observer + '''
     always @(posedge sys_clk)
       if (rst_n && core_cyc && core_stb && core_ack && core_we &&
           core_addr == 32'h0000003c)
@@ -91,7 +100,8 @@ endmodule'''
 
 
 def preflight(candidate: Path, candidate_sha256: str,
-              profile: str = 'zero') -> tuple[dict, str]:
+              profile: str = 'zero',
+              reset_guard: bool = False) -> tuple[dict, str]:
     if profile not in BASES:
         raise ValueError('unsupported selected fetch profile')
     if (not re.fullmatch(r'[0-9a-f]{64}', candidate_sha256) or
@@ -107,7 +117,8 @@ def preflight(candidate: Path, candidate_sha256: str,
             or config.get('files') != ['picorv32.v']):
         raise ValueError('selected Pico Single config changed')
     hdl_process._require_sv_validation_backing_roles(candidate, False)
-    return {str(path): digest for path, digest in PINS.items()}, instrument(candidate.read_text(), BASES[profile])
+    return {str(path): digest for path, digest in PINS.items()}, \
+        instrument(candidate.read_text(), BASES[profile], reset_guard)
 
 
 def image_text(base: int = 0) -> str:
@@ -177,6 +188,14 @@ def assess_reset_reassert(stdout: str, outcome: dict, calls: list[dict]) -> dict
         return {'path': 'wb.responses', 'reason': response.reason}
     if accepted.status != 'pass':
         return {'path': 'wb.accepted', 'reason': accepted.reason}
+    observed_reset = re.findall(r'^P1C_RESET_EDGE:([01]),([01]),([01])$', stdout, re.M)
+    # The first high clock is the harness's initial evaluation; Verilator
+    # emits the HDL observer on the four subsequent held-reset rising edges.
+    if (len(observed_reset) != 6 or
+            observed_reset[:4] != [('0', '0', '0')] * 4 or
+            any(row == ('1', '1', '1') for row in observed_reset[4:])):
+        return {'path': 'reset.initial_and_reasserted', 'expected_count': 6,
+                'observed': observed_reset}
     reset_edges = []
     for line in stdout.splitlines():
         if not line.startswith('WB_EDGE:core,0,'):
@@ -241,7 +260,8 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
     try:
         if reset_reassert and profile != 'zero':
             raise ValueError('reset reassertion is selected only for zero-base profile')
-        pins, instrumented = preflight(candidate, candidate_sha256, profile)
+        pins, instrumented = preflight(candidate, candidate_sha256, profile,
+                                      reset_guard=reset_reassert)
         receipt['source_pins'] = pins
         available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
         memory_kib = int(available.group(1)) if available else 0
