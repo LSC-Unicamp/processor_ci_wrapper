@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import re
 import shutil
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -143,3 +145,124 @@ def test_public_typed_direct_rejects_conflicting_route_before_config(tmp_path):
             strict_mapping=True, typed_sv_direct=selection,
         )
     assert not (tmp_path / 'output').exists()
+
+
+_RUNTIME_SOURCE = """`timescale 1ns / 1ps
+module tiny_wb_cpu (
+    input logic clk_i, input logic rst_i,
+    output logic cyc_o, output logic stb_o, output logic we_o,
+    output logic [3:0] sel_o,
+    output logic [31:0] addr_o, output logic [31:0] wdata_o,
+    input logic ack_i, input logic [31:0] rdata_i
+);
+    logic active, done;
+    logic [31:0] captured;
+    always_ff @(posedge clk_i) begin
+        if (rst_i) begin
+            active <= 1'b1; done <= 1'b0; captured <= 32'b0;
+        end else if (active && ack_i) begin
+            captured <= rdata_i; active <= 1'b0; done <= 1'b1;
+        end
+    end
+    assign cyc_o = active;
+    assign stb_o = active;
+    assign we_o = 1'b0;
+    assign sel_o = 4'hf;
+    assign addr_o = 32'h00000040;
+    assign wdata_o = 32'b0;
+endmodule
+"""
+
+_RUNTIME_BENCH = """`timescale 1ns / 1ps
+module tb;
+    logic sys_clk = 0, rst_n = 0;
+    logic core_cyc, core_stb, core_we, core_ack = 0;
+    logic [3:0] core_sel;
+    logic [31:0] core_addr, core_data_out, core_data_in = 32'h1234abcd;
+    int request_count = 0, ack_count = 0, held_samples = 0;
+    processorci_top dut (.*);
+
+    // The sink observes the generated wrapper, then returns ACK only after
+    // two stable request samples. The source core never controls this delay.
+    always @(negedge sys_clk) begin
+        if (rst_n && core_cyc && core_stb) begin
+            if (core_we !== 1'b0 || core_sel !== 4'hf ||
+                core_addr !== 32'h00000040 || core_data_out !== 32'b0)
+                $fatal(1, "request fields changed while held");
+            if (held_samples == 0) request_count++;
+            if (held_samples >= 2) $fatal(1, "duplicate held request");
+            held_samples++;
+            core_ack = (held_samples == 2);
+        end else begin
+            core_ack = 0;
+        end
+    end
+    always @(posedge sys_clk) begin
+        if (rst_n && core_ack) begin
+            if (!core_cyc || !core_stb || held_samples != 2)
+                $fatal(1, "ACK without stable request");
+            ack_count <= ack_count + 1;
+        end
+    end
+    task automatic tick;
+        #5 sys_clk = 1;
+        #1 sys_clk = 0;
+        #4;
+    endtask
+    initial begin
+        tick(); // reset edge
+        rst_n = 1;
+        tick(); tick(); tick();
+        if (request_count != 1 || ack_count != 1 || held_samples != 2 ||
+            !dut.u_instancia.done ||
+            dut.u_instancia.captured !== 32'h1234abcd)
+            $fatal(1, "typed direct read/response mismatch");
+        core_data_in = 32'hdeadbeef;
+        tick(); tick();
+        if (request_count != 1 || ack_count != 1 || core_cyc !== 1'b0 ||
+            core_stb !== 1'b0 || core_ack !== 1'b0 ||
+            dut.u_instancia.captured !== 32'h1234abcd)
+            $fatal(1, "duplicate request or unstable consumed response");
+        $display("P2B_TYPED_SV_RUNTIME_PASS requests=1 acks=1 held=2 captured=1234abcd");
+        $finish;
+    end
+    initial begin #200 $fatal(1, "bounded watchdog"); end
+endmodule
+"""
+
+
+@pytest.mark.skipif(shutil.which('verilator') is None, reason='Verilator unavailable')
+def test_public_typed_direct_delayed_ack_runtime(tmp_path):
+    available = re.search(r'^MemAvailable:\s+(\d+)',
+                          Path('/proc/meminfo').read_text(), re.M)
+    assert available and int(available.group(1)) >= 12 * 1024 * 1024
+    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
+    config_root, source_root, selection = _inputs(tmp_path)
+    source = source_root / 'cpu.sv'
+    source.write_text(_RUNTIME_SOURCE)
+    selection = replace(selection,
+                        expected_source_sha256=hashlib.sha256(source.read_bytes()).hexdigest())
+    _build(tmp_path, config_root, source_root, selection)
+    candidate = tmp_path / 'output' / 'tiny.sv'
+    bench = tmp_path / 'tb.sv'
+    bench.write_text(_RUNTIME_BENCH)
+    obj = tmp_path / 'obj'
+    compile_metrics = tmp_path / 'compile.time'
+    build_argv = ['/usr/bin/time', '-v', '-o', str(compile_metrics),
+                  shutil.which('verilator'), '--binary', '--timing', '-j', '1',
+                  '--top-module', 'tb', '--Wno-fatal', '-DSIMULATION',
+                  '--Mdir', str(obj), str(bench), str(source), str(candidate)]
+    build = subprocess.run(build_argv, capture_output=True, text=True, timeout=120)
+    assert build.returncode == 0, (build_argv, build.stdout[-1200:], build.stderr[-1200:])
+    run_metrics = tmp_path / 'run.time'
+    run_argv = ['/usr/bin/time', '-v', '-o', str(run_metrics), str(obj / 'Vtb')]
+    run = subprocess.run(run_argv, capture_output=True, text=True, timeout=10)
+    assert run.returncode == 0, (run_argv, run.stdout, run.stderr)
+    marker = 'P2B_TYPED_SV_RUNTIME_PASS requests=1 acks=1 held=2 captured=1234abcd'
+    assert marker in run.stdout
+    scratch_bytes = sum(path.stat().st_size for path in tmp_path.rglob('*') if path.is_file())
+    print(f'{marker} source_sha256={selection.expected_source_sha256} '
+          f'candidate_sha256={hashlib.sha256(candidate.read_bytes()).hexdigest()} '
+          f'scratch_bytes={scratch_bytes} '
+          f'compile_max_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", compile_metrics.read_text()).group(1)} '
+          f'run_max_rss={re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", run_metrics.read_text()).group(1)}')
