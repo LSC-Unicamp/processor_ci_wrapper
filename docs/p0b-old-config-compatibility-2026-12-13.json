@@ -1,0 +1,358 @@
+{
+  "kind": "wrapper-p0b-flat-compatibility-evidence",
+  "schema_version": "audit/v1",
+  "evidence_level": "source_only",
+  "wrapper_baseline_commit": "08a375a01f5bae55442b28b098823535ec9d739f",
+  "config_repository_commit": "bc479527debe00bee704f16a86b2ae739114adad",
+  "config_fields_examined": [
+    "bus_type",
+    "two_memory",
+    "connections",
+    "interface",
+    "clock",
+    "reset",
+    "address",
+    "address_unit",
+    "endianness",
+    "mask",
+    "byte_enable"
+  ],
+  "cases": [
+    {
+      "id": "ibex",
+      "source_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+      "source_path": "config/cores/ibex.json",
+      "historical_config_sha256": "4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216",
+      "current_workspace_sha256": "4bd90ca5fcb2b824fa41ce89616d113f8dcf261daa4e0c873edca06c55b12216",
+      "current_matches_historical_pin": true,
+      "selected_top": "ibex_top",
+      "root_fields": {
+        "bus_type": {
+          "presence": "absent",
+          "value": null
+        },
+        "two_memory": {
+          "presence": "present",
+          "value": true
+        },
+        "connections": {
+          "presence": "absent",
+          "value": null
+        },
+        "interface": {
+          "presence": "absent",
+          "value": null
+        },
+        "clock": {
+          "presence": "absent",
+          "value": null
+        },
+        "reset": {
+          "presence": "absent",
+          "value": null
+        },
+        "address": {
+          "presence": "absent",
+          "value": null
+        },
+        "address_unit": {
+          "presence": "absent",
+          "value": null
+        },
+        "endianness": {
+          "presence": "absent",
+          "value": null
+        },
+        "mask": {
+          "presence": "absent",
+          "value": null
+        },
+        "byte_enable": {
+          "presence": "absent",
+          "value": null
+        }
+      },
+      "generator_source_of_interface": "requires model inference",
+      "generator_second_memory_from_authored_interface": null,
+      "physical_backing": "unknown"
+    },
+    {
+      "id": "neorv32",
+      "source_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+      "source_path": "config/cores/neorv32.json",
+      "historical_config_sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87",
+      "current_workspace_sha256": "9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba",
+      "current_matches_historical_pin": false,
+      "selected_top": "neorv32_cpu",
+      "root_fields": {
+        "bus_type": {
+          "presence": "absent",
+          "value": null
+        },
+        "two_memory": {
+          "presence": "present",
+          "value": false
+        },
+        "connections": {
+          "presence": "absent",
+          "value": null
+        },
+        "interface": {
+          "presence": "present",
+          "value": {
+            "bus_type": "Custom",
+            "memory_interface": "Dual"
+          }
+        },
+        "clock": {
+          "presence": "absent",
+          "value": null
+        },
+        "reset": {
+          "presence": "absent",
+          "value": null
+        },
+        "address": {
+          "presence": "absent",
+          "value": null
+        },
+        "address_unit": {
+          "presence": "absent",
+          "value": null
+        },
+        "endianness": {
+          "presence": "absent",
+          "value": null
+        },
+        "mask": {
+          "presence": "absent",
+          "value": null
+        },
+        "byte_enable": {
+          "presence": "absent",
+          "value": null
+        }
+      },
+      "generator_source_of_interface": "authored interface",
+      "generator_second_memory_from_authored_interface": true,
+      "physical_backing": "unknown"
+    },
+    {
+      "id": "vexriscv_minimal",
+      "source_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+      "source_path": "config/cores/vexriscv_minimal.json",
+      "historical_config_sha256": "ad41022cb554b0855e67dcd3a0bef48afba563229eb0e247d352bdae35d49a77",
+      "current_workspace_sha256": "ad41022cb554b0855e67dcd3a0bef48afba563229eb0e247d352bdae35d49a77",
+      "current_matches_historical_pin": true,
+      "selected_top": "VexRiscv",
+      "root_fields": {
+        "bus_type": {
+          "presence": "absent",
+          "value": null
+        },
+        "two_memory": {
+          "presence": "present",
+          "value": true
+        },
+        "connections": {
+          "presence": "absent",
+          "value": null
+        },
+        "interface": {
+          "presence": "absent",
+          "value": null
+        },
+        "clock": {
+          "presence": "absent",
+          "value": null
+        },
+        "reset": {
+          "presence": "absent",
+          "value": null
+        },
+        "address": {
+          "presence": "absent",
+          "value": null
+        },
+        "address_unit": {
+          "presence": "absent",
+          "value": null
+        },
+        "endianness": {
+          "presence": "absent",
+          "value": null
+        },
+        "mask": {
+          "presence": "absent",
+          "value": null
+        },
+        "byte_enable": {
+          "presence": "absent",
+          "value": null
+        }
+      },
+      "generator_source_of_interface": "requires model inference",
+      "generator_second_memory_from_authored_interface": null,
+      "physical_backing": "unknown"
+    },
+    {
+      "id": "F03x",
+      "source_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+      "source_path": "config/cores/F03x.json",
+      "historical_config_sha256": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+      "current_workspace_sha256": "35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f",
+      "current_matches_historical_pin": true,
+      "selected_top": "klessydra_f0_3th_core",
+      "root_fields": {
+        "bus_type": {
+          "presence": "absent",
+          "value": null
+        },
+        "two_memory": {
+          "presence": "present",
+          "value": false
+        },
+        "connections": {
+          "presence": "absent",
+          "value": null
+        },
+        "interface": {
+          "presence": "present",
+          "value": {
+            "bus_type": "Custom",
+            "memory_interface": "Dual"
+          }
+        },
+        "clock": {
+          "presence": "absent",
+          "value": null
+        },
+        "reset": {
+          "presence": "absent",
+          "value": null
+        },
+        "address": {
+          "presence": "absent",
+          "value": null
+        },
+        "address_unit": {
+          "presence": "absent",
+          "value": null
+        },
+        "endianness": {
+          "presence": "absent",
+          "value": null
+        },
+        "mask": {
+          "presence": "absent",
+          "value": null
+        },
+        "byte_enable": {
+          "presence": "absent",
+          "value": null
+        }
+      },
+      "generator_source_of_interface": "authored interface",
+      "generator_second_memory_from_authored_interface": true,
+      "physical_backing": "unknown"
+    },
+    {
+      "id": "T02x",
+      "source_revision": "bc479527debe00bee704f16a86b2ae739114adad",
+      "source_path": "config/cores/T02x.json",
+      "historical_config_sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d",
+      "current_workspace_sha256": "e553717e240871382696d97e238b4c92c549c46e6f04761e55da8a93cd8de843",
+      "current_matches_historical_pin": false,
+      "selected_top": "klessydra_t0_2th_core",
+      "root_fields": {
+        "bus_type": {
+          "presence": "absent",
+          "value": null
+        },
+        "two_memory": {
+          "presence": "present",
+          "value": false
+        },
+        "connections": {
+          "presence": "present",
+          "value": {
+            "core_cyc": "instr_req_o",
+            "core_stb": "instr_req_o",
+            "core_we": null,
+            "core_sel": null,
+            "core_addr": "instr_addr_o",
+            "core_data_out": null,
+            "core_data_in": "instr_rdata_i",
+            "core_ack": "instr_rvalid_i",
+            "data_mem_cyc": "data_req_o",
+            "data_mem_stb": "data_req_o",
+            "data_mem_we": "data_we_o",
+            "data_mem_sel": "data_be_o",
+            "data_mem_addr": "data_addr_o",
+            "data_mem_data_out": "data_wdata_o",
+            "data_mem_data_in": "data_rdata_i",
+            "data_mem_ack": "data_rvalid_i",
+            "instr_gnt_i": "(core_cyc)",
+            "data_gnt_i": "(data_mem_cyc)",
+            "clock_en_i": "1'b1",
+            "fetch_enable_i": "1'b1"
+          }
+        },
+        "interface": {
+          "presence": "present",
+          "value": {
+            "bus_type": "Custom",
+            "memory_interface": "Dual"
+          }
+        },
+        "clock": {
+          "presence": "absent",
+          "value": null
+        },
+        "reset": {
+          "presence": "absent",
+          "value": null
+        },
+        "address": {
+          "presence": "absent",
+          "value": null
+        },
+        "address_unit": {
+          "presence": "absent",
+          "value": null
+        },
+        "endianness": {
+          "presence": "absent",
+          "value": null
+        },
+        "mask": {
+          "presence": "absent",
+          "value": null
+        },
+        "byte_enable": {
+          "presence": "absent",
+          "value": null
+        }
+      },
+      "generator_source_of_interface": "authored interface",
+      "generator_second_memory_from_authored_interface": true,
+      "physical_backing": "unknown"
+    }
+  ],
+  "implemented_wrapper_local_defaults": {
+    "interface_source": "SV interface_sv if present, else interface; VHDL interface; absent requires model inference",
+    "connection_source": "SV connections_sv if present, else connections; VHDL connections; absent requires model inference",
+    "second_memory": "true when selected interface.memory_interface is Dual; not physical backing evidence",
+    "typed_interface_port_required": "true only when interface-spec/v1 JSON omits required",
+    "typed_plan_binding_operation": "identity only when connection-plan/v1 JSON omits operation"
+  },
+  "unresolved": [
+    "shared contract approval",
+    "clock/reset polarity",
+    "address units/base",
+    "endianness",
+    "mask lane semantics",
+    "controller ownership",
+    "old flat-to-typed electrical projection"
+  ]
+}
