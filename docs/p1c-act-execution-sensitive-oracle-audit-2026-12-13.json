@@ -1,0 +1,113 @@
+{
+  "cases": {
+    "I-beq-00": {
+      "data_ack_edges": 1057,
+      "initial_signature_words": 15428,
+      "initial_words_equal_sail": 15428,
+      "receipt_sha256": "0e2ba026e8bcb0c84215d5060e620c1f1b41ba1c9f4fe3b5ce30ae92e8561757",
+      "retired_store_count": 68,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 0,
+        "touched_signature_words": 0
+      },
+      "status": "captured_completion",
+      "terminal_tohost": "00000001"
+    },
+    "I-jal-00": {
+      "data_ack_edges": 251,
+      "initial_signature_words": 15128,
+      "initial_words_equal_sail": 15128,
+      "receipt_sha256": "a4b8bdc6e37c46a12c4e646b88dd68e1b43f0fc585951728a32b9569841c8087",
+      "retired_store_count": 68,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 0,
+        "touched_signature_words": 0
+      },
+      "status": "captured_completion",
+      "terminal_tohost": "00000001"
+    },
+    "I-jalr-00": {
+      "data_ack_edges": 500,
+      "initial_signature_words": 15256,
+      "initial_words_equal_sail": 15256,
+      "receipt_sha256": "97dbb84fd4a95ce5097e034ed124b131d5c5b58f30df788e296ca83da1b9a1b9",
+      "retired_store_count": 69,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 0,
+        "touched_signature_words": 0
+      },
+      "status": "captured_completion",
+      "terminal_tohost": "00000001"
+    },
+    "I-lw-00": {
+      "data_ack_edges": 387,
+      "initial_signature_words": 15140,
+      "initial_words_equal_sail": 15140,
+      "receipt_sha256": "ad87ecf6659facf6dc2621317a9e96cb698bd752778497edb83b7e7ad8287c89",
+      "retired_store_count": 71,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 0,
+        "touched_signature_words": 0
+      },
+      "status": "captured_completion",
+      "terminal_tohost": "00000001"
+    },
+    "I-sb-00": {
+      "data_ack_edges": 567,
+      "initial_signature_words": 15248,
+      "initial_words_equal_sail": 15248,
+      "receipt_sha256": "7b78be18a9edd5ae4bde509c290c863d0d5e1ca60e90bdbace44562d9fd0bb8d",
+      "retired_store_count": 170,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 103,
+        "touched_signature_words": 103
+      },
+      "status": "captured_nonpass",
+      "terminal_tohost": "00000001"
+    },
+    "I-sh-00": {
+      "data_ack_edges": 543,
+      "initial_signature_words": 15228,
+      "initial_words_equal_sail": 15228,
+      "receipt_sha256": "3f1d498a3f9041be30f9ee661b27cf378ef1f0bf45cc4e056d6476cb67151ae3",
+      "retired_store_count": 166,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 198,
+        "touched_signature_words": 99
+      },
+      "status": "captured_completion",
+      "terminal_tohost": "00000001"
+    },
+    "I-sw-00": {
+      "data_ack_edges": 531,
+      "initial_signature_words": 15220,
+      "initial_words_equal_sail": 15220,
+      "receipt_sha256": "9bb440c9eabddebbb44e0deac097a750d62ef05ba75b8a1865ac6e8957014324",
+      "retired_store_count": 164,
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 388,
+        "touched_signature_words": 97
+      },
+      "status": "captured_completion",
+      "terminal_tohost": "00000001"
+    },
+    "I-sw-00-fixed2": {
+      "data_ack_edges": 0,
+      "raw_sha256": "027af528726e02043d11843e1d93904e3aa0f1e2f5b5146e87fe7a5bc7ebcf69",
+      "signature_writes": {
+        "first_mismatch": null,
+        "selected_write_bytes": 0,
+        "touched_signature_words": 0
+      }
+    }
+  },
+  "manifest_sha256": "cc2946c3dfe992c40f3da996e5c83b5e26046c7d348a81f8c57ac5ab84807e91",
+  "schema": "p1c-act-execution-sensitive-audit/v1"
+}

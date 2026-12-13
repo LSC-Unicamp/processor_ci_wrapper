@@ -1,0 +1,82 @@
+{
+  "core_ack_edges": 249997,
+  "data_ack_edges": 0,
+  "first_core_ack_edges": [
+    {
+      "address": 0,
+      "mask": 15,
+      "rdata": 241815,
+      "tick": 12,
+      "wdata": 0,
+      "write": 0
+    },
+    {
+      "address": 4,
+      "mask": 15,
+      "rdata": 197165203,
+      "tick": 16,
+      "wdata": 0,
+      "write": 0
+    }
+  ],
+  "first_read_response_mismatch": null,
+  "first_retirement_difference": {
+    "kind": "different_retirement",
+    "ordinal": 2,
+    "reference": {
+      "insn": "0003b097",
+      "mem_write": 0,
+      "order": 2,
+      "pc": "00000000",
+      "rd": 1,
+      "trap": 0,
+      "value": "0003b000"
+    },
+    "subject": {
+      "insn": "0003b097",
+      "mem_write": 0,
+      "order": 2,
+      "pc": "00000000",
+      "rd": 0,
+      "trap": 1,
+      "value": "00000000"
+    }
+  },
+  "first_signature_mismatch": null,
+  "reporting_error": "nonempty DATA edge required on failed run",
+  "retired_count": 124999,
+  "schema": "p1c-act-fixed2-saved-failure-replay/v1",
+  "source_raw_sha256": "027af528726e02043d11843e1d93904e3aa0f1e2f5b5146e87fe7a5bc7ebcf69",
+  "source_report_sha256": "fdf11bfa0f033661f8bf7b752ebfc2ed72bd991c9b7e7b70a67ebbbaaa07fa25",
+  "terminal_tohost": "00000000",
+  "validator_status": "signature_missing",
+  "verilator_commands": [
+    {
+      "child_peak_rss_kib": 346476,
+      "elapsed_seconds": 15.905,
+      "returncode": 0
+    },
+    {
+      "child_peak_rss_kib": 346476,
+      "elapsed_seconds": 2.782,
+      "returncode": 0
+    }
+  ],
+  "wait_schedule": {
+    "first_mismatch": null,
+    "ports": {
+      "C": {
+        "cancellations": 0,
+        "captures": 249998,
+        "grants": 249997
+      },
+      "D": {
+        "cancellations": 0,
+        "captures": 0,
+        "grants": 0
+      }
+    },
+    "sample_pairs": 999995
+  },
+  "zero_delay_report_sha256": "9bb440c9eabddebbb44e0deac097a750d62ef05ba75b8a1865ac6e8957014324"
+}

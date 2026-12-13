@@ -198,7 +198,7 @@ def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
     return replace_once(top, '\nendmodule', observer + '\nendmodule')
 
 
-def parse_edge_records(stdout: str) -> dict:
+def parse_edge_records(stdout: str, *, require_both_ports: bool = True) -> dict:
     edges = {'core': [], 'data': []}
     final_words = []
     for line in stdout.splitlines():
@@ -214,7 +214,8 @@ def parse_edge_records(stdout: str) -> dict:
             address, value = line[11:].split(',')
             final_words.append({'address': int(address, 16), 'value': int(value, 16)})
     for name, records in edges.items():
-        if not records or any(records[i]['tick'] > records[i + 1]['tick'] for i in range(len(records) - 1)):
+        if ((require_both_ports and not records) or
+                any(records[i]['tick'] > records[i + 1]['tick'] for i in range(len(records) - 1))):
             raise RuntimeError(f'missing or unordered {name} response edges')
     if len({item['address'] for item in final_words}) != len(final_words):
         raise RuntimeError('duplicate final memory word')
@@ -494,7 +495,8 @@ def run_case(bench: Path, name: str, output: Path,
                 report.update(passive.parse_retire(raw_stdout))
                 if name == 'I-jalr-00':
                     attach_jalr_target_records(raw_stdout, report['retired'])
-                report.update(parse_edge_records(raw_stdout))
+                report.update(parse_edge_records(
+                    raw_stdout, require_both_ports=outcome['status'] == 'pass'))
                 if wait_profile is not None:
                     report['wait_schedule'] = verify_wait_samples(
                         parse_wait_samples(raw_stdout), wait_profile)

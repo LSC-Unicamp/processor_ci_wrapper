@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import p1c_cv32e40s_act_breadth as breadth
+from p1c_act_execution_oracle_audit import selected_signature_write_bytes
 
 
 def test_t06_retired_beq_jal_destinations_and_jalr_link_fail_closed():
@@ -105,6 +106,23 @@ def test_i_sw_saved_response_and_full_sail_signature_with_mutants():
                ('first_signature_mismatch', 'first_response_mismatch', 'first_invalid'))
     assert breadth.compare_retired_writes(
         saved['response_edges']['data'], saved['retired_mem_writes'])['first_mismatch'] is None
+
+    # The ACT final image already contains Sail's signature. Compare actual
+    # ACKed write lanes to Sail values so an execution-free run cannot pass.
+    initial = [int(row, 16) for row in image.splitlines()][item['signature_start'] // 4:
+                item['signature_end'] // 4]
+    assert initial == expected
+    writes = selected_signature_write_bytes(
+        saved['response_edges']['data'], item['signature_start'], expected)
+    assert writes == {'selected_write_bytes': 388, 'touched_signature_words': 97,
+                      'first_mismatch': None}
+    changed_write = copy.deepcopy(saved['response_edges']['data'])
+    next(edge for edge in changed_write if edge['write'] and
+         item['signature_start'] <= edge['address'] < item['signature_end'])['wdata'] ^= 1
+    assert selected_signature_write_bytes(changed_write, item['signature_start'], expected)[
+        'first_mismatch'] is not None
+    assert selected_signature_write_bytes([], item['signature_start'], expected)[
+        'selected_write_bytes'] == 0
 
     changed = copy.deepcopy(saved['response_edges'])
     write = next(edge for edge in reversed(changed['data'])

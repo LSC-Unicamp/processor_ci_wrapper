@@ -66,3 +66,12 @@ def test_fixed_wait_rearms_changed_fields_cancels_and_never_duplicates_held_requ
         'request_changed_before_ack')
     with pytest.raises(ValueError, match='missing'):
         verify_wait_samples(samples[:-1], 'fixed1')
+
+
+def test_failed_run_preserves_core_edges_when_data_never_starts():
+    raw = 'CORE_EDGE:12,0,00000000,f,00000000,0003b097\n'
+    with pytest.raises(RuntimeError, match='missing or unordered data'):
+        breadth.parse_edge_records(raw)
+    partial = breadth.parse_edge_records(raw, require_both_ports=False)
+    assert partial['response_edges']['core'][0]['rdata'] == 0x0003B097
+    assert partial['response_edges']['data'] == []
