@@ -6,6 +6,8 @@ import argparse
 import gzip
 import hashlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from p1c_act_isw_case_oracle import assess as assess_isw
@@ -24,6 +26,9 @@ from p1c_t06_sail_body_oracle import assess as assess_t06
 ROOT = Path(__file__).resolve().parents[1]
 SELECTED = ('I-sw-00', 'I-sb-00', 'I-sh-00', 'I-beq-00', 'I-jal-00', 'I-jalr-00')
 DEFAULT_TESTS_ROOT = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
+DEFAULT_BENCH_ROOT = Path('/tmp/rv-bench-p1c-act-breadth')
+LIVE_ISW_REFERENCE = 'p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.gz'
+LIVE_ISW_REFERENCE_SHA256 = 'dbd38778d81c20facf48c627795bcd2addd7fca25f1240db2fbdacecb17516bd'
 T05_PLAN_SHA256 = '5ddefbc4fe5ee5a1fcc9f5e2d96d53df6c36f71c87bc4cfabf865fc9a91b06d3'
 T05_RECEIPT_SHA256 = {
     'I-sb-00': '7b78be18a9edd5ae4bde509c290c863d0d5e1ca60e90bdbace44562d9fd0bb8d',
@@ -174,8 +179,39 @@ def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
             'data_responses': len(edges['data']), 'core_responses': len(edges['core'])}
 
 
+def _normalized_commands(receipt: dict) -> list[dict]:
+    rows = receipt['commands']
+    if len(rows) != 2 or rows[0]['cwd'] != rows[1]['cwd']:
+        raise ValueError('expected one shared build directory')
+    work = str(Path(rows[0]['cwd']).parent)
+    if not work.startswith('/tmp/p1c-act-I-sw-00-'):
+        raise ValueError('unexpected ACT build root')
+    return [{'argv': [part.replace(work, '<WORK>') for part in row['argv']],
+             'cwd': row['cwd'].replace(work, '<WORK>'),
+             'timeout_seconds': row['timeout_seconds']}
+            for row in rows]
+
+
+def _live_isw_job_check(receipt: dict, source_root: Path) -> dict | None:
+    """Compare selected inputs and exact job shape to an immutable accepted run."""
+    reference_bytes = (source_root / 'docs' / LIVE_ISW_REFERENCE).read_bytes()
+    if _sha(reference_bytes) != LIVE_ISW_REFERENCE_SHA256:
+        return {'path': 'live.reference', 'reason': 'accepted job reference changed'}
+    reference = json.loads(gzip.decompress(reference_bytes))
+    for key in ('schema', 'case', 'gate', 'manifest_sha256', 'package_sha256',
+                'image_sha256', 'sail_signature_sha256', 'source_pins',
+                'private_top_sha256', 'private_cpp_sha256', 'private_wrapper_sha256',
+                'wait_profile', 'diagnose_fixed2', 'private_obi_parity_control',
+                'drain_tohost'):
+        if receipt.get(key) != reference.get(key):
+            return {'path': f'live.{key}', 'reason': 'selected job differs from accepted profile'}
+    if _normalized_commands(receipt) != _normalized_commands(reference):
+        return {'path': 'live.commands', 'reason': 'effective compile/run argv differs'}
+    return None
+
+
 def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT,
-            source_root: Path = ROOT) -> dict:
+            source_root: Path = ROOT, *, _generated_here: bool = False) -> dict:
     """Bind one receipt to one independently pinned case oracle and stage pair."""
     if name not in SELECTED:
         return _outcome(name, 'unsupported', 'no accepted public per-case oracle for this ACT case')
@@ -195,6 +231,15 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
         if name == 'I-sw-00':
             expectation = json.loads((source_root /
                 'tests/fixtures/p1c_act_isw_per_case_expectation.json').read_bytes())
+            if _generated_here:
+                mismatch = _live_isw_job_check(receipt, source_root)
+                if mismatch is not None:
+                    return _outcome(name, 'failed', mismatch['reason'],
+                                    receipt_sha256=_sha(receipt_bytes),
+                                    oracle={'first_mismatch': mismatch}, stages=stages)
+                # Only a receipt created by this invocation may replace this one
+                # historical hash. All source, job, and independent oracle pins remain.
+                expectation['sha256']['receipt'] = _sha(receipt_bytes)
             oracle = assess_isw(expectation, package, sail, assembly,
                                 manifest_bytes, receipt_bytes, source_root)
             if oracle['status'] == 'directed_saved':
@@ -238,14 +283,51 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
         return _outcome(name, 'failed', f'missing or malformed pinned evidence: {type(error).__name__}: {error}')
 
 
+def run_live_isw(receipt_path: Path, *, bench_root: Path = DEFAULT_BENCH_ROOT,
+                 tests_root: Path = DEFAULT_TESTS_ROOT, source_root: Path = ROOT) -> dict:
+    """Capture once, then qualify only the receipt emitted by that capture."""
+    argv = [sys.executable, str(source_root / 'scripts/p1c_cv32e40s_act_breadth.py'),
+            '--bench-root', str(bench_root), '--case', 'I-sw-00',
+            '--output', str(receipt_path), '--wait-profile', 'seeded',
+            '--fix-obi-parity', '--drain-tohost']
+    if receipt_path.exists() or receipt_path.with_suffix('.stdout.gz').exists():
+        return _outcome('I-sw-00', 'failed', 'live capture output already exists')
+    try:
+        result = subprocess.run(argv, cwd=source_root, text=True,
+                                capture_output=True, timeout=300, check=False)
+        if not receipt_path.is_file():
+            return _outcome('I-sw-00', 'failed',
+                            f'capture produced no receipt (exit {result.returncode})')
+        qualified = qualify('I-sw-00', receipt_path, tests_root, source_root,
+                            _generated_here=True)
+        qualified['capture'] = {'argv': argv, 'returncode': result.returncode,
+                                'stdout_sha256': _sha(result.stdout.encode()),
+                                'stderr_sha256': _sha(result.stderr.encode()),
+                                'receipt_pinning': 'generated_in_this_invocation'}
+        if result.returncode != 0 and qualified['status_level'] == 'directed':
+            qualified['status_level'] = 'failed'
+            qualified['reason'] = 'capture command exited nonzero'
+            qualified['first_failure'] = {'path': 'capture.returncode',
+                                          'reason': str(result.returncode)}
+        return qualified
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return _outcome('I-sw-00', 'failed', f'live capture unavailable: {type(error).__name__}: {error}')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--case', required=True)
     parser.add_argument('--receipt', type=Path, required=True)
     parser.add_argument('--tests-root', type=Path, default=DEFAULT_TESTS_ROOT)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--live', action='store_true', help='capture and qualify one fresh I-sw run')
+    parser.add_argument('--bench-root', type=Path, default=DEFAULT_BENCH_ROOT)
     args = parser.parse_args()
-    result = qualify(args.case, args.receipt, args.tests_root)
+    if args.live and args.case != 'I-sw-00':
+        parser.error('live qualification currently selects only I-sw-00')
+    result = (run_live_isw(args.receipt, bench_root=args.bench_root,
+                          tests_root=args.tests_root) if args.live else
+              qualify(args.case, args.receipt, args.tests_root))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('x') as output:
         output.write(json.dumps(result, sort_keys=True, indent=2) + '\n')

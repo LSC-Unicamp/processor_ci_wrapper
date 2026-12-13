@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_act_qualify_case import main, qualify  # noqa: E402
+from p1c_act_qualify_case import main, qualify, run_live_isw  # noqa: E402
 
 
 RECEIPTS = {
@@ -127,3 +127,43 @@ def test_t05_corrected_replay_keeps_raw_nonpass_and_rejects_bus_mutations(tmp_pa
     result = qualify('I-sh-00', path)
     assert result['status_level'] == 'failed'
     assert result['first_failure']['path'] == 'receipt.first_response_mismatch'
+
+
+def test_live_capture_qualifies_only_its_generated_receipt(tmp_path, monkeypatch):
+    source = ROOT / 'docs' / RECEIPTS['I-sw-00']
+    receipt = tmp_path / 'new.json.gz'
+    calls = []
+
+    def capture(argv, **kwargs):
+        calls.append((argv, kwargs))
+        receipt.write_bytes(source.read_bytes())
+        from subprocess import CompletedProcess
+        return CompletedProcess(argv, 0, 'captured\n', '')
+
+    monkeypatch.setattr('p1c_act_qualify_case.subprocess.run', capture)
+    result = run_live_isw(receipt)
+    assert result['status_level'] == 'directed', result
+    assert result['capture']['receipt_pinning'] == 'generated_in_this_invocation'
+    assert calls[0][0][-4:] == ['--wait-profile', 'seeded', '--fix-obi-parity',
+                                '--drain-tohost']
+    assert run_live_isw(receipt)['status_level'] == 'failed'
+    assert len(calls) == 1
+
+
+def test_live_job_pin_or_argv_mutation_fails_before_hash_waiver(tmp_path):
+    source = ROOT / 'docs' / RECEIPTS['I-sw-00']
+    original = json.loads(gzip.decompress(source.read_bytes()))
+    for key, change, expected in (
+            ('source_pins', {'core_revision': 'changed'}, 'live.source_pins'),
+            ('commands', None, 'live.commands')):
+        record = json.loads(json.dumps(original))
+        if key == 'commands':
+            record['commands'][0]['argv'].append('-Wno-everything')
+        else:
+            record[key].update(change)
+        changed = tmp_path / f'{key}.json.gz'
+        changed.write_bytes(gzip.compress((json.dumps(record, sort_keys=True) + '\n').encode(), mtime=0))
+        result = qualify('I-sw-00', changed, _generated_here=True)
+        assert result['status_level'] == 'failed'
+        assert result['first_failure']['path'] == expected
+        assert qualify('I-sw-00', changed)['status_level'] == 'failed'
