@@ -67,6 +67,16 @@ def test_profile_rejects_authored_unsupported_capability(capability):
         _preflight_decoupled_write_opt_in(selected, False, True)
 
 
+def test_unprofiled_true_rejects_conflicting_capability_before_staging(tmp_path):
+    for capability in ('beats', 'uncanceled_late_ack', 'DATA_WIDTH'):
+        selected = config(profile=None)['interface']
+        selected[capability] = True
+        with pytest.raises(ValueError, match=f'conflicts with authored capability {capability}'):
+            _preflight_decoupled_write_opt_in({'interface': selected, 'files': ['core.sv']},
+                                              False, True)
+    _reject(tmp_path, selected, match='conflicts with authored capability')
+
+
 def test_profile_rejects_unselected_routes_before_generation():
     with pytest.raises(ValueError, match='unsupported for overlay or typed'):
         _preflight_decoupled_write_opt_in(config(), False, False)

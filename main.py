@@ -562,6 +562,9 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
     if profile_key in selected:
         if type(selected[profile_key]) is not str or selected[profile_key] != profile or not value:
             raise ValueError(f'{profile_key} requires exact {profile} with {key}=true')
+    if value:
+        # A legacy true selection may omit the named profile, but it must not
+        # assert behavior that the selected adapter cannot provide.
         unsupported = {'beats', 'max_beats', 'awlen', 'arlen', 'wlast', 'rlast',
                        'data_width', 'addr_width', 'id_width', 'max_outstanding',
                        'w_before_aw', 'read_write_overlap', 'uncanceled_late_ack',
@@ -569,7 +572,7 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
         conflicts = sorted(name for name in selected
                            if name.casefold() in unsupported)
         if conflicts:
-            raise ValueError(f'{profile_key} conflicts with authored capability {conflicts[0]}')
+            raise ValueError(f'{key} conflicts with authored capability {conflicts[0]}')
     return value
 
 
