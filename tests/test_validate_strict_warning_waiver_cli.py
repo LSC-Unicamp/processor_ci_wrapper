@@ -23,6 +23,27 @@ def invoke(wrapper: Path, *options: str):
 
 
 class StrictWarningWaiverCliTests(unittest.TestCase):
+    def test_generation_strict_label_rejected_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(main, "build_wrapper") as build:
+                stdout, stderr = io.StringIO(), io.StringIO()
+                argv = ["main.py", "-p", "synthetic", "-P", directory,
+                        "--simulation-mode", "strict"]
+                with mock.patch.object(sys, "argv", argv), \
+                        redirect_stdout(stdout), redirect_stderr(stderr):
+                    with self.assertRaises(SystemExit) as caught:
+                        main.main()
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("requires --validate", stderr.getvalue())
+                build.assert_not_called()
+
+                argv = ["main.py", "-p", "synthetic", "-P", directory,
+                        "--simulation-mode", "compatibility"]
+                with mock.patch.object(sys, "argv", argv), \
+                        redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    main.main()
+                build.assert_called_once()
+
     def test_exact_reviewed_warning_routes_to_validator(self):
         with tempfile.TemporaryDirectory() as directory:
             wrapper = Path(directory) / "wrapper.sv"

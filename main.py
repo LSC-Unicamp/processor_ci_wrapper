@@ -1999,6 +1999,8 @@ def main() -> None:
         parser.error('--report-contract-v1 applies only to --validate')
     if args.strict_warning_waiver is not None:
         parser.error('--strict-warning-waiver applies only to --validate')
+    if args.simulation_mode != 'compatibility':
+        parser.error('--simulation-mode strict requires --validate; generation simulation uses compatibility')
 
     # Legacy generation route: preserve the required processor-path behavior.
     if not args.processor_path:
