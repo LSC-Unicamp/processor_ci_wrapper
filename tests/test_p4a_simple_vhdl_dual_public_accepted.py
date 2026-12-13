@@ -24,7 +24,7 @@ PINS = {
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "tests/test_p4a_simple_vhdl_public_accepted.py": "a9c0bf5c29795bad471c4832c1ddccf57d03060ba71395f8037e972a06db8370",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "d54e64954635958d7fb8fce7abc1ab91dd11a7447a58dd34752acee73cd9ba50",
 }
 
 DATA_PORTS = """

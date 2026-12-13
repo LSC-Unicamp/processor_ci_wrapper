@@ -25,16 +25,16 @@ CORE_CHANNELS = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
 FEEDBACK = ('AWREADY', 'WREADY', 'BID', 'BRESP', 'BVALID',
             'ARREADY', 'RID', 'RDATA', 'RRESP', 'RVALID')
 PINS = {
-    'main.py': 'b91eafe828856a3273222e2ad54befde2e71c878085c85d448d262175c2c784e',
-    'core/make_wrapper.py': 'c739619f3b6a3ad19397005c56d802ad4b9e89c73ee76f0fcb226c6ada8c1fdf',
+    'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
+    'core/make_wrapper.py': '00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4_to_wishbone.sv':
         '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'tests/test_p4a_axi4lite_public_sv_dual_write_read.py':
-        '7893bcdc7e41312eb803086e53262eaa6af88c843a08bd463ea728855b8a1297',
+        '91e45b3f34235e32c6dbc3228190b3ea98a3b9905014755f8565b3164315174f',
     'tests/test_p4a_simple_sv_public_accepted.py':
-        '9f340f9ddb024a71df45b2cb854288166accf761c815cb156906eb8adf7d4d7b',
+        'a1fdb0c6fe429573f393deb343a05ede6d074c58ea44b446b4510f98dee99a31',
 }
 RECEIPT_SHA = {
     'first': 'c55867176977490259cc9c28b9ce67b7f50a516e25cc1b47ad19937ad22e356d',

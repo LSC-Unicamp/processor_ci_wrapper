@@ -23,7 +23,7 @@ PINS = {
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
     "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
-    "tests/test_p4a_axi4lite_public_vhdl_core_active.py": "5324b682fb3793e74d17d9f60de3b4946289db4f2824b2ed94672ca8d99f211d",
+    "tests/test_p4a_axi4lite_public_vhdl_core_active.py": "765d176dc7bca6b05ee9f9c4e284ba4deb79de234b4b7e1ddb04a8d24242c51d",
 }
 CHANNELS = (
     "AWID", "AWADDR", "AWVALID", "AWREADY", "WDATA", "WSTRB",
