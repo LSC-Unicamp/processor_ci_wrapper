@@ -33,6 +33,27 @@ def test_t09_source_plan():
             for event in PLAN] == [(False, 0, 5), (True, 0x3C, 5)]
 
 
+def test_saved_t09_data_image_mutation_keeps_instruction_fetch():
+    """The independent older pair changes DATA only at shared byte address zero."""
+    saved = json.loads((ROOT / "docs/p4c-neorv32-selected-response-pair-2026-12-12.json").read_text())
+    positive, mutant = saved["runs"]
+    assert [row["label"] for row in saved["runs"]] == ["positive", "mutant"]
+    assert saved["instruction_sha256"] == positive["image_hashes_recovered_after_run"][next(
+        path for path in positive["image_hashes_recovered_after_run"] if path.endswith("instruction.hex"))]
+    assert positive["data_sha256"] != mutant["data_sha256"]
+    assert positive["inputs_before"] == positive["inputs_after"] == saved["input_hashes"]
+    assert mutant["inputs_before"] == mutant["inputs_after"] == saved["input_hashes"]
+    assert [(e["role"], e["write"], e["addr"], e["value"]) for e in positive["events"]] == [
+        ("core", False, 0, selected.PROGRAM[0]), ("data_mem", False, 0, 5),
+        ("data_mem", True, 0x3C, 5)]
+    assert [(e["role"], e["write"], e["addr"], e["value"]) for e in mutant["events"]] == [
+        ("core", False, 0, selected.PROGRAM[0]), ("data_mem", False, 0, 6),
+        ("data_mem", True, 0x3C, 6)]
+    assert positive["first_mismatch"] is None
+    assert mutant["first_mismatch"] == {"index": 1, "field": "value", "expected": 5, "observed": 6}
+    assert positive["result"]["status"] == "pass" and mutant["result"]["signature_found"] is False
+
+
 @pytest.mark.skipif(os.environ.get("RUN_P1C_NEO_T09") != "1",
                     reason="requires coordinated Wrapper simulator slot")
 def test_t09_real_directed_split(tmp_path: Path):
