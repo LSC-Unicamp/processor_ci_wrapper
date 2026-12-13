@@ -98,3 +98,18 @@ def test_unrepresentable_axi_source_port_fails_closed(
     with pytest.raises(ValueError, match=rf'unsupported by the adapter'):
         RENDER[role](root, True, core_override=source)
     assert not (root / 'output' / 'fixture.sv').exists()
+
+
+@pytest.mark.parametrize('role,extra', (
+    ('single', 'axi_awlen'),
+    ('dual', 'Data_AXI_WLAST'),
+))
+def test_mixed_case_unrepresentable_prefix_fails_closed(
+        tmp_path: Path, role: str, extra: str):
+    source = SOURCE[role]().replace(
+        'output logic [31:0] AXI_AWADDR,',
+        f'output logic {extra}, output logic [31:0] AXI_AWADDR,', 1)
+    root = tmp_path / role / extra
+    with pytest.raises(ValueError, match='unsupported by the adapter'):
+        RENDER[role](root, True, core_override=source)
+    assert not (root / 'output' / 'fixture.sv').exists()

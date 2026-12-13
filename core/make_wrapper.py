@@ -532,7 +532,7 @@ def generate_instance(
                 })
             allowed_ports = set(feedback_ports) | set(forward_widths)
             for _, name, _ in ports:
-                if (name.startswith(('AXI_', 'DATA_AXI_')) and
+                if (name.upper().startswith(('AXI_', 'DATA_AXI_')) and
                         name not in allowed_ports):
                     raise ValueError(
                         f'simple AXI4 source port {name} is unsupported by the adapter')
