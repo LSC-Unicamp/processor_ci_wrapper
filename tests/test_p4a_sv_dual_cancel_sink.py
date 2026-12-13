@@ -18,10 +18,10 @@ from test_p4a_axi4lite_public_sv_dual_optin import _render
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
     'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
-    'core/hdl_process.py': 'b428c315fa99ac6a3685f28032b1e8843e9323ed037f8383b2ea41f6c15a58dd',
+    'core/hdl_process.py': '2a9c86c8f3c94973cd01b382aac561b9d5c45c26e7b5bedb2837beeced2294a6',
     'internal/memory.sv': 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a',
     'internal/verification_top.sv': '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb',
-    'internal/axi4lite_to_wishbone.sv': 'b46f53fdbff6e00e9efca79e4ff133e2aa40dc9adb90ef997b33b10634d4a80a',
+    'internal/axi4lite_to_wishbone.sv': '0299553c5a0c6541094b4519e1a7b06b793638bf9e5af0c03500a74080a07238',
 }
 
 

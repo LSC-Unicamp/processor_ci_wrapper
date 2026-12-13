@@ -28,7 +28,7 @@ GHDL_SHA = '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d'
 SOURCE_REV = '352535060d629fe2d268020e85b7959b83774581'
 SOURCE_PINS = {
     'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
-    'core/hdl_process.py': 'b428c315fa99ac6a3685f28032b1e8843e9323ed037f8383b2ea41f6c15a58dd',
+    'core/hdl_process.py': '2a9c86c8f3c94973cd01b382aac561b9d5c45c26e7b5bedb2837beeced2294a6',
     'internal/memory.vhd': '9834489eaf0bb54782d567e6a51928d4bc5aba5827a4a7f2d0675f74d3d9600e',
     'internal/verification_top.vhd': '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc',
     'internal/verification_tb.vhd': '953414c1de566c3873326f3dceb982aa7e717907d4f8be9343bfdff89140d4b5',
