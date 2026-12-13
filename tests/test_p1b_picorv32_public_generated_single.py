@@ -29,7 +29,7 @@ PINS = {
     native.CORE: native.PINS[native.CORE],
     native.CONFIG: native.PINS[native.CONFIG],
     SELECTED: "b4e7c0822694a6e535ce46e2e7756512bd76ba6b584fb2b9e5d327d25d994469",
-    ROOT / "main.py": "8b1c63a301ba7a4d85980141248cdc696d156e97e1b4878c0ac70ac736452024",
+    ROOT / "main.py": "0161052aa1796d7fdebaff2215e405cec23ac34d0f34684a4fc93b94f5b1e4da",
     ROOT / "core/make_wrapper.py": "dc13c8a08874b27a6cdfca28edeeb9dd3b9e041cf880f83d61e021390045b127",
     ROOT / "core/hdl_process.py": "52b217f1de9d261701a71fd844cc5501454f65dcb1682d0a652181f90cbe6f1e",
     ROOT / "templates/wrapper_sv.j2": "dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e",
