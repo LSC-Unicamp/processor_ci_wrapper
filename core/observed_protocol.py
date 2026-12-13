@@ -161,6 +161,14 @@ def admit_typed_wishbone_single(
                 for name, role in roles.items()) or set(roles) != expected_names):
         return answer("unsupported", "Explicit roles must name every selected-top port exactly once.",
                       detected.protocol)
+    for timing_role in ("clock", "reset"):
+        selected = [port for port in spec.ports if roles[port.name] == timing_role]
+        if len(selected) != 1:
+            return answer("unsupported", f"Typed Wishbone Single requires exactly one {timing_role} input.",
+                          detected.protocol)
+        if selected[0].direction != "input" or selected[0].width != 1:
+            return answer("unsupported", f"Typed Wishbone Single {timing_role} must be a one-bit input.",
+                          detected.protocol)
     bus_names = set(_PROFILES["wishbone-classic-master32"][1])
     classified_ports = []
     for port in spec.ports:

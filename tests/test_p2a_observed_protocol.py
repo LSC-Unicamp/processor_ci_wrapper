@@ -168,13 +168,21 @@ def test_other_selected_profile_shapes_are_pure_classification_controls(tmp_path
         ("addr_o", "output", 32), ("wdata_o", "output", 32),
         ("ack_i", "input", 1), ("rdata_i", "input", 32),
     )
+    timed_wb = wb + (("clk_i", "input", 1), ("rst_i", "input", 1))
     roles = {name: "unified" for name, _, _ in wb}
-    admitted = admit_typed_wishbone_single(evidence(wb), roles, legacy_two_memory=False)
+    roles.update({"clk_i": "clock", "rst_i": "reset"})
+    admitted = admit_typed_wishbone_single(evidence(timed_wb), roles, legacy_two_memory=False)
     assert admitted.status == "admitted"
     assert admitted.protocol == "wishbone-classic"
     assert admitted.topology.status == "observed_unified_role"
     assert admitted.physical_storage == "unknown"
-    assert admit_typed_wishbone_single(evidence(wb), roles,
+    assert admit_typed_wishbone_single(evidence(timed_wb), roles,
                                        legacy_two_memory=True).status == "conflict"
+    assert admit_typed_wishbone_single(
+        evidence(wb), {name: "unified" for name, _, _ in wb},
+        legacy_two_memory=False).status == "unsupported"
+    assert admit_typed_wishbone_single(
+        evidence(timed_wb[:-1]), {name: role for name, role in roles.items() if name != "rst_i"},
+        legacy_two_memory=False).status == "unsupported"
     assert admit_typed_wishbone_single(evidence(axi), roles,
                                        legacy_two_memory=False).status == "unsupported"
