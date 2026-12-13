@@ -12,6 +12,11 @@ from typing import Mapping
 from core.ghdl_port_evidence import PortEvidence as VhdlPortEvidence
 from core.interface_plan import InterfaceSpec, PortSpec
 from core.interface_topology import TopologyEvidence, assess_tool_observed_roles
+from core.neorv32_saved_record_admission import (
+    SavedRecordAdmission,
+    _ROLE_ASSOCIATIONS as _NEORV32_RECORD_ROLES,
+    admit_saved_neorv32_records,
+)
 from core.verilator_port_evidence import PortEvidence as SvPortEvidence, _hash_regular_source
 
 
@@ -74,6 +79,40 @@ _AXI_BURST_NAMES = frozenset(name.casefold() for name in
                              ("AWLEN", "AWSIZE", "AWBURST", "WLAST",
                               "ARLEN", "ARSIZE", "ARBURST", "RLAST"))
 _PINNED_PICO_WB_SHA256 = "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622"
+
+
+def detect_admitted_neorv32_protocol(
+    admission: SavedRecordAdmission,
+    source_root: Path,
+) -> ProtocolDetection:
+    """Classify only the pinned, currently admitted native record profile.
+
+    Saved XML is replayed by the admission helper; this is not a fresh GHDL
+    observation or a claim about physical storage or transaction behavior.
+    """
+    rejected = ProtocolDetection(
+        "unsupported", None, None,
+        "NEORV32 native records require a current saved-artifact admission.",
+    )
+    if (not isinstance(admission, SavedRecordAdmission)
+            or admission.status != "admitted"
+            or type(admission.legacy_role_disagreement) not in (bool, type(None))
+            or admission.physical_storage != "unknown"):
+        return rejected
+    # The receipt carries relative source pins. Replay its exact selected
+    # artifact and rehash the current source tree before classifying it.
+    legacy_two_memory = False if admission.legacy_role_disagreement else None
+    current = admit_saved_neorv32_records(
+        source_root, _NEORV32_RECORD_ROLES,
+        selected_memory_interface="Dual",
+        legacy_two_memory=legacy_two_memory,
+    )
+    if current != admission:
+        return rejected
+    return ProtocolDetection(
+        "identified", "native/custom", "neorv32-native-record-dual",
+        "Pinned NEORV32 instruction/data record roles match current saved-artifact admission.",
+    )
 
 
 def detect_observed_protocol(

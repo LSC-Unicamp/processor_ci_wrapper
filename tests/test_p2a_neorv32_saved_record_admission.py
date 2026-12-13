@@ -1,8 +1,10 @@
 """Selected NEORV32 native record admission from the pinned GHDL excerpt."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from core.neorv32_saved_record_admission import admit_saved_neorv32_records
+from core.observed_protocol import detect_admitted_neorv32_protocol, detect_observed_protocol
 
 
 SOURCE = Path("/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32")
@@ -50,3 +52,25 @@ def test_pinned_native_records_require_distinct_dual_roles(tmp_path):
     assert admit_saved_neorv32_records(
         tmp_path, ASSOCIATIONS, selected_memory_interface="Dual",
         legacy_two_memory=False).status == "unsupported"
+
+
+def test_only_current_admitted_native_records_classify_as_custom(tmp_path):
+    admitted = admit_saved_neorv32_records(
+        SOURCE, ASSOCIATIONS, selected_memory_interface="Dual",
+        legacy_two_memory=False,
+    )
+    assert admitted.status == "admitted", admitted.reason
+    detected = detect_admitted_neorv32_protocol(admitted, SOURCE)
+    assert (detected.status, detected.protocol, detected.profile) == (
+        "identified", "native/custom", "neorv32-native-record-dual",
+    )
+    for rejected in (
+        replace(admitted, status="unsupported"),
+        replace(admitted, ports=tuple(reversed(admitted.ports))),
+        replace(admitted, source_hashes=admitted.source_hashes[:-1]),
+        replace(admitted, physical_storage="two RAMs"),
+    ):
+        result = detect_admitted_neorv32_protocol(rejected, SOURCE)
+        assert (result.status, result.protocol) == ("unsupported", None)
+    assert detect_admitted_neorv32_protocol(admitted, tmp_path).protocol is None
+    assert detect_observed_protocol(admitted).protocol is None
