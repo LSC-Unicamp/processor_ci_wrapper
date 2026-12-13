@@ -21,7 +21,7 @@ CONFIG_SHA = '9077b2f91b1e5d154ed38bf36a9b173d4c19cc15c3b3a9529a7e9d720705efba'
 WRAPPER_SHA = '64493e3971552f754a24c9d9334aef64a1d9127ef711342af9586e7f1d5fcc1c'
 GHDL_SHA = '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d'
 TOP_SHA = '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc'
-MEMORY_SHA = '78665abcab877a986ff0c30c1acdc6ca575971a9e893962495bfd8910fc8003d'
+MEMORY_SHA = '6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4'
 
 # lw x2,0(x0); sw x2,60(x0); jal x0,0. The standard signature monitor
 # accepts the store only when the data image supplies 5 at address 0.

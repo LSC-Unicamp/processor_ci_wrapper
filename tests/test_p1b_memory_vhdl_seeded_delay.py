@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 MEMORY = ROOT / "internal/memory.vhd"
-MEMORY_SHA = "78665abcab877a986ff0c30c1acdc6ca575971a9e893962495bfd8910fc8003d"
+MEMORY_SHA = "6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4"
 
 BENCH = r"""
 library ieee;

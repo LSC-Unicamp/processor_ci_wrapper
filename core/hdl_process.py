@@ -201,7 +201,7 @@ def _t02x_bundled_sink_receipt(cpu_name: str, is_vhdl: bool,
             compiled_memory.is_symlink() or
             not stat.S_ISREG(compiled_memory.stat().st_mode)):
         raise ValueError('T02x bundled sink source must be regular files')
-    expected_memory_hash = '78665abcab877a986ff0c30c1acdc6ca575971a9e893962495bfd8910fc8003d'
+    expected_memory_hash = '6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4'
     if (hashlib.sha256(expected_memory.read_bytes()).hexdigest() != expected_memory_hash or
             hashlib.sha256(compiled_memory.read_bytes()).hexdigest() != expected_memory_hash):
         raise ValueError('T02x bundled sink memory source changed')
