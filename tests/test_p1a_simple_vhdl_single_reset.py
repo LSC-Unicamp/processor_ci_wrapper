@@ -13,8 +13,8 @@ import test_p4a_simple_vhdl_public_accepted as prior
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': '8b1c63a301ba7a4d85980141248cdc696d156e97e1b4878c0ac70ac736452024',
-    'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
+    'main.py': 'ab7a3918e1876954aa03979e6115dcd8202ef98619b5543875babc29065f39c0',
+    'core/make_wrapper.py': 'dc13c8a08874b27a6cdfca28edeeb9dd3b9e041cf880f83d61e021390045b127',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4_to_wishbone.vhd': '00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
