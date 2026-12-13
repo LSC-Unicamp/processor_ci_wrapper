@@ -2,6 +2,7 @@
 
 This runner preserves each validator result as returned.  In particular, a
 signature pass remains a smoke result unless the validator itself promotes it.
+Each case receives a byte snapshot of its memory images before any case runs.
 """
 
 from dataclasses import dataclass
@@ -106,9 +107,34 @@ def run_per_test_validation(
                 raise ValueError(f"Expected ACK plan must include signature and end with distinct final write for {case.test_id!r}")
         prepared.append(case)
 
-    root = Path(build_dir).resolve()
-    results: dict[str, dict] = {}
+    # Capture the whole batch before the first simulator invocation. Otherwise
+    # an earlier case (or a concurrent writer) can change the image used by a
+    # later case even though the two build directories are distinct.
+    snapshots: list[tuple[TestCase, bytes, bytes | None]] = []
     for case in prepared:
+        try:
+            instruction = Path(case.memory_file).read_bytes()
+            data = (Path(case.data_memory_file).read_bytes()
+                    if case.data_memory_file is not None else None)
+        except OSError as exc:
+            raise ValueError(f"cannot snapshot memory image for {case.test_id!r}: {exc}") from exc
+        snapshots.append((case, instruction, data))
+
+    root = Path(build_dir).resolve()
+    staged: list[tuple[TestCase, Path, Path | None]] = []
+    for case, instruction, data in snapshots:
+        child = root / case.test_id
+        child.mkdir(parents=True, exist_ok=True)
+        instruction_path = child / "instruction.hex"
+        instruction_path.write_bytes(instruction)
+        data_path = None
+        if data is not None:
+            data_path = child / "data.hex"
+            data_path.write_bytes(data)
+        staged.append((case, instruction_path, data_path))
+
+    results: dict[str, dict] = {}
+    for case, instruction_path, data_path in staged:
         results[case.test_id] = validate_wrapper_simulation(
             cpu_name=cpu_name,
             files_list=list(files_list),
@@ -122,8 +148,8 @@ def run_per_test_validation(
             simulation_mode=simulation_mode,
             simulation_cycles=case.simulation_cycles,
             timeout=case.timeout,
-            memory_file=case.memory_file,
-            data_memory_file=case.data_memory_file,
+            memory_file=instruction_path,
+            data_memory_file=data_path,
             directed_workload=case.directed_workload,
             vhdl_work_library=vhdl_work_library,
             vhdl_generics=dict(vhdl_generics) if vhdl_generics is not None else None,

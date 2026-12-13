@@ -63,10 +63,13 @@ class PerTestValidationTests(unittest.TestCase):
             self.assertEqual(bad["directed_validation"]["status"], "unknown")
             self.assertTrue((root / "builds" / "good" / "build").is_dir())
             self.assertTrue((root / "builds" / "bad" / "build").is_dir())
-            self.assertIn(str(good_image),
+            self.assertIn(str(root / "builds" / "good" / "instruction.hex"),
                           (root / "builds" / "good" / "verification_top.sv").read_text())
-            self.assertIn(str(bad_image),
+            self.assertIn(str(root / "builds" / "bad" / "instruction.hex"),
                           (root / "builds" / "bad" / "verification_top.sv").read_text())
+            self.assertEqual((root / "builds" / "good" / "instruction.hex").read_bytes(), source)
+            self.assertEqual((root / "builds" / "bad" / "instruction.hex").read_bytes(),
+                             bad_image.read_bytes())
             self.assertEqual(sources, [])
             self.assertEqual(includes, [])
             self.assertEqual({path: digest(path) for path in before}, before)
@@ -135,7 +138,12 @@ class PerTestValidationTests(unittest.TestCase):
                     second_memory=True, is_vhdl=True,
                 )
             self.assertEqual(results["split"]["status"], "pass")
-            self.assertEqual(validator.call_args.kwargs["data_memory_file"], data)
+            staged_instruction = root / "builds" / "split" / "instruction.hex"
+            staged_data = root / "builds" / "split" / "data.hex"
+            self.assertEqual(validator.call_args.kwargs["memory_file"], staged_instruction)
+            self.assertEqual(validator.call_args.kwargs["data_memory_file"], staged_data)
+            self.assertEqual(staged_instruction.read_bytes(), instruction.read_bytes())
+            self.assertEqual(staged_data.read_bytes(), data.read_bytes())
 
     def test_result_is_preserved_per_id_and_caller_lists_are_untouched(self):
         with tempfile.TemporaryDirectory(prefix="wrapper-per-test-mock-") as temp:
@@ -177,7 +185,43 @@ class PerTestValidationTests(unittest.TestCase):
                              [root / "builds" / "one", root / "builds" / "two"])
             self.assertEqual([call["simulation_cycles"] for call in observed], [10, 20])
             self.assertEqual([call["timeout"] for call in observed], [20, 30])
-            self.assertTrue(all(call["memory_file"] == image for call in observed))
+            self.assertEqual([call["memory_file"] for call in observed],
+                             [root / "builds" / "one" / "instruction.hex",
+                              root / "builds" / "two" / "instruction.hex"])
+            self.assertTrue(all(call["memory_file"].read_bytes() == image.read_bytes()
+                                for call in observed))
+
+    def test_later_case_uses_pre_run_image_snapshot(self):
+        with tempfile.TemporaryDirectory(prefix="wrapper-per-test-image-snapshot-") as temp:
+            root = Path(temp)
+            image = root / "shared.hex"
+            data = root / "shared-data.hex"
+            image.write_bytes(b"00000013\n")
+            data.write_bytes(b"11111111\n")
+            seen = []
+
+            def fake_validate(**kwargs):
+                seen.append((kwargs["memory_file"], kwargs["data_memory_file"]))
+                if len(seen) == 1:
+                    image.write_bytes(b"DEADBEEF\n")
+                    data.write_bytes(b"22222222\n")
+                return {"status": "pass"}
+
+            cases = (TestCase("first", image, 10, 10, data_memory_file=data),
+                     TestCase("second", image, 10, 10, data_memory_file=data))
+            with mock.patch("core.per_test_validation.validate_wrapper_simulation",
+                            side_effect=fake_validate):
+                run_per_test_validation(
+                    cases, cpu_name="synthetic", files_list=[], include_flags=[],
+                    wrapper_path="wrapper.sv", build_dir=root / "builds",
+                    second_memory=True,
+                )
+            self.assertNotEqual(seen[0], seen[1])
+            for instruction_path, data_path in seen:
+                self.assertEqual(instruction_path.read_bytes(), b"00000013\n")
+                self.assertEqual(data_path.read_bytes(), b"11111111\n")
+            self.assertEqual(image.read_bytes(), b"DEADBEEF\n")
+            self.assertEqual(data.read_bytes(), b"22222222\n")
 
 
 if __name__ == "__main__":
