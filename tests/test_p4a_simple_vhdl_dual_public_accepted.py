@@ -20,11 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
     "main.py": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653",
-    "core/make_wrapper.py": "00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e",
+    "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "tests/test_p4a_simple_vhdl_public_accepted.py": "d54e64954635958d7fb8fce7abc1ab91dd11a7447a58dd34752acee73cd9ba50",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "8bc2e87765b0df3184105cd4a50d0d72418494112e1453c054ac00df287905b3",
 }
 
 DATA_PORTS = """

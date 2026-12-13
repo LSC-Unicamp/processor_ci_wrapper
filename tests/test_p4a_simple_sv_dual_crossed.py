@@ -16,15 +16,15 @@ from test_p4a_simple_sv_dual_public_accepted import ADAPTER, CORE_CHANNELS, rend
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
     'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
-    'core/make_wrapper.py': '00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e',
+    'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'internal/axi4_to_wishbone.sv':
         '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_simple_sv_dual_public_accepted.py':
-        'e73b33f7c8d865fd5e311547ab49020f0640cba858c7128fdfb0a7fe223c9648',
+        '8d6997308b3abef39acd94ec65a64fa5d212e620f65f89f2f19c8892e48fc9fd',
     'tests/test_p4a_axi4lite_public_sv_dual_error_opposite.py':
-        'db369c609d2b2e16261141ce2f130c28a060e2c120691a0f29440f407575f1ad',
+        'd23015c406e0ed54b040f9a3df2fc680d9ce69101569340d1ed1d1d56962bae5',
 }
 RECEIPT_SHA = '7796ae0b937e0ad469bdcec4b83593b45a417b28bce8b6aedbce72223087b11e'
 RECEIPT_SOURCE_PINS = {

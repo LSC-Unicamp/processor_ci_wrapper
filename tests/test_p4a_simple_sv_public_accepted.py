@@ -18,10 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
 PINS = {
     'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
-    'core/make_wrapper.py': '00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e',
+    'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
     'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
-        'f251053fd5179145653c3eef9b3fe57b105be67990b803ec4d37be77281ce8cc',
+        'f43cc0299c1d159f5da32171f21adc3df896ccad65b78252d9f19450877b9ff7',
 }
 CHANNELS = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
             'WVALID', 'WREADY', 'BID', 'BRESP', 'BVALID', 'BREADY',
