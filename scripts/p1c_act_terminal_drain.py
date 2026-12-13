@@ -44,7 +44,9 @@ def terminal_cpp(cpp: str) -> str:
       top.final_dump = 1; top.eval();
       return 0;
     }'''
-    new_end = '''    if (tohost_cycle >= 0 && top.tohost_retired_mon) {
+    new_end = '''    if (tohost_cycle >= 0 && top.tohost_retired_mon && tohost_retired_cycle < 0)
+      tohost_retired_cycle = cycle;
+    if (tohost_retired_cycle >= 0 && cycle > tohost_retired_cycle) {
       std::printf("TOHOST_RVFI_DRAIN:%d\\n", cycle);
       top.final_dump = 1; top.eval();
       return 0;
@@ -56,4 +58,8 @@ def terminal_cpp(cpp: str) -> str:
     }'''
     if cpp.count(old_end) != 1:
         raise ValueError('tohost drain marker changed')
+    loop = '  for (int cycle = 0;'
+    if cpp.count(loop) != 1:
+        raise ValueError('pinned monitor loop changed')
+    cpp = cpp.replace(loop, '  int tohost_retired_cycle = -1;\n' + loop, 1)
     return cpp.replace(old_end, new_end, 1)

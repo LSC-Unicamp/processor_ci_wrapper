@@ -129,9 +129,11 @@ def test_fixed2_terminal_drain_waits_for_accepted_and_retired_tohost_store():
     cpp = breadth.passive.monitor_cpp_after_tohost(cpp, tohost)
     changed = terminal_cpp(cpp)
     assert breadth.sha(changed.encode()) == (
-        'fa161b6fba0236e8109490b08b89c40315f87d31cbff7aaeb3bed958940e5ce8')
+        'f4c34c187027924416f91a0995473d2733e336a1996fd299a7782d2418f76d5b')
     assert changed.count('top.we && top.data_ack_mon && top.addr == 107424') == 1
-    assert changed.count('tohost_cycle >= 0 && top.tohost_retired_mon') == 1
+    assert changed.count('tohost_retired_cycle = cycle;') == 1
+    assert changed.count('cycle > tohost_retired_cycle') == 1
+    assert 'int tohost_retired_cycle = -1;' in changed
     assert changed.count('TOHOST_RVFI_DRAIN_TIMEOUT:') == 1
     assert 'cycle >= tohost_cycle + 64' in changed
     assert 'cycle >= tohost_cycle + 8' not in changed
