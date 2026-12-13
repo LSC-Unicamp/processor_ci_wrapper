@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from p1c_act_qualify_case import main, qualify, run_live_isw  # noqa: E402
+from p1c_act_t04_saved_oracle import compare_all_load_results, compare_body_loads  # noqa: E402
 
 
 RECEIPTS = {
@@ -66,7 +67,7 @@ def test_wrong_case_and_changed_body_fail_without_promoting_smoke(tmp_path):
     assert result['stages'][0]['returncode'] == result['stages'][1]['returncode'] == 0
     assert result['legacy_signature_status'] == 'smoke_only'
 
-    unsupported = qualify('I-lw-00', beq)
+    unsupported = qualify('I-add-00', beq)
     assert unsupported['status_level'] == 'unsupported'
     assert unsupported['first_failure']['path'] == 'qualification'
     missing = qualify('I-sw-00', tmp_path / 'absent.json.gz')
@@ -169,19 +170,23 @@ def test_live_job_pin_or_argv_mutation_fails_before_hash_waiver(tmp_path):
         assert qualify('I-sw-00', changed)['status_level'] == 'failed'
 
 
-def test_four_pinned_t04_load_cases_replay_without_hdl(tmp_path):
+def test_five_pinned_t04_load_cases_replay_without_hdl(tmp_path):
     expected = {'I-lb-00': (334, 'captured_nonpass'),
                 'I-lbu-00': (335, 'captured_completion'),
                 'I-lh-00': (322, 'captured_completion'),
-                'I-lhu-00': (323, 'captured_completion')}
+                'I-lhu-00': (323, 'captured_completion'),
+                'I-lw-00': (316, 'captured_completion')}
     for name, (loads, raw_status) in expected.items():
-        path = ROOT / 'docs' / f'p1c-act-{name}-subword-2026-12-13.json.gz'
+        profile = 'corrected-map' if name == 'I-lw-00' else 'subword'
+        path = ROOT / 'docs' / f'p1c-act-{name}-{profile}-2026-12-13.json.gz'
         result = qualify(name, path)
         assert result['status_level'] == 'directed', (name, result)
         assert result['raw_capture_status'] == raw_status
         assert result['oracle']['load_result_replay']['loads'] == loads
         assert result['oracle']['load_result_replay']['first_mismatch'] is None
         assert result['oracle']['retired_write_replay']['first_mismatch'] is None
+        assert result['oracle']['independent_sail_body_loads']['first_mismatch'] is None
+        assert result['oracle']['terminal_gpr'] == {'first_mismatch': None, 'registers': 32}
         assert result['first_failure'] is None
 
         changed = tmp_path / f'{name}.json.gz'
@@ -191,3 +196,26 @@ def test_four_pinned_t04_load_cases_replay_without_hdl(tmp_path):
         failed = qualify(name, changed)
         assert failed['status_level'] == 'failed'
         assert failed['first_failure']['path'] == 'receipt.sha256'
+
+
+def test_t04_independent_plan_rejects_self_consistent_wrong_load(tmp_path):
+    import copy
+    path = ROOT / 'docs/p1c-act-I-lw-00-corrected-map-2026-12-13.json.gz'
+    saved = json.loads(gzip.decompress(path.read_bytes()))
+    plan = json.loads((ROOT / 'tests/fixtures/p1c_act_t04_sail_body_plans.json').read_bytes())[
+        'cases']['I-lw-00']['loads']
+    changed = copy.deepcopy(saved)
+    begin, end = plan['body_range']
+    retired = [row for row in changed['retired'] if not row['trap'] and
+               int(row['insn'], 16) & 0x7f == 0x03]
+    reads = [edge for edge in changed['response_edges']['data'] if not edge['write']]
+    index = next(i for i, row in enumerate(retired)
+                 if begin <= int(row['pc'], 16) < end and row['rd'] != 0)
+    reads[index]['rdata'] ^= 1
+    retired[index]['value'] = f"{reads[index]['rdata']:08x}"
+    assert compare_all_load_results(changed['retired'], changed['response_edges']['data'])[
+        'first_mismatch'] is None
+    assert compare_body_loads(plan, changed)['first_mismatch']['field'] == 'result'
+    mutant = tmp_path / 'self-consistent-wrong-load.json.gz'
+    mutant.write_bytes(gzip.compress((json.dumps(changed, sort_keys=True) + '\n').encode(), mtime=0))
+    assert qualify('I-lw-00', mutant)['status_level'] == 'failed'

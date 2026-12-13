@@ -13,6 +13,8 @@ from pathlib import Path
 from p1c_act_isw_case_oracle import assess as assess_isw
 from p1c_act_isw_sail_body import compare_body as compare_isw_body
 from p1c_act_subword_oracle import compare_subword_loads, parse_retload
+from p1c_act_t04_saved_oracle import (compare_body_loads, compare_all_load_results,
+                                      compare_final_gpr, parse_body_loads)
 from p1c_act_t05_cv_trap_context import compare_trap_context
 from p1c_act_t05_sail_store_plan import (compare_saved, elf_load_segments,
                                           parse_trace)
@@ -27,6 +29,8 @@ from p1c_t06_sail_body_oracle import assess as assess_t06
 
 ROOT = Path(__file__).resolve().parents[1]
 T04_RECEIPTS = {
+    'I-lw-00': ('ad87ecf6659facf6dc2621317a9e96cb698bd752778497edb83b7e7ad8287c89',
+                '1c4d36597e16d5ac90e9bd56ae7d7ac03ee79949a989b39d9da2c683e957a636'),
     'I-lb-00': ('d4d61986836a19f0e960079567041ac14a317531120bff0fe3ef4e602247f222',
                 '589a25d0c25eaf1fa955a844e93da8374da6fa3d6b4facf3b386f7bccd56e031'),
     'I-lbu-00': ('d8ba918fa230e9283905a5cc75b1369d717a4f55d2fa1924c408f2e4ea7d2b1e',
@@ -36,6 +40,7 @@ T04_RECEIPTS = {
     'I-lhu-00': ('7cd88a92114b1b4cd9e7534f132ae1be720c98a2e2150617b4038f1a9fd0792d',
                  'cd761673c35e0942a9f04002367505f63560f902c3fd27e92253f78b8d08d244'),
 }
+T04_SAIL_PLAN_SHA256 = 'c40e5a8171e97aee9e6bb93a3a3081760c0ad506342f45df9839ee86fa17a3d3'
 SELECTED = ('I-sw-00', 'I-sb-00', 'I-sh-00', 'I-beq-00', 'I-jal-00', 'I-jalr-00',
             *T04_RECEIPTS)
 DEFAULT_TESTS_ROOT = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
@@ -193,7 +198,7 @@ def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
 
 
 def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Path,
-                bench_root: Path) -> dict:
+                tests_root: Path, bench_root: Path) -> dict:
     """Recheck one exact saved subword capture against source and raw load rows."""
     def fail(path: str, reason: str) -> dict:
         return {'status': 'failed', 'raw_capture_status': receipt.get('status'),
@@ -202,7 +207,8 @@ def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Pat
     expected_receipt, expected_stdout = T04_RECEIPTS[name]
     if _sha(receipt_bytes) != expected_receipt:
         return fail('receipt.sha256', 'saved subword receipt changed')
-    stdout = source_root / 'docs' / f'p1c-act-{name}-subword-2026-12-13.json.stdout.gz'
+    profile = 'corrected-map' if name == 'I-lw-00' else 'subword'
+    stdout = source_root / 'docs' / f'p1c-act-{name}-{profile}-2026-12-13.json.stdout.gz'
     raw_bytes = stdout.read_bytes()
     if _sha(raw_bytes) != expected_stdout:
         return fail('receipt.stdout_sha256', 'saved raw stdout changed')
@@ -211,11 +217,37 @@ def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Pat
         return fail('receipt.stdout', 'receipt and raw stdout differ')
     if _sha(SUBWORD_MANIFEST.read_bytes()) != SUBWORD_SHA256:
         return fail('source.subword_manifest', 'selected load manifest changed')
+    plan_path = source_root / 'tests/fixtures/p1c_act_t04_sail_body_plans.json'
+    if _sha(plan_path.read_bytes()) != T04_SAIL_PLAN_SHA256:
+        return fail('source.sail_plan', 'independent Sail plan changed')
+    fixture = json.loads(plan_path.read_bytes())
+    if fixture.get('schema') != 'p1c-act-t04-sail-body-plan/v1' or set(fixture['cases']) != set(T04_RECEIPTS):
+        return fail('source.sail_plan', 'Sail plan cases changed')
+    plan = fixture['cases'][name]
+    base = tests_root / 'build/act4-cv32e40s'
+    elf = base / f'upstream_work/processorci-cv32e40s-rv32imc/elfs/rv32i/I/{name}.elf'
+    objdump = Path(str(elf) + '.objdump')
+    for key, path in {'elf_sha256': elf, 'objdump_sha256': objdump,
+                      'sail_sha256': SAIL_TOOL,
+                      'config_sha256': base / 'dut_config/sail.json'}.items():
+        if _sha(path.read_bytes()) != plan['pins'][key]:
+            return fail(f'source.{key}', 'independent reference input changed')
+    trace = gzip.decompress((source_root / 'tests/fixtures' /
+        f'p1c_act_t04_{name}_sail_trace.txt.gz').read_bytes())
+    if _sha(trace) != plan['pins']['trace_sha256']:
+        return fail('source.sail_trace', 'independent Sail trace changed')
+    if (parse_body_loads(trace.decode(), objdump.read_text()) != plan['loads']
+            or parse_trace(trace.decode(), objdump.read_text()) != plan['stores']):
+        return fail('source.sail_plan', 'plan differs from raw Sail trace')
+    package = json.loads((tests_root / f'build/act4-cv32e40s/packages/{name}.json').read_bytes())
+    if elf_load_segments(elf.read_bytes()) != [
+            (row['address'], bytes.fromhex(row['hex'])) for row in package['segments']]:
+        return fail('source.elf_package', 'ELF LOAD bytes differ from ACT package')
     _, cases, *_ = act_preflight(bench_root, subword_loads=True)
     item = cases[name]
     if (receipt.get('schema') != 'p1c-cv32e40s-act-breadth-run/v1'
             or receipt.get('case') != name or receipt.get('gate') != 'T04'
-            or receipt.get('subword_manifest_sha256') != SUBWORD_SHA256
+            or (name != 'I-lw-00' and receipt.get('subword_manifest_sha256') != SUBWORD_SHA256)
             or receipt.get('package_sha256') != item['package_sha256']
             or receipt.get('image_sha256') != item['image_sha256']
             or receipt.get('sail_signature_sha256') != item['sail_signature_sha256']
@@ -226,10 +258,24 @@ def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Pat
     expected_status = 'captured_nonpass' if name == 'I-lb-00' else 'captured_completion'
     if receipt.get('status') != expected_status:
         return fail('receipt.raw_status', 'historical raw status differs')
-    load = compare_subword_loads(receipt['retired'], parse_retload(raw),
-                                 receipt['response_edges']['data'])
+    load = (compare_all_load_results(receipt['retired'], receipt['response_edges']['data'])
+            if name == 'I-lw-00' else
+            compare_subword_loads(receipt['retired'], parse_retload(raw),
+                                  receipt['response_edges']['data']))
     if load['first_mismatch'] is not None:
         return fail('receipt.subword_loads', str(load['first_mismatch']))
+    body = compare_body_loads(plan['loads'], receipt)
+    if body['first_mismatch'] is not None:
+        return fail('receipt.sail_body_loads', str(body['first_mismatch']))
+    stores = compare_saved(plan['stores'], receipt)
+    if stores['first_mismatch'] is not None:
+        return fail('receipt.sail_stores', str(stores['first_mismatch']))
+    trap = compare_trap_context(receipt, plan['stores'], elf_load_segments(elf.read_bytes()))
+    if trap['first_mismatch'] is not None:
+        return fail('receipt.sail_trap_context', str(trap['first_mismatch']))
+    gpr = compare_final_gpr(receipt)
+    if gpr['first_mismatch'] is not None:
+        return fail('receipt.terminal_gpr', str(gpr['first_mismatch']))
     writes = compare_retired_writes(receipt['response_edges']['data'],
                                     receipt['retired_mem_writes'])
     if writes['first_mismatch'] is not None:
@@ -248,6 +294,7 @@ def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Pat
         return fail('receipt.tohost', 'terminal state differs')
     return {'status': 'directed_saved', 'first_mismatch': None,
             'raw_capture_status': expected_status, 'load_result_replay': load,
+            'independent_sail_body_loads': body, 'terminal_gpr': gpr,
             'retired_write_replay': writes, 'core_responses': len(receipt['response_edges']['core']),
             'data_responses': len(receipt['response_edges']['data']),
             'printer_bytes': replay['printer_count']}
@@ -298,7 +345,8 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
             return _outcome(name, 'failed', 'receipt case differs from selection',
                             receipt_sha256=_sha(receipt_bytes), stages=stages)
         if name in T04_RECEIPTS:
-            oracle = _assess_t04(name, receipt, receipt_bytes, source_root, bench_root)
+            oracle = _assess_t04(name, receipt, receipt_bytes, source_root,
+                                 tests_root, bench_root)
             if oracle['status'] != 'directed_saved':
                 return _outcome(name, 'failed', 'saved subword load oracle rejected the run',
                                 receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
