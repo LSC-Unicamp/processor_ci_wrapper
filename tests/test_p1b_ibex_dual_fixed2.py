@@ -40,10 +40,47 @@ def preflight():
     return pins
 
 
+def classify_terminal_cutoff(stdout: str, delay_cycles: int = 2) -> dict:
+    """Admit only a stable request whose first unsampled ACK edge is the stop."""
+    full = monitor(stdout)
+    assert full.status == "fail" and full.port == "core" and full.field == "ack"
+    assert full.reason.endswith("has no response before trace end")
+    ends = re.findall(r"^END_OF_SIM,(\d+)$", stdout, re.M)
+    assert len(ends) == 1
+    stop = int(ends[0])
+    assert full.cycle is not None and full.cycle + 2 * delay_cycles == stop
+    tail = [edge for line in stdout.splitlines() if line.startswith("WB_EDGE:core,")
+            if (edge := _parse_edge(line)) is not None and edge.rst_n
+            and edge.cycle >= full.cycle]
+    assert [edge.cycle for edge in tail] == list(range(full.cycle, stop, 2))
+    assert all(edge.cyc and edge.stb and not edge.ack for edge in tail)
+    assert len({(edge.we, edge.addr, edge.sel,
+                 edge.wdata if edge.we else None) for edge in tail}) == 1
+    assert not any(line.startswith("WB_EDGE:data_mem,") and
+                   (edge := _parse_edge(line)) is not None and
+                   edge.rst_n and edge.cyc and edge.stb and edge.cycle >= full.cycle
+                   for line in stdout.splitlines())
+    return {"status": "outstanding_at_stop", "first_request_edge": full.cycle,
+            "last_sampled_edge": tail[-1].cycle, "predicted_ack_edge": stop,
+            "end_of_sim": stop, "sampled_ack_low_edges": len(tail)}
+
+
 def test_ibex_fixed2_source_and_images():
     preflight()
     assert historical.PROGRAM[0] == 0x00002103
     assert historical.DATA_PLAN == ((False, 0, 5), (True, 0x3C, 5))
+
+
+def test_terminal_cutoff_classifier_rejects_late_stop_and_changed_field():
+    tail = ("WB_EDGE:core,1,1,1,0,0,0x0000000C,0xF,0x00000000,0x00000000,596\n"
+            "WB_EDGE:core,1,1,1,0,0,0x0000000C,0xF,0x00000000,0x00000000,598\n"
+            "END_OF_SIM,600\n")
+    assert classify_terminal_cutoff(tail)["predicted_ack_edge"] == 600
+    with pytest.raises(AssertionError):
+        classify_terminal_cutoff(tail.replace("END_OF_SIM,600", "END_OF_SIM,602"))
+    with pytest.raises(AssertionError):
+        classify_terminal_cutoff(tail.replace("0x0000000C,0xF,0x00000000,0x00000000,598",
+                                              "0x00000010,0xF,0x00000000,0x00000000,598"))
 
 
 @pytest.mark.skipif(os.environ.get("RUN_P1B_IBEX_FIXED2") != "1",
@@ -89,6 +126,13 @@ def test_ibex_dual_fixed2_one_response(tmp_path: Path):
     finally:
         stdout = (root / "call-2.stdout").read_text() if len(calls) >= 2 else ""
         response = monitor(stdout)
+        terminal = None
+        terminal_error = None
+        if stdout:
+            try:
+                terminal = classify_terminal_cutoff(stdout)
+            except AssertionError as error:
+                terminal_error = str(error) or "terminal cutoff classification failed"
         data_trace = "\n".join(line for line in stdout.splitlines() if line.startswith(
             ("WB_EDGE:data_mem,", "ACCEPTED_EVENT:data_mem,")))
         accepted = reconcile_accepted(data_trace)
@@ -131,6 +175,7 @@ def test_ibex_dual_fixed2_one_response(tmp_path: Path):
                    "core_image_sha256": selected.sha(core_image),
                    "data_image_sha256": selected.sha(data_image), "calls": calls,
                    "outcome": outcome, "monitor": asdict(response),
+                   "terminal_cutoff": terminal, "terminal_cutoff_error": terminal_error,
                    "data_monitor": asdict(data_response),
                    "core_completed_prefix": asdict(core_prefix),
                    "data_reconciliation": asdict(accepted),
@@ -140,8 +185,11 @@ def test_ibex_dual_fixed2_one_response(tmp_path: Path):
         (root / "checkpoint.json").write_text(json.dumps(receipt, indent=2) + "\n")
     assert len(calls) == 2 and all(call["returncode"] == 0 for call in calls)
     assert outcome["status"] == "pass"
-    assert response.status == "fail" and response.port == "core"
-    assert response.reason.endswith("has no response before trace end")
+    assert terminal_error is None
+    assert terminal == {"status": "outstanding_at_stop",
+                        "first_request_edge": 596, "last_sampled_edge": 598,
+                        "predicted_ack_edge": 600, "end_of_sim": 600,
+                        "sampled_ack_low_edges": 2}
     assert response.cycle > last_core_ack
     assert data_response.status == accepted.status == core_prefix.status == "pass"
     assert len(core_prefix.completions) == 97
