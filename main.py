@@ -779,6 +779,11 @@ def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
     }
     if any(connections.get(name) != port for name, port in expected_roles.items()):
         raise ValueError(f'{key} requires the pinned instruction/data roles')
+    from core.t02x_semantic_admission import admit_selected_t02x_semantics
+    if admit_selected_t02x_semantics(
+            Path(processor_path), expected_files, source_hashes,
+            config_data.get('generic_map')) != 'native/custom':
+        raise ValueError(f'{key} requires admitted native/custom T02x CPU semantics')
     return True
 
 
