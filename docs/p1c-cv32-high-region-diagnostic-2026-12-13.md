@@ -23,7 +23,7 @@ a wrong final result, not a timeout. The mutant had 3,004 retirements and
 791 accepted-bus rows.
 
 The exact private ACT command was
-`python scripts/p1c_cv32e40s_high_region_lane.py --bench-root /tmp/p1c-rvbench-pinned-1213 --tools-root /home/gabcro/Code/Processor_CI/RV-Bench/tools/wrappers --report /tmp/p1c-cv32-high-region-1213.json`.
+`python scripts/p1c_cv32e40s_high_region_lane.py --bench-root /tmp/p1c-rvbench-pinned-1213 --tools-root /home/gabcro/Code/Processor_CI/RV-Bench/tools/wrappers --report /tmp/p1c-cv32-high-region-1213.json`. The run used the script versions at evidence commit `b10f1fd`.
 The pinned source/core/image identities are in the
 [complete report](p1c-cv32-high-region-diagnostic-2026-12-13.json.gz)
 (SHA-256 `ed19aea41015ef828738a5f141f277c49511d26ec75951fde503a5ea5cf4e23a`).

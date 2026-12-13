@@ -24,6 +24,14 @@ OLD = b'data_rdata_q <= _data_mem_data_in;'
 NEW = b'data_rdata_q <= {_data_mem_data_in[15:0], _data_mem_data_in[31:16]};'
 
 
+def mutated_wrapper(original: bytes) -> bytes:
+    """Apply the selected private fault, with an exact source precondition."""
+    if 'MUTATE' in globals():
+        return MUTATE(original)
+    assert original.count(OLD) == 1
+    return original.replace(OLD, NEW)
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -44,21 +52,23 @@ def main() -> int:
     assert digest(REFERENCE.read_bytes()) == REFERENCE_SHA256
     pins, wrappers, image, top, cpp, tohost, files, includes = passive.preflight()
     original = wrappers['C']
-    assert original.count(OLD) == 1
-    mutant = original.replace(OLD, NEW)
+    mutant = mutated_wrapper(original)
     reference = json.loads(gzip.decompress(REFERENCE.read_bytes()))['variants']['C']
     assert reference['terminal_bound_snapshot']['tohost_word'] == '00000001'
     assert any(row['address'].lower() == f'{tohost:08x}' and row['value'] == '00000001'
                for row in reference['retired_mem_writes'])
     _, _, _, _, plain_cpp, _, _ = prior.preflight()
     cpp = passive.monitor_cpp(passive.monitor_cpp_after_tohost(plain_cpp, tohost))
+    if 'MONITOR_TOP' in globals():
+        top = MONITOR_TOP(top)
     report = {
         'schema': 'p1c-cv32e40s-read-lane-diagnostic/v1',
         'status': 'unavailable', 'pins': pins,
         'reference_report_sha256': REFERENCE_SHA256,
         'reference_wrapper_sha256': digest(original),
         'mutant_wrapper_sha256': digest(mutant),
-        'mutant_replacement': {'old': OLD.decode(), 'new': NEW.decode()},
+        'mutant_replacement': globals().get('MUTATION_DESCRIPTION',
+                                            {'old': OLD.decode(), 'new': NEW.decode()}),
         'image_sha256': digest(image), 'top_sha256': digest(top.encode()),
         'cpp_sha256': digest(cpp.encode()), 'selected_files': files,
         'includes': includes, 'tohost_address': f'{tohost:08x}',
@@ -108,6 +118,8 @@ def main() -> int:
                         gzip.compress(process.stdout.encode(), compresslevel=9, mtime=0))
                     report['rvfi'] = passive.parse_retire(process.stdout)
                     report['bus'] = prior.parse_run(process.stdout)
+                    if 'PARSE_EXTRA' in globals():
+                        report['edge_monitor'] = PARSE_EXTRA(process.stdout)
                 return process
 
             hdl_process._run_capture = recorded

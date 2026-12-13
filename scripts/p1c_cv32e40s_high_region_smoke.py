@@ -38,9 +38,7 @@ def main() -> int:
     prior.INTERNAL = tools / 'internal'
     prior.CONFIG = bench / 'config/cores/cv32e40s.json'
     pins, wrappers, _, _, _, _, _ = prior.preflight()
-    old, new = candidate.diagnostic.OLD, candidate.diagnostic.NEW
-    assert wrappers['C'].count(old) == 1
-    mutant = wrappers['C'].replace(old, new)
+    mutant = candidate.diagnostic.mutated_wrapper(wrappers['C'])
     smoke = (prior.INTERNAL / 'memory.hex').read_bytes()
     assert sha(smoke) == SHA_SMOKE
     words = [int(word, 16) for word in smoke.decode().split()]
