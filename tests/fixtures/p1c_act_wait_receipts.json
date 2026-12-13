@@ -1,0 +1,41 @@
+{
+  "schema": "p1c-act-wait-receipts/v1",
+  "runs": {
+    "fixed1-parity-rearm-drain": {
+      "profile": "fixed1",
+      "receipt_sha256": "2ccb3f4154334a1fd6cf87412b945f070bf3485af8fd40306263b9feb0530afd",
+      "stdout_gz_sha256": "d336e8e34ce7597edb2cac28a49b82cdea533f0707627818c1482511ca9516e5",
+      "private_top_sha256": "924bae0d1177f0d5e82bc95c34d581edb5963f4a08119dbe778edaaf993cc0e3"
+    },
+    "fixed2-parity-rearm-drain-logger": {
+      "profile": "fixed2",
+      "receipt_sha256": "458d0c6ca81475afa81eb2339ae074ce3418c9b760839a16858b28fd4f1fe88b",
+      "stdout_gz_sha256": "7602708dd91f9471c7c1954fa49488f9ba1a9ed49e11b6f46b784910cfe9439f",
+      "private_top_sha256": "36c114a784dd4a136295b0563128dd9beb9c25a9b9732b02768f4eb2520d172e"
+    },
+    "fixed5-parity-rearm-drain": {
+      "profile": "fixed5",
+      "receipt_sha256": "484bb61eecdb1dd04a34996b6e8704c6884c5ce11e282b4632f8160be79d30e5",
+      "stdout_gz_sha256": "096c2741e0ec01cc7415f7b21ec65c8b9542eb90b0a82c85bcb327b2baa58dcb",
+      "private_top_sha256": "1738fcb70b716c09ab9ceb731b9b4c83b325a3a5cdfddcf687f86ae318444fb5"
+    },
+    "seeded-baseline-a": {
+      "profile": "seeded",
+      "receipt_sha256": "dbd38778d81c20facf48c627795bcd2addd7fca25f1240db2fbdacecb17516bd",
+      "stdout_gz_sha256": "1614f454f4a7a806694ff848e39add3dff89fe80230f3c83ed5524f4df2de0f0",
+      "private_top_sha256": "8de3cfbce46b0112c513d0259318e2ec6d1ffdd76ba96ee5a74f6cb892320dba"
+    },
+    "seeded-baseline-b": {
+      "profile": "seeded",
+      "receipt_sha256": "3e8deac5b9ecbb7d2b5424be96fb23a042e674158cb5af30d0b4034bbb9b6116",
+      "stdout_gz_sha256": "1614f454f4a7a806694ff848e39add3dff89fe80230f3c83ed5524f4df2de0f0",
+      "private_top_sha256": "8de3cfbce46b0112c513d0259318e2ec6d1ffdd76ba96ee5a74f6cb892320dba"
+    },
+    "seeded-alternate": {
+      "profile": "seeded_alt",
+      "receipt_sha256": "0872c8448e29f1f783dd3eb6f6ccd0ca05930cdd18ace59a35fa0cb6b33084fa",
+      "stdout_gz_sha256": "b234374e9c213149ff0a46057526b9363c2ccebabacceaddb091afac997abf0c",
+      "private_top_sha256": "565f26b62a3f1e566a997c926d17e66b8e3272351d42593807747dc52f74edc5"
+    }
+  }
+}
