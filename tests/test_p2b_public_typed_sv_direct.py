@@ -13,7 +13,8 @@ import pytest
 import main
 from core.verilator_port_evidence import PortEvidence
 from core.interface_plan import (
-    ConnectionPlan, DirectBinding, InterfaceSpec, PortSpec, validate_direct_plan,
+    ConnectionPlan, DirectBinding, EndpointPolicy, InterfaceSpec,
+    OptionalInputTieOff, PortSpec, UnusedOptionalOutput, validate_direct_plan,
 )
 
 
@@ -146,6 +147,91 @@ def test_public_typed_direct_rejects_conflicting_route_before_config(tmp_path):
             strict_mapping=True, typed_sv_direct=selection,
         )
     assert not (tmp_path / 'output').exists()
+
+
+@pytest.mark.skipif(shutil.which('verilator') is None, reason='Verilator unavailable')
+def test_public_typed_pinned_pico_explicit_plan_lints_and_rejects_incomplete_selection(tmp_path):
+    pinned = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/picorv32/picorv32.v')
+    source_root = tmp_path / 'source'
+    source_root.mkdir()
+    source = source_root / 'picorv32.v'
+    source.write_bytes(pinned.read_bytes())
+    source_pin = '0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622'
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == source_pin
+    config_root = tmp_path / 'config'
+    config_root.mkdir()
+    (config_root / 'pico.json').write_text(json.dumps({
+        'files': ['picorv32.v'], 'top_module': 'picorv32_wb',
+        'interface': {'bus_type': 'Wishbone', 'memory_interface': 'Single'},
+    }))
+    bindings = {
+        'clk_core': 'wb_clk_i', 'rst_core': 'wb_rst_i',
+        'core_cyc': 'wbm_cyc_o', 'core_stb': 'wbm_stb_o',
+        'core_we': 'wbm_we_o', 'core_sel': 'wbm_sel_o',
+        'core_addr': 'wbm_adr_o', 'core_data_out': 'wbm_dat_o',
+        'core_ack': 'wbm_ack_i', 'core_data_in': 'wbm_dat_i',
+    }
+    extra_inputs = (('pcpi_wr', 1), ('pcpi_rd', 32), ('pcpi_wait', 1),
+                    ('pcpi_ready', 1), ('irq', 32))
+    extra_outputs = (('trap', 1), ('pcpi_valid', 1), ('pcpi_insn', 32),
+                     ('pcpi_rs1', 32), ('pcpi_rs2', 32), ('eoi', 32),
+                     ('trace_valid', 1), ('trace_data', 36), ('mem_instr', 1))
+    roles = {port: next(spec.role for spec in main._TYPED_SV_SINGLE_WRAPPER_SPEC.ports
+                        if spec.name == signal) for signal, port in bindings.items()}
+    roles.update({name: 'other' for name, _ in (*extra_inputs, *extra_outputs)})
+    parameters = {
+        'ENABLE_COUNTERS': 1, 'ENABLE_COUNTERS64': 1,
+        'ENABLE_REGS_16_31': 1, 'ENABLE_REGS_DUALPORT': 1,
+        'TWO_STAGE_SHIFT': 1, 'BARREL_SHIFTER': 0,
+        'TWO_CYCLE_COMPARE': 0, 'TWO_CYCLE_ALU': 0,
+        'COMPRESSED_ISA': 0, 'CATCH_MISALIGN': 1,
+        'CATCH_ILLINSN': 1, 'ENABLE_PCPI': 0,
+        'ENABLE_MUL': 0, 'ENABLE_FAST_MUL': 0,
+        'ENABLE_DIV': 0, 'ENABLE_IRQ': 0,
+        'ENABLE_IRQ_QREGS': 1, 'ENABLE_IRQ_TIMER': 1,
+        'ENABLE_TRACE': 0, 'REGS_INIT_ZERO': 0,
+        'MASKED_IRQ': 0, 'LATCHED_IRQ': 0xffffffff,
+        'PROGADDR_RESET': 0, 'PROGADDR_IRQ': 0x10,
+        'STACKADDR': 0xffffffff,
+    }
+    policy = EndpointPolicy(
+        'endpoint-policy/v1',
+        tuple(OptionalInputTieOff(name, width, 0) for name, width in extra_inputs),
+        tuple(UnusedOptionalOutput(name, width) for name, width in extra_outputs),
+    )
+    selection = main.TypedSVDirectSelection(
+        roles, main._TYPED_SV_SINGLE_WRAPPER_SPEC,
+        ConnectionPlan('connection-plan/v1', tuple(
+            DirectBinding(signal, port) for signal, port in bindings.items())),
+        source_pin, parameters, policy,
+    )
+
+    def build(candidate):
+        main.build_wrapper(str(config_root), 'pico', 0, 'unused', str(source_root),
+                           str(tmp_path / 'output'), False, False,
+                           typed_sv_direct=candidate)
+
+    build(selection)
+    wrapper = tmp_path / 'output' / 'pico.sv'
+    generated = wrapper.read_bytes()
+    assert b'.wbm_adr_o (core_addr)' in generated
+    assert b'.pcpi_wr (1\'d0)' in generated
+    assert b'.pcpi_valid ()' in generated
+    assert b'.STACKADDR(4294967295)' in generated
+
+    with pytest.raises(ValueError, match='explicit parameters and endpoint policy'):
+        build(replace(selection, parameter_overrides=None))
+    with pytest.raises(ValueError, match='explicit parameters and endpoint policy'):
+        build(replace(selection, endpoint_policy=None))
+    with pytest.raises(ValueError, match='one selected SV source'):
+        build(replace(selection, expected_source_sha256='0' * 64))
+    with pytest.raises(ValueError, match='exactly 25 explicit'):
+        build(replace(selection, parameter_overrides={key: value for key, value
+              in parameters.items() if key != 'STACKADDR'}))
+    with pytest.raises(ValueError, match='unhandled_core_port|Unbound core ports'):
+        build(replace(selection, endpoint_policy=replace(
+            policy, unused_outputs=policy.unused_outputs[:-1])))
+    assert wrapper.read_bytes() == generated
 
 
 def test_public_typed_direct_rejects_include_before_observation(tmp_path, monkeypatch):

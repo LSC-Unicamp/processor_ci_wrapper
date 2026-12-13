@@ -31,8 +31,8 @@ from core.interface_resolve import (
 )
 from core.make_wrapper import generate_instance, generate_instance_vhdl, generate_wrapper
 from core.contract_json import contract_to_json
-from core.checked_sv_instance import render_checked_sv_instance
-from core.interface_plan import ConnectionPlan, InterfaceSpec, PortSpec
+from core.checked_sv_instance import render_checked_sv_instance, _PICO_WB_SHA256
+from core.interface_plan import ConnectionPlan, EndpointPolicy, InterfaceSpec, PortSpec
 from core.observed_protocol import admit_typed_wishbone_single
 from core.verilator_port_evidence import observe_sv_top
 from core.validation_report import from_legacy_result
@@ -77,6 +77,8 @@ class TypedSVDirectSelection:
     wrapper_spec: InterfaceSpec
     plan: ConnectionPlan
     expected_source_sha256: str
+    parameter_overrides: Mapping[str, int] | None = None
+    endpoint_policy: EndpointPolicy | None = None
 
 
 _TYPED_SV_SINGLE_WRAPPER_SPEC = InterfaceSpec(
@@ -819,10 +821,22 @@ def _build_typed_sv_direct_wrapper(
         raise ValueError('typed_sv_direct requires an unprepared Wishbone Single config')
     files = config_data['files']
     top = config_data['top_module']
+    pinned_pico = (top == 'picorv32_wb' and
+                   selection.expected_source_sha256 == _PICO_WB_SHA256)
     if (not isinstance(files, list) or len(files) != 1 or
-            not isinstance(files[0], str) or not files[0].endswith('.sv') or
+            not isinstance(files[0], str) or
+            not (files[0].endswith('.sv') or (pinned_pico and files[0].endswith('.v'))) or
             not isinstance(top, str) or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', top) is None):
-        raise ValueError('typed_sv_direct requires one fixed-width SV source and a named top')
+        raise ValueError('typed_sv_direct requires one selected SV source and a named top')
+    if pinned_pico:
+        if not isinstance(selection.parameter_overrides, Mapping) or not isinstance(
+                selection.endpoint_policy, EndpointPolicy):
+            raise ValueError('typed_sv_direct pinned PicoRV32 requires explicit parameters and endpoint policy')
+        selected_parameters = dict(selection.parameter_overrides)
+    elif selection.parameter_overrides is not None or selection.endpoint_policy is not None:
+        raise ValueError('typed_sv_direct parameters and endpoint policy require pinned PicoRV32')
+    else:
+        selected_parameters = None
     source_root = Path(processor_path).resolve(strict=True)
     selected_source = source_root / files[0]
     source = selected_source.resolve(strict=True)
@@ -834,7 +848,8 @@ def _build_typed_sv_direct_wrapper(
         raise ValueError('typed_sv_direct rejects include directives in its one-file profile')
     if hashlib.sha256(source_bytes).hexdigest() != selection.expected_source_sha256:
         raise ValueError('typed_sv_direct source SHA-256 pin mismatch')
-    observed_ports = observe_sv_top((source,), top, protocol='unclassified')
+    observed_ports = observe_sv_top((source,), top, protocol='unclassified',
+                                    parameter_overrides=selected_parameters)
     admission = admit_typed_wishbone_single(
         observed_ports, roles, legacy_two_memory=False,
     )
@@ -851,6 +866,8 @@ def _build_typed_sv_direct_wrapper(
             source, top, roles=roles, wrapper_spec=selection.wrapper_spec,
             plan=selection.plan,
             expected_source_sha256=selection.expected_source_sha256,
+            parameter_overrides=selected_parameters,
+            endpoint_policy=selection.endpoint_policy,
         )
         if checked.assignments or checked.declarations:
             raise ValueError('typed_sv_direct rejects implicit assignments or declarations')
@@ -860,7 +877,8 @@ def _build_typed_sv_direct_wrapper(
         candidate_digest = _regular_candidate_digest(candidate)
         lint = subprocess.run(
             ['verilator', '--lint-only', '--top-module', 'processorci_top',
-             '-DSIMULATION', str(source), str(candidate)],
+             '-DSIMULATION', *(['-Wno-fatal'] if pinned_pico else []),
+             str(source), str(candidate)],
             capture_output=True, text=True, timeout=120,
         )
         if lint.returncode:

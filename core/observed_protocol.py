@@ -45,6 +45,12 @@ _PROFILES = {
         ("addr_o", "output", 32), ("wdata_o", "output", 32),
         ("ack_i", "input", 1), ("rdata_i", "input", 32),
     ))),
+    "picorv32-wishbone-master32": ("wishbone-classic", _pins((
+        ("wbm_cyc_o", "output", 1), ("wbm_stb_o", "output", 1),
+        ("wbm_we_o", "output", 1), ("wbm_sel_o", "output", 4),
+        ("wbm_adr_o", "output", 32), ("wbm_dat_o", "output", 32),
+        ("wbm_ack_i", "input", 1), ("wbm_dat_i", "input", 32),
+    ))),
     "axi4lite-master32": ("axi4-lite", _pins((
         ("AWADDR", "output", 32), ("AWPROT", "output", 3),
         ("AWVALID", "output", 1), ("AWREADY", "input", 1),
@@ -67,6 +73,7 @@ _PROFILES = {
 _AXI_BURST_NAMES = frozenset(name.casefold() for name in
                              ("AWLEN", "AWSIZE", "AWBURST", "WLAST",
                               "ARLEN", "ARSIZE", "ARBURST", "RLAST"))
+_PINNED_PICO_WB_SHA256 = "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622"
 
 
 def detect_observed_protocol(
@@ -121,6 +128,14 @@ def detect_observed_protocol(
     if not families:
         return result("unknown", "No supported protocol signature is visible; custom remains unclassified.")
     name, protocol, pins = families[0]
+    if name == "picorv32-wishbone-master32" and (
+        not isinstance(observation, SvPortEvidence)
+        or len(hashes) != 1 or hashes[0][1] != _PINNED_PICO_WB_SHA256
+        or "--top-module" not in observation.argv
+        or observation.argv.index("--top-module") + 1 >= len(observation.argv)
+        or observation.argv[observation.argv.index("--top-module") + 1] != "picorv32_wb"
+    ):
+        return result("unknown", "PicoRV32 Wishbone aliases require the pinned selected top.")
     if not pins.keys() <= present:
         return result("unknown", f"Incomplete {name} signature; no protocol selected.")
     if any(actual[pin] != expected for pin, expected in pins.items()):
@@ -150,7 +165,7 @@ def admit_typed_wishbone_single(
     detected = detect_observed_protocol(observation)
     if detected.status != "identified":
         return answer(detected.status, detected.reason)
-    if detected.profile != "wishbone-classic-master32":
+    if detected.profile not in {"wishbone-classic-master32", "picorv32-wishbone-master32"}:
         return answer("unsupported", "Typed Wishbone Single selection conflicts with detected protocol.",
                       detected.protocol)
     if not isinstance(roles, Mapping):
@@ -169,7 +184,7 @@ def admit_typed_wishbone_single(
         if selected[0].direction != "input" or selected[0].width != 1:
             return answer("unsupported", f"Typed Wishbone Single {timing_role} must be a one-bit input.",
                           detected.protocol)
-    bus_names = set(_PROFILES["wishbone-classic-master32"][1])
+    bus_names = set(_PROFILES[detected.profile][1])
     classified_ports = []
     for port in spec.ports:
         role = roles[port.name]
