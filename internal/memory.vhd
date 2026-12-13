@@ -13,7 +13,10 @@ entity Memory is
     -- remains the default for existing generated wrappers.
     STRICT_ADDRESS_CHECKS : boolean := false;
     -- Fixed classic Wishbone wait cycles. Zero preserves the legacy response.
-    ACK_DELAY_CYCLES : natural := 0
+    ACK_DELAY_CYCLES : natural := 0;
+    -- Per-instance seeded wait within 1..ACK_DELAY_CYCLES. Zero retains the
+    -- fixed-delay path; it is invalid to seed an immediate responder.
+    ACK_DELAY_SEED : natural := 0
   );
   port (
     clk    : in  std_logic;
@@ -31,6 +34,23 @@ entity Memory is
 end entity Memory;
 
 architecture rtl of Memory is
+
+  -- Match the selected 32-bit xorshift draw used by the SV responder. A
+  -- natural seed has a known, nonnegative value on every VHDL implementation.
+  function xorshift32(state : unsigned(31 downto 0)) return unsigned is
+    variable next_state : unsigned(31 downto 0);
+  begin
+    next_state := state xor shift_left(state, 13);
+    next_state := next_state xor shift_right(next_state, 17);
+    next_state := next_state xor shift_left(next_state, 5);
+    return next_state;
+  end function;
+
+  function seeded_wait(state : unsigned(31 downto 0);
+                       upper_bound : natural) return natural is
+  begin
+    return 1 + to_integer(state mod to_unsigned(upper_bound, 32));
+  end function;
 
   ----------------------------------------------------------------------------
   -- Utility function
@@ -97,6 +117,11 @@ architecture rtl of Memory is
 
 begin
 
+  invalid_seed : if ACK_DELAY_CYCLES = 0 and ACK_DELAY_SEED /= 0 generate
+    assert false report "Memory: ACK_DELAY_SEED requires positive ACK_DELAY_CYCLES"
+      severity failure;
+  end generate;
+
   word_aligned <= addr_i(1 downto 0) = "00";
   beat_in_range <= unsigned('0' & addr_i) + to_unsigned(4, 33) <=
                    to_unsigned(MEMORY_SIZE, 33);
@@ -159,11 +184,35 @@ begin
     signal we_q      : std_logic := '0';
     signal addr_q    : std_logic_vector(31 downto 0) := (others => '0');
     signal data_q    : std_logic_vector(31 downto 0) := (others => '0');
+    signal next_wait : natural range 1 to ACK_DELAY_CYCLES;
+    signal completion_ready : boolean;
   begin
+    fixed_wait : if ACK_DELAY_SEED = 0 generate
+      next_wait <= ACK_DELAY_CYCLES;
+    end generate;
+
+    seeded_wait_generator : if ACK_DELAY_SEED /= 0 generate
+      signal state : unsigned(31 downto 0) :=
+                     to_unsigned(ACK_DELAY_SEED, 32);
+      signal next_state : unsigned(31 downto 0);
+    begin
+      next_state <= xorshift32(state);
+      next_wait <= seeded_wait(next_state, ACK_DELAY_CYCLES);
+      -- Cancellation and idle time leave the next draw available. Only an
+      -- acknowledged request advances this Memory instance's sequence.
+      process(clk)
+      begin
+        if rising_edge(clk) and completion_ready then
+          state <= next_state;
+        end if;
+      end process;
+    end generate;
+
     data_o <= memory(to_integer(unsigned(addr_q(BIT_INDEX downto 2))))
               when (pending and request_valid and we_q = '0')
               else (others => '0');
-    ack_o <= '1' when (pending and request_valid and countdown = 1) else '0';
+    completion_ready <= pending and request_valid and countdown = 1;
+    ack_o <= '1' when completion_ready else '0';
 
     process(clk)
     begin
@@ -183,7 +232,7 @@ begin
           end if;
         elsif request_valid then
           pending <= true;
-          countdown <= ACK_DELAY_CYCLES;
+          countdown <= next_wait;
           we_q <= we_i;
           addr_q <= addr_i;
           data_q <= data_i;
