@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import p1c_cv32e40s_act_breadth as breadth
 from p1c_act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
 from p1c_act_obi_parity import PORTS, corrected_private_wrapper
+from p1c_act_terminal_drain import terminal_cpp, terminal_top
 
 
 def test_wait_transform_preserves_zero_delay_receipt_and_map():
@@ -104,3 +105,37 @@ def test_private_obi_parity_control_has_exact_four_source_bound_changes():
     assert restored.encode() == original
     with pytest.raises(ValueError, match='pinned'):
         corrected_private_wrapper(original + b'\n')
+
+
+def test_fixed2_terminal_drain_waits_for_accepted_and_retired_tohost_store():
+    bench = Path('/tmp/rv-bench-p1c-act-breadth')
+    if not bench.is_dir():
+        pytest.skip('pinned ACT bench unavailable')
+    _, cases, top, cpp, old_tohost, *_ = breadth.preflight(bench)
+    tohost = cases['I-sw-00']['tohost']
+    observed = breadth.observed_top(top, tohost, wait_profile='fixed2')
+    drained = breadth.observed_top(top, tohost, wait_profile='fixed2',
+                                   drain_tohost=True)
+    assert drained == terminal_top(observed)
+    assert breadth.sha(drained.encode()) == (
+        '36c114a784dd4a136295b0563128dd9beb9c25a9b9732b02768f4eb2520d172e')
+    assert drained.count('output logic tohost_retired_mon') == 1
+    assert drained.count('rvfi_mem_addr_local[slot*32 +: 32] == 32\'d107424') == 1
+    assert drained.count('rvfi_mem_wdata_local[slot*32 +: 32] == 32\'d1') == 1
+    assert drained.count('rvfi_mem_wmask_local[slot*4 +: 4] != 0') == 1
+
+    cpp = breadth.replace_once(cpp, f'top.addr == {old_tohost}',
+                               f'top.addr == {tohost}')
+    cpp = breadth.passive.monitor_cpp_after_tohost(cpp, tohost)
+    changed = terminal_cpp(cpp)
+    assert breadth.sha(changed.encode()) == (
+        'fa161b6fba0236e8109490b08b89c40315f87d31cbff7aaeb3bed958940e5ce8')
+    assert changed.count('top.we && top.data_ack_mon && top.addr == 107424') == 1
+    assert changed.count('tohost_cycle >= 0 && top.tohost_retired_mon') == 1
+    assert changed.count('TOHOST_RVFI_DRAIN_TIMEOUT:') == 1
+    assert 'cycle >= tohost_cycle + 64' in changed
+    assert 'cycle >= tohost_cycle + 8' not in changed
+    with pytest.raises(ValueError, match='pinned'):
+        terminal_top(observed + '\n')
+    with pytest.raises(ValueError, match='pinned'):
+        terminal_cpp(cpp + '\n')

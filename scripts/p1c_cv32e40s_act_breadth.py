@@ -26,6 +26,7 @@ from p1c_act_memory_map import classify_data_address, map_private_top, replay_da
 from p1c_act_wait_schedule import (WAIT_PROFILES, delayed_top, parse_wait_samples,
                                    verify_wait_samples)
 from p1c_act_obi_parity import corrected_private_wrapper
+from p1c_act_terminal_drain import terminal_cpp, terminal_top
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -152,7 +153,8 @@ def preflight(bench: Path) -> tuple[dict, dict, str, str, int, list[str], list[s
 
 def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
                  wait_profile: str | None = None,
-                 diagnose_fixed2: bool = False) -> str:
+                 diagnose_fixed2: bool = False,
+                 drain_tohost: bool = False) -> str:
     from run_act4_cv32e40s_rtl import COHERENT_MEMORY
     mapped = map_private_top(base, COHERENT_MEMORY)
     if wait_profile is not None:
@@ -214,6 +216,8 @@ def observed_top(base: str, tohost: int, *, capture_jalr: bool = False,
   end
 '''
         top = replace_once(top, '\nendmodule', diagnostic + '\nendmodule')
+    if drain_tohost:
+        top = terminal_top(top)
     return top
 
 
@@ -443,13 +447,17 @@ def compare_retired_control_flow(retired: list[dict]) -> dict:
 def run_case(bench: Path, name: str, output: Path,
              wait_profile: str | None = None,
              diagnose_fixed2: bool = False,
-             fix_obi_parity: bool = False) -> int:
+             fix_obi_parity: bool = False,
+             drain_tohost: bool = False) -> int:
     if output.exists() or output.with_suffix('.stdout.gz').exists():
         raise RuntimeError('refusing to overwrite ACT evidence')
     if diagnose_fixed2 and (name != 'I-sw-00' or wait_profile != 'fixed2'):
         raise ValueError('fixed2 diagnostic is restricted to I-sw-00/fixed2')
     if fix_obi_parity and (name != 'I-sw-00' or wait_profile != 'fixed2' or diagnose_fixed2):
         raise ValueError('OBI parity control is restricted to I-sw-00/fixed2')
+    if drain_tohost and (name != 'I-sw-00' or wait_profile != 'fixed2' or
+                         not fix_obi_parity or diagnose_fixed2):
+        raise ValueError('terminal drain requires the fixed2 I-sw parity control')
     manifest, cases, base_top, base_cpp, baseline_tohost, files, includes = preflight(bench)
     if name not in cases:
         raise ValueError(f'unlisted ACT case: {name}')
@@ -460,6 +468,7 @@ def run_case(bench: Path, name: str, output: Path,
               'wait_profile': wait_profile or 'legacy_zero_delay',
               'diagnose_fixed2': diagnose_fixed2,
               'private_obi_parity_control': fix_obi_parity,
+              'drain_tohost': drain_tohost,
               'manifest_sha256': sha(MANIFEST.read_bytes()), 'package_sha256': item['package_sha256'],
               'image_sha256': item['image_sha256'], 'loaded_high_address': item['loaded_high_address'],
               'tohost_address': item['tohost'], 'source_pins': passive.prior.PINS,
@@ -467,10 +476,13 @@ def run_case(bench: Path, name: str, output: Path,
               'signature_range': [item['signature_start'], item['signature_end']],
               'resource_gate': gate, 'commands': []}
     top = observed_top(base_top, item['tohost'], capture_jalr=name == 'I-jalr-00',
-                       wait_profile=wait_profile, diagnose_fixed2=diagnose_fixed2)
+                       wait_profile=wait_profile, diagnose_fixed2=diagnose_fixed2,
+                       drain_tohost=drain_tohost)
     cpp = replace_once(base_cpp, f'top.addr == {baseline_tohost}',
                        f'top.addr == {item["tohost"]}')
     cpp = passive.monitor_cpp_after_tohost(cpp, item['tohost'])
+    if drain_tohost:
+        cpp = terminal_cpp(cpp)
     report.update(private_top_sha256=sha(top.encode()), private_cpp_sha256=sha(cpp.encode()))
     raw_stdout = ''
     with tempfile.TemporaryDirectory(prefix=f'p1c-act-{name}-') as temporary:
@@ -525,6 +537,10 @@ def run_case(bench: Path, name: str, output: Path,
                           validator_reason=outcome['reason'][:1000])
             if len(report['commands']) == 2 and all(entry['returncode'] == 0 for entry in report['commands']):
                 report.update(passive.parse_retire(raw_stdout))
+                if drain_tohost:
+                    report['terminal_drain'] = {
+                        'retired_marker_count': raw_stdout.count('TOHOST_RVFI_DRAIN:'),
+                        'timeout_marker_count': raw_stdout.count('TOHOST_RVFI_DRAIN_TIMEOUT:')}
                 if name == 'I-jalr-00':
                     attach_jalr_target_records(raw_stdout, report['retired'])
                 report.update(parse_edge_records(
@@ -554,6 +570,8 @@ def run_case(bench: Path, name: str, output: Path,
                     all(report['reference_image_comparison'][key] is None for key in
                         ('first_signature_mismatch', 'first_response_mismatch', 'first_invalid')) and
                     report['retired_write_comparison']['first_mismatch'] is None and
+                    (not drain_tohost or report['terminal_drain'] == {
+                        'retired_marker_count': 1, 'timeout_marker_count': 0}) and
                     (wait_profile is None or report['wait_schedule']['first_mismatch'] is None) and
                     (item['gate'] != 'T06' or report['retired_control_flow']['first_mismatch'] is None)
                     else 'captured_nonpass')
@@ -578,10 +596,12 @@ def main() -> int:
     parser.add_argument('--wait-profile', choices=WAIT_PROFILES)
     parser.add_argument('--diagnose-fixed2', action='store_true')
     parser.add_argument('--fix-obi-parity', action='store_true')
+    parser.add_argument('--drain-tohost', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     args = parser.parse_args()
     if args.preflight:
-        if args.case or args.output or args.wait_profile or args.diagnose_fixed2 or args.fix_obi_parity:
+        if (args.case or args.output or args.wait_profile or args.diagnose_fixed2 or
+                args.fix_obi_parity or args.drain_tohost):
             parser.error('--preflight takes no case or output')
         manifest, cases, *_ = preflight(args.bench_root.resolve())
         print(json.dumps({'status': 'source_pinned', 'cases': list(cases),
@@ -592,7 +612,8 @@ def main() -> int:
     return run_case(args.bench_root.resolve(), args.case, args.output.resolve(),
                     wait_profile=args.wait_profile,
                     diagnose_fixed2=args.diagnose_fixed2,
-                    fix_obi_parity=args.fix_obi_parity)
+                    fix_obi_parity=args.fix_obi_parity,
+                    drain_tohost=args.drain_tohost)
 
 
 if __name__ == '__main__':
