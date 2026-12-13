@@ -106,6 +106,8 @@ def test_public_corrected_ibex_real_dual(tmp_path: Path):
                           second_memory=False, is_vhdl=False, extra_flags=None, **kwargs):
         assert cpu_name == "ibex" and second_memory is True and is_vhdl is False
         assert "-DPIPELINED_WISHBONE" in extra_flags
+        expected = json.loads(historical.JOB.read_text())["selected_compile_sources"]
+        assert list(files_list) == [str(SOURCE / name) for name in expected]
         candidate = Path(output_dir) / "ibex.sv"
         assert sha(candidate) == CURRENT_SHA
         selected.append({"candidate": str(candidate), "sha256": sha(candidate),
@@ -153,6 +155,8 @@ def test_public_corrected_ibex_real_dual(tmp_path: Path):
         (root / "checkpoint.json").write_text(json.dumps(receipt, indent=2) + "\n")
     assert len(calls) == 2 and all(call["returncode"] == 0 for call in calls)
     assert len(selected) == 1 and selected[0]["source_count"] == 65
+    assert selected[0]["source_hashes"] == {
+        str(SOURCE / name): digest for name, digest in pins["selected_source_hashes"].items()}
     assert (root / "output/ibex.sv").is_file()
     assert sha(root / "output/ibex.sv") == CURRENT_SHA
     assert response.status == accepted.status == "pass"
