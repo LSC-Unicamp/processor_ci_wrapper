@@ -73,10 +73,9 @@ _STRICT_OMITTED_BUILTIN_CONTROLS = frozenset(
 # assertions, blackbox unsupported features, change assertion-failure
 # handling, downgrade all warnings, load unchecked arguments, or separate a
 # define identifier from its switch. Other caller flags (including reviewed
-# fixture-specific -Wno-* waivers and unrelated defines) still
-# append unchanged. Strict mode rejects response-file switches instead of
-# interpreting their contents;
-# arbitrary macro source effects are not parsed.
+# fixture-specific -Wno-* waivers and reviewed defines) still append
+# unchanged. Strict mode rejects response-file switches instead of
+# interpreting their contents; macro source effects require per-run review.
 _STRICT_FORBIDDEN_CALLER_TOKENS = {
     '--no-assert': 'it disables Verilator assertions',
     '--no-assert-case': 'it disables Verilator case assertions',
@@ -561,6 +560,7 @@ def validate_wrapper_simulation(
     vhdl_memory_byte_select: bool = False,
     validation_backing: str | None = None,
     strict_warning_waivers: Mapping[str, str] | None = None,
+    strict_define_reviews: Mapping[str, str] | None = None,
 ):
     """Compile and run the ProcessorCI wrapper signature simulation.
 
@@ -586,7 +586,8 @@ def validate_wrapper_simulation(
     rejected so its following macro identifier cannot bypass this guard.
     A caller ``-Wno-*`` waiver additionally needs an exact entry with a
     nonempty, per-run review reason in ``strict_warning_waivers``; an unused
-    entry fails closed. Compatibility does not use this review map.
+    entry fails closed. Caller define tokens require exact per-run reasons in
+    ``strict_define_reviews``. Compatibility does not use these review maps.
     For VHDL, strict supports only the VHDL-2008 default-library job without
     caller tool flags, library maps or generic overrides, and runs GHDL with
     ``--assert-level=error``. Compatibility retains its historical GHDL argv.
@@ -600,6 +601,16 @@ def validate_wrapper_simulation(
     if strict_warning_waivers is not None and not isinstance(strict_warning_waivers, Mapping):
         raise ValueError('strict_warning_waivers must map exact warning flags to reasons')
     warning_waivers = dict(strict_warning_waivers or {})
+    if strict_define_reviews is not None and not isinstance(strict_define_reviews, Mapping):
+        raise ValueError('strict_define_reviews must map exact define tokens to reasons')
+    define_reviews = dict(strict_define_reviews or {})
+    if define_reviews and simulation_mode != 'strict':
+        raise ValueError('strict_define_reviews require strict simulation_mode')
+    for flag, reason in define_reviews.items():
+        if (not isinstance(flag, str) or not isinstance(reason, str) or not reason.strip()
+                or not (re.fullmatch(r'-D[A-Za-z_][A-Za-z0-9_]*(?:=[^\s]*)?', flag)
+                        or re.fullmatch(r'\+define\+[A-Za-z_][A-Za-z0-9_]*(?:=[^\s+]*)?(?:\+[A-Za-z_][A-Za-z0-9_]*(?:=[^\s+]*)?)*', flag))):
+            raise ValueError('strict_define_reviews require exact define tokens and nonempty reasons')
     if warning_waivers and simulation_mode != 'strict':
         raise ValueError('strict_warning_waivers require strict simulation_mode')
     for flag, reason in warning_waivers.items():
@@ -610,7 +621,7 @@ def validate_wrapper_simulation(
     if simulation_mode == 'strict':
         caller_waivers = {
             flag for flags in (extra_flags, include_flags) for flag in (flags or ())
-            if isinstance(flag, str) and flag.startswith('-Wno-')
+            if isinstance(flag, str) and flag.startswith('-Wno-') and flag != '-Wno-fatal'
         }
         unreviewed = caller_waivers - warning_waivers.keys()
         unused = warning_waivers.keys() - caller_waivers
@@ -691,6 +702,14 @@ def validate_wrapper_simulation(
                         f'strict simulation_mode forbids {source_name} token '
                         f'{flag!r}: it defines {macro}'
                     )
+        caller_defines = {
+            flag for flags in (extra_flags, include_flags) for flag in (flags or ())
+            if isinstance(flag, str) and (flag.startswith('-D') or flag.startswith('+define+'))
+        }
+        if caller_defines != define_reviews.keys():
+            raise ValueError('strict caller defines require exact per-run reasons; '
+                             f'unreviewed={sorted(caller_defines - define_reviews.keys())!r}, '
+                             f'unused={sorted(define_reviews.keys() - caller_defines)!r}')
     if data_memory_width < 32 or data_memory_width % 32:
         raise ValueError('data_memory_width must be a positive multiple of 32')
     if is_vhdl and data_memory_width != 32:

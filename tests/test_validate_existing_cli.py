@@ -278,6 +278,8 @@ class ValidateRouteMockedTests(unittest.TestCase):
                     # the --flag=value form for such values.
                     '--extra-flag=-DA',
                     '--extra-flag=-DB',
+                    '--strict-define-review=-DA=selected test macro A',
+                    '--strict-define-review=-DB=selected test macro B',
                     '--second-memory',
                     '--memory-file', str(memory_file),
                     '--data-memory-file', str(data_file),
@@ -302,6 +304,8 @@ class ValidateRouteMockedTests(unittest.TestCase):
             self.assertEqual(kwargs['include_flags'],
                              [f'-I{os.path.abspath(str(inc_dir))}'])
             self.assertEqual(kwargs['extra_flags'], ['-DA', '-DB'])
+            self.assertEqual(kwargs['strict_define_reviews'],
+                             {'-DA': 'selected test macro A', '-DB': 'selected test macro B'})
             self.assertEqual(kwargs['wrapper_path'], os.path.abspath(str(wrapper)))
             self.assertEqual(kwargs['cpu_name'], 'synthetic_mock')
             self.assertIs(kwargs['is_vhdl'], False)

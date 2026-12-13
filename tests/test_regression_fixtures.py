@@ -454,6 +454,9 @@ class RegressionFixtureTests(unittest.TestCase):
                         '-Wno-UNUSEDSIGNAL': 'fixture input and memory address bits are unused',
                         '-Wno-CASEINCOMPLETE': 'fixture MASKED_STORE is selected only by its opt-in macro',
                     },
+                    strict_define_reviews={
+                        '-DSTRICT_ASSERT_SENTINEL': 'enables only the selected fixture assertion sentinel',
+                    },
                 )
 
         # Command policy: the compatibility command retains --no-assert (which

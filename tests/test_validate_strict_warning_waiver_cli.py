@@ -23,6 +23,31 @@ def invoke(wrapper: Path, *options: str):
 
 
 class StrictWarningWaiverCliTests(unittest.TestCase):
+    def test_exact_reviewed_define_routes_to_validator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper = Path(directory) / 'wrapper.sv'
+            wrapper.write_text('module processorci_top; endmodule\n')
+            with mock.patch.object(main, 'validate_wrapper_simulation',
+                                   return_value={'status': 'pass'}) as validator:
+                code, _, _ = invoke(wrapper, '--simulation-mode', 'strict',
+                                    '--extra-flag=-DTEST_MODE=1',
+                                    '--strict-define-review=-DTEST_MODE=1=selected fixture mode')
+                self.assertEqual(code, 0)
+                self.assertEqual(validator.call_args.kwargs['strict_define_reviews'],
+                                 {'-DTEST_MODE=1': 'selected fixture mode'})
+                validator.reset_mock()
+                for options in (
+                    ('--simulation-mode', 'strict', '--extra-flag=-DTEST_MODE=1'),
+                    ('--simulation-mode', 'strict', '--strict-define-review=-DTEST_MODE=1=unused'),
+                    ('--simulation-mode', 'strict', '--extra-flag=-DTEST_MODE=1',
+                     '--strict-define-review=-DTEST_MODE=1= '),
+                ):
+                    with self.subTest(options=options):
+                        code, _, error = invoke(wrapper, *options)
+                        self.assertEqual(code, 2)
+                        self.assertIn('strict-define-review', error)
+                validator.assert_not_called()
+
     def test_generation_strict_label_rejected_before_build(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch.object(main, "build_wrapper") as build:

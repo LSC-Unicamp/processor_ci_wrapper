@@ -212,6 +212,36 @@ class PerTestValidationTests(unittest.TestCase):
                 self.assertIsNot(call.kwargs["strict_warning_waivers"], reviews)
             self.assertEqual(reviews, {"-Wno-UNUSED": "selected fixture signal"})
 
+    def test_strict_define_review_preflights_and_forwards_per_case(self):
+        with tempfile.TemporaryDirectory(prefix='wrapper-per-test-defines-') as temp:
+            root = Path(temp)
+            image = root / 'image.hex'
+            image.write_bytes(b'00000013\n')
+            kwargs = dict(cpu_name='synthetic', files_list=[], include_flags=[],
+                          extra_flags=['-DSELECTED=1'], wrapper_path='wrapper.sv',
+                          build_dir=root / 'builds', simulation_mode='strict')
+            with mock.patch('core.per_test_validation.validate_wrapper_simulation') as validator:
+                with self.assertRaisesRegex(ValueError, 'strict caller defines'):
+                    run_per_test_validation((TestCase('one', image, 10, 20),), **kwargs)
+                validator.assert_not_called()
+                self.assertFalse((root / 'builds').exists())
+                with self.assertRaisesRegex(ValueError, 'forbids extra_flags token'):
+                    run_per_test_validation(
+                        (TestCase('one', image, 10, 20),),
+                        strict_define_reviews={'-DSYNTHESIS': 'claimed review'},
+                        **{**kwargs, 'extra_flags': ['-DSYNTHESIS']})
+                validator.assert_not_called()
+                self.assertFalse((root / 'builds').exists())
+                validator.return_value = {'status': 'pass'}
+                result = run_per_test_validation(
+                    (TestCase('one', image, 10, 20), TestCase('two', image, 10, 20)),
+                    strict_define_reviews={'-DSELECTED=1': 'selected source reviewed'}, **kwargs)
+            self.assertEqual(tuple(result), ('one', 'two'))
+            self.assertEqual(validator.call_count, 2)
+            for call in validator.call_args_list:
+                self.assertEqual(call.kwargs['strict_define_reviews'],
+                                 {'-DSELECTED=1': 'selected source reviewed'})
+
     def test_unreviewed_strict_waiver_fails_before_any_case_staging(self):
         with tempfile.TemporaryDirectory(prefix="wrapper-per-test-waiver-reject-") as temp:
             root = Path(temp)

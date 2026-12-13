@@ -239,6 +239,10 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
                 extra_flags=["--lint-only", "-DUSER_OPTION=1",
                              "+define+SYNTHESIS_EXTRA=1", "-Wno-UNUSED"],
                 strict_warning_waivers={"-Wno-UNUSED": "reviewed fixture unused signal"},
+                strict_define_reviews={
+                    "-DUSER_OPTION=1": "selected fixture option has no assertion effect",
+                    "+define+SYNTHESIS_EXTRA=1": "selected fixture ignores this distinct name",
+                },
             )
             cmd = run.call_args.args[0]
 
@@ -365,12 +369,47 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
                 for source in ("extra_flags", "include_flags"):
                     with self.subTest(token=token, source=source):
                         result, run = self._capture(
-                            paths, simulation_mode="strict", **{source: [token]}
+                            paths, simulation_mode="strict",
+                            strict_define_reviews={token: "reviewed test-only distinct macro"},
+                            **{source: [token]}
                         )
                         cmd = run.call_args.args[0]
                         self.assertEqual(result["status"], "compile_error")
                         self.assertEqual(result["command"], cmd)
                         self.assertIn(token, cmd)
+
+    def test_strict_requires_exact_review_for_caller_defines(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self._setup(Path(directory))
+            for source in ('extra_flags', 'include_flags'):
+                with self.subTest(source=source):
+                    build = Path(directory) / f'unreviewed-{source}'
+                    selected = {'include_flags': ['-DUNREVIEWED=1'] if source == 'include_flags' else [],
+                                'extra_flags': ['-DUNREVIEWED=1'] if source == 'extra_flags' else []}
+                    with mock.patch('core.hdl_process._run_capture') as run:
+                        with self.assertRaisesRegex(ValueError, 'strict caller defines'):
+                            validate_wrapper_simulation(
+                                'probe', [str(paths['source'])],
+                                **selected,
+                                wrapper_path=paths['wrapper'], build_dir=build,
+                                memory_file=paths['memory'], simulation_mode='strict',
+                            )
+                    run.assert_not_called()
+                    self.assertFalse(build.exists())
+            for reviews in ({'-DOTHER=1': 'unused'},
+                            {'-DUSER=1': ' '},
+                            {'-DUSER=1': 'reviewed', '-DBAD NAME': 'bad'}):
+                with self.subTest(reviews=reviews):
+                    with mock.patch('core.hdl_process._run_capture') as run:
+                        with self.assertRaises(ValueError):
+                            validate_wrapper_simulation(
+                                'probe', [str(paths['source'])], [],
+                                extra_flags=['-DUSER=1'], wrapper_path=paths['wrapper'],
+                                build_dir=Path(directory) / 'bad-reviews',
+                                memory_file=paths['memory'], simulation_mode='strict',
+                                strict_define_reviews=reviews,
+                            )
+                    run.assert_not_called()
 
     def test_strict_second_memory_define_still_appends(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -480,7 +519,8 @@ class SimulationModeCommandCaptureTests(unittest.TestCase):
 
             # Strict still appends one benign user define unchanged.
             strict_result, strict_run = self._capture(
-                paths, simulation_mode="strict", extra_flags=["-DUSER_OPTION=1"]
+                paths, simulation_mode="strict", extra_flags=["-DUSER_OPTION=1"],
+                strict_define_reviews={"-DUSER_OPTION=1": "reviewed test-only option"},
             )
             strict_cmd = strict_run.call_args.args[0]
             self.assertEqual(strict_result["status"], "compile_error")

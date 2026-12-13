@@ -10,7 +10,8 @@ from pathlib import Path
 import re
 from collections.abc import Mapping, Sequence
 
-from core.hdl_process import EXPECTED_SIGNATURE, validate_wrapper_simulation
+from core.hdl_process import (EXPECTED_SIGNATURE, _STRICT_FORBIDDEN_CALLER_TOKENS,
+                              _strict_forbidden_caller_define, validate_wrapper_simulation)
 from core.vhdl_response_oracle import VhdlAckEvent
 
 
@@ -44,6 +45,7 @@ def run_per_test_validation(
     is_vhdl: bool = False,
     simulation_mode: str = "compatibility",
     strict_warning_waivers: Mapping[str, str] | None = None,
+    strict_define_reviews: Mapping[str, str] | None = None,
     vhdl_work_library: str | None = None,
     vhdl_generics: dict[str, object] | None = None,
     vhdl_source_libraries: Sequence[str | None] | None = None,
@@ -57,6 +59,16 @@ def run_per_test_validation(
     if strict_warning_waivers is not None and not isinstance(strict_warning_waivers, Mapping):
         raise ValueError("strict_warning_waivers must map exact warning flags to reasons")
     warning_reviews = dict(strict_warning_waivers or {})
+    if strict_define_reviews is not None and not isinstance(strict_define_reviews, Mapping):
+        raise ValueError('strict_define_reviews must map exact define tokens to reasons')
+    define_reviews = dict(strict_define_reviews or {})
+    if define_reviews and simulation_mode != 'strict':
+        raise ValueError('strict_define_reviews require strict simulation_mode')
+    for flag, reason in define_reviews.items():
+        if (not isinstance(flag, str) or not isinstance(reason, str) or not reason.strip()
+                or not (re.fullmatch(r'-D[A-Za-z_][A-Za-z0-9_]*(?:=[^\s]*)?', flag)
+                        or re.fullmatch(r'\+define\+[A-Za-z_][A-Za-z0-9_]*(?:=[^\s+]*)?(?:\+[A-Za-z_][A-Za-z0-9_]*(?:=[^\s+]*)?)*', flag))):
+            raise ValueError('strict_define_reviews require exact define tokens and nonempty reasons')
     if warning_reviews and simulation_mode != "strict":
         raise ValueError("strict_warning_waivers require strict simulation_mode")
     for flag, reason in warning_reviews.items():
@@ -66,6 +78,16 @@ def run_per_test_validation(
                 not reason.strip()):
             raise ValueError("strict_warning_waivers require an exact -Wno-* flag and nonempty reason")
     if simulation_mode == "strict":
+        for source, flags in (('extra_flags', extra_flags), ('include_flags', include_flags)):
+            for flag in flags:
+                if flag in _STRICT_FORBIDDEN_CALLER_TOKENS or _strict_forbidden_caller_define(flag):
+                    raise ValueError(f'strict simulation_mode forbids {source} token {flag!r}')
+        caller_defines = {
+            flag for flags in (extra_flags, include_flags) for flag in flags
+            if isinstance(flag, str) and (flag.startswith('-D') or flag.startswith('+define+'))
+        }
+        if caller_defines != define_reviews.keys():
+            raise ValueError('strict caller defines require exact per-run reasons')
         caller_waivers = {
             flag for flags in (extra_flags, include_flags) for flag in flags
             if isinstance(flag, str) and flag.startswith("-Wno-")
@@ -171,6 +193,8 @@ def run_per_test_validation(
             simulation_mode=simulation_mode,
             **({"strict_warning_waivers": dict(warning_reviews)}
                if strict_warning_waivers is not None else {}),
+            **({"strict_define_reviews": dict(define_reviews)}
+               if strict_define_reviews is not None else {}),
             simulation_cycles=case.simulation_cycles,
             timeout=case.timeout,
             memory_file=instruction_path,

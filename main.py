@@ -1541,6 +1541,26 @@ def _run_validate_route(
         }
         if selected_waivers != set(strict_warning_waivers):
             parser.error('--strict-warning-waiver must match every caller -Wno-* flag exactly')
+    strict_define_reviews = {}
+    for assignment in args.strict_define_review or []:
+        flag, separator, reason = assignment.rpartition('=')
+        if (not separator or not reason.strip() or not (
+                re.fullmatch(r'-D[A-Za-z_][A-Za-z0-9_]*(?:=[^\s]*)?', flag)
+                or re.fullmatch(r'\+define\+[A-Za-z_][A-Za-z0-9_]*(?:=[^\s+]*)?(?:\+[A-Za-z_][A-Za-z0-9_]*(?:=[^\s+]*)?)*', flag))):
+            parser.error('--strict-define-review requires DEFINE_TOKEN=nonempty reason')
+        if flag in strict_define_reviews:
+            parser.error(f'duplicate --strict-define-review: {flag}')
+        strict_define_reviews[flag] = reason
+    if args.strict_define_review is not None:
+        if args.simulation_mode != 'strict' or is_vhdl:
+            parser.error('--strict-define-review requires strict SystemVerilog validation')
+    if args.simulation_mode == 'strict' and not is_vhdl:
+        selected_defines = {
+            flag for flag in args.extra_flag or []
+            if flag.startswith('-D') or flag.startswith('+define+')
+        }
+        if selected_defines != set(strict_define_reviews):
+            parser.error('--strict-define-review must match every caller define token exactly')
     if args.sv_dual_bundled_sink_contract:
         if is_vhdl or not args.second_memory:
             parser.error('--sv-dual-bundled-sink-contract requires an SV Dual wrapper and --second-memory')
@@ -1624,6 +1644,8 @@ def _run_validate_route(
         kwargs['vhdl_generics'] = vhdl_generics
     if args.strict_warning_waiver is not None:
         kwargs['strict_warning_waivers'] = strict_warning_waivers
+    if args.strict_define_review is not None:
+        kwargs['strict_define_reviews'] = strict_define_reviews
 
     logging.info(
         'Validating existing wrapper with the model-free validator; '
@@ -1895,6 +1917,14 @@ def main() -> None:
              'caller -Wno-WARNING flag; repeatable',
     )
     parser.add_argument(
+        '--strict-define-review',
+        action='append',
+        default=None,
+        metavar='DEFINE_TOKEN=REASON',
+        help='(--validate, strict SystemVerilog only) Review reason for one exact '
+             'caller -DNAME or +define+NAME token; repeatable',
+    )
+    parser.add_argument(
         '--second-memory',
         action='store_true',
         help='(--validate) Enable the second-memory harness define',
@@ -1999,6 +2029,8 @@ def main() -> None:
         parser.error('--report-contract-v1 applies only to --validate')
     if args.strict_warning_waiver is not None:
         parser.error('--strict-warning-waiver applies only to --validate')
+    if args.strict_define_review is not None:
+        parser.error('--strict-define-review applies only to --validate')
     if args.simulation_mode != 'compatibility':
         parser.error('--simulation-mode strict requires --validate; generation simulation uses compatibility')
 
