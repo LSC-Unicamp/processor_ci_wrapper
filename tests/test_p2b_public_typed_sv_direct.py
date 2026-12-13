@@ -147,6 +147,26 @@ def test_public_typed_direct_rejects_conflicting_route_before_config(tmp_path):
     assert not (tmp_path / 'output').exists()
 
 
+def test_public_typed_direct_rejects_include_before_observation(tmp_path, monkeypatch):
+    config_root, source_root, selection = _inputs(tmp_path)
+    output = tmp_path / 'output'
+    output.mkdir()
+    known_good = output / 'tiny.sv'
+    known_good.write_bytes(b'known good\n')
+    source = source_root / 'cpu.sv'
+    source_bytes = b'`include "untracked.vh"\n' + source.read_bytes()
+    source.write_bytes(source_bytes)
+    selected = replace(selection, expected_source_sha256=hashlib.sha256(source_bytes).hexdigest())
+
+    def unexpected_observation(*args, **kwargs):
+        raise AssertionError('Verilator observation must not start for an include-bearing source')
+
+    monkeypatch.setattr(main, 'render_checked_sv_instance', unexpected_observation)
+    with pytest.raises(ValueError, match='rejects include directives'):
+        _build(tmp_path, config_root, source_root, selected)
+    assert known_good.read_bytes() == b'known good\n'
+
+
 _RUNTIME_SOURCE = """`timescale 1ns / 1ps
 module tiny_wb_cpu (
     input logic clk_i, input logic rst_i,

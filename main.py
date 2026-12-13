@@ -827,7 +827,10 @@ def _build_typed_sv_direct_wrapper(
     if (not source.is_relative_to(source_root) or not source.is_file() or
             selected_source.is_symlink()):
         raise ValueError('typed_sv_direct source must be a regular file inside the source root')
-    if hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256:
+    source_bytes = source.read_bytes()
+    if re.search(rb'`[ \t]*include\b', source_bytes, re.IGNORECASE):
+        raise ValueError('typed_sv_direct rejects include directives in its one-file profile')
+    if hashlib.sha256(source_bytes).hexdigest() != selection.expected_source_sha256:
         raise ValueError('typed_sv_direct source SHA-256 pin mismatch')
 
     output_dir = Path(output).resolve()
