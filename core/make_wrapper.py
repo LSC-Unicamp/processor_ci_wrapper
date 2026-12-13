@@ -71,6 +71,12 @@ AXI4_CORE_FEEDBACK_WIDTHS = {
 AXI4_DATA_FEEDBACK_WIDTHS = {
     'DATA_' + name: width for name, width in AXI4_CORE_FEEDBACK_WIDTHS.items()
 }
+AXI4_VHDL_DUAL_FORWARD_WIDTHS = {
+    'AXI_AWID': 4, 'AXI_AWADDR': 32, 'AXI_AWVALID': 1,
+    'AXI_WDATA': 32, 'AXI_WSTRB': 4, 'AXI_WVALID': 1,
+    'AXI_BREADY': 1, 'AXI_ARID': 4, 'AXI_ARADDR': 32,
+    'AXI_ARVALID': 1, 'AXI_RREADY': 1,
+}
 AXI4LITE_VHDL_DUAL_FORWARD_WIDTHS = {
     'AWADDR': 32, 'AWPROT': 3, 'AWVALID': 1,
     'WDATA': 32, 'WSTRB': 4, 'WVALID': 1, 'BREADY': 1,
@@ -918,10 +924,10 @@ def generate_instance_vhdl(
                           else 'VHDL AXI-Lite core')
         if not use_adapter or not isinstance(mapping, dict):
             raise ValueError(f'{feedback_label} feedback requires an adapter and a mapping')
-        if axi4_core_feedback and second_memory:
-            raise ValueError('VHDL simple AXI4 feedback supports core-only')
         feedback_widths = (dict(AXI4_CORE_FEEDBACK_WIDTHS) if axi4_core_feedback
                            else dict(AXI4LITE_CORE_FEEDBACK_WIDTHS))
+        if second_memory and axi4_core_feedback:
+            feedback_widths.update(AXI4_DATA_FEEDBACK_WIDTHS)
         if second_memory and axi4lite_core_feedback:
             feedback_widths.update(AXI4LITE_DATA_FEEDBACK_WIDTHS)
         for signal, expected_width in feedback_widths.items():
@@ -989,9 +995,46 @@ def generate_instance_vhdl(
                             f'VHDL AXI-Lite dual requires {signal} width {expected_width} '
                             'with a resolved std_logic type'
                         )
+        if second_memory and axi4_core_feedback:
+            for signal in ('clk_i', 'rst_ni'):
+                matches = [(direction, type_str.strip()) for direction, name, _, type_str
+                           in ports if name.casefold() == signal]
+                if len(matches) != 1 or matches[0][0] != 'in' or (
+                        re.fullmatch('std_logic', matches[0][1], re.IGNORECASE) is None):
+                    raise ValueError(f'VHDL simple AXI4 Dual requires one {signal} input std_logic')
+            for prefix in ('', 'DATA_'):
+                for name, expected_width in AXI4_VHDL_DUAL_FORWARD_WIDTHS.items():
+                    signal = prefix + name
+                    if mapping.get(signal) != signal:
+                        raise ValueError(f'VHDL simple AXI4 Dual requires {signal} mapped to itself')
+                    if sum(isinstance(value, str) and value.casefold() == signal.casefold()
+                           for value in mapping.values()) != 1:
+                        raise ValueError(f'VHDL simple AXI4 Dual has ambiguous mapping for {signal}')
+                    matches = [(direction, type_str.strip()) for direction, port, _, type_str
+                               in ports if port.casefold() == signal.casefold()]
+                    if len(matches) != 1 or matches[0][0] != 'out':
+                        raise ValueError(f'VHDL simple AXI4 Dual requires one output port {signal}')
+                    type_str = matches[0][1]
+                    if expected_width == 1:
+                        width_ok = re.fullmatch('std_logic', type_str, re.IGNORECASE) is not None
+                    else:
+                        bounds = re.fullmatch(
+                            r'std_logic_vector\s*\(\s*(\d+)\s+downto\s*(\d+)\s*\)',
+                            type_str, re.IGNORECASE,
+                        )
+                        width_ok = bool(bounds and int(bounds.group(1)) == expected_width - 1
+                                        and int(bounds.group(2)) == 0)
+                    if not width_ok:
+                        raise ValueError(
+                            f'VHDL simple AXI4 Dual requires {signal} width {expected_width} '
+                            'with a resolved std_logic type')
     
     feedback_port_names = ({name.casefold(): name for name in feedback_widths}
                            if axi4lite_core_feedback or axi4_core_feedback else {})
+    selected_forward_port_names = (
+        {(prefix + name).casefold(): prefix + name
+         for prefix in ('', 'DATA_') for name in AXI4_VHDL_DUAL_FORWARD_WIDTHS}
+        if second_memory and axi4_core_feedback else {})
 
     # Apply same signal mapping logic as Verilog
     controller_signals_non_open = dict(CONTROLLER_SIGNALS_NON_OPEN)
@@ -1153,6 +1196,8 @@ def generate_instance_vhdl(
             conn = 'rst_core'
         elif port.casefold() in feedback_port_names:
             conn = feedback_port_names[port.casefold()]
+        elif port.casefold() in selected_forward_port_names:
+            conn = selected_forward_port_names[port.casefold()]
         elif port in expression_port_bridges:
             conn = expression_port_bridges[port]
         elif port in processor_to_wrapper:
@@ -1272,8 +1317,8 @@ def generate_wrapper(
         raise ValueError('decoupled_write_opt_in requires AXI-Lite')
     if type(accepted_handshake_opt_in) is not bool or (
             accepted_handshake_opt_in and
-            (bus_type != 'AXI' or (is_vhdl and second_memory))):
-        raise ValueError('accepted_handshake_opt_in requires SV AXI Single/Dual or VHDL AXI core-only')
+            bus_type != 'AXI'):
+        raise ValueError('accepted_handshake_opt_in requires SV or VHDL AXI')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1296,18 +1341,47 @@ def generate_wrapper(
             if second_memory:
                 adapter += '\n' + axi4_data_adapter_vhd
             if accepted_handshake_opt_in:
-                marker = 'u_axi4_to_wishbone_simple :'
-                if adapter.count(marker) != 1:
-                    raise ValueError('VHDL simple AXI4 core instance boundary changed')
-                adapter_declarations, _, adapter_instance = adapter.partition(marker)
-                adapter = marker + adapter_instance
-                old = '    ID_WIDTH   => 4\n  )\n  port map ('
-                new = ('    ID_WIDTH   => 4,\n'
-                       '    ACCEPTED_HANDSHAKE_OPT_IN => true\n'
-                       '  )\n  port map (')
-                if adapter.count(old) != 1:
-                    raise ValueError('VHDL simple AXI4 generic boundary changed')
-                adapter = adapter.replace(old, new, 1)
+                def selected_axi4_instance(source: str, marker: str,
+                                           role: str) -> tuple[str, str]:
+                    declarations, boundary, instance = source.partition(marker)
+                    if not boundary or source.count(marker) != 1:
+                        raise ValueError(f'VHDL simple AXI4 {role} instance boundary changed')
+                    old = '    ID_WIDTH   => 4\n  )\n  port map ('
+                    new = ('    ID_WIDTH   => 4,\n'
+                           '    ACCEPTED_HANDSHAKE_OPT_IN => true\n'
+                           '  )\n  port map (')
+                    if instance.count(old) != 1:
+                        raise ValueError(f'VHDL simple AXI4 {role} generic boundary changed')
+                    instance = boundary + instance.replace(old, new, 1)
+                    wishbone = (
+                        {'WB_CYC': 'core_cyc', 'WB_STB': 'core_stb',
+                         'WB_WE': 'core_we', 'WB_ADDR': 'core_addr',
+                         'WB_WDATA': 'core_data_out', 'WB_SEL': 'core_sel',
+                         'WB_RDATA': 'core_data_in', 'WB_ACK': 'core_ack'}
+                        if role == 'core' else
+                        {'WB_CYC': 'data_mem_cyc', 'WB_STB': 'data_mem_stb',
+                         'WB_WE': 'data_mem_we', 'WB_ADDR': 'data_mem_addr',
+                         'WB_WDATA': 'data_mem_data_out', 'WB_SEL': 'data_mem_sel',
+                         'WB_RDATA': 'data_mem_data_in', 'WB_ACK': 'data_mem_ack'}
+                    )
+                    for port, signal in wishbone.items():
+                        if (len(re.findall(rf'\b{port}\s*=>', instance)) != 1 or
+                                len(re.findall(rf'\b{port}\s*=>\s*{signal}\b',
+                                               instance)) != 1):
+                            raise ValueError(f'VHDL simple AXI4 {role} {port} binding changed')
+                    return declarations, instance
+
+                core_declarations, core_instance = selected_axi4_instance(
+                    axi4_adapter_vhd, 'u_axi4_to_wishbone_simple :', 'core')
+                if second_memory:
+                    data_declarations, data_instance = selected_axi4_instance(
+                        axi4_data_adapter_vhd, 'u_data_axi4_to_wishbone_simple :',
+                        'data')
+                    adapter_declarations = core_declarations + '\n' + data_declarations
+                    adapter = core_instance + '\n' + data_instance
+                else:
+                    adapter_declarations = core_declarations
+                    adapter = core_instance
         elif bus_type == 'AXI-Lite':
             adapter = axi4_lite_adapter_vhd
             if second_memory:

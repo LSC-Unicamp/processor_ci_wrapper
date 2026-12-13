@@ -18,8 +18,8 @@ from test_p4a_axi4lite_public_vhdl_core_active import BENCH as LITE_BENCH
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "36af303f61ff0552a2e0a3c678f8fe9101c278e2a05c8f339afe6834a26d097b",
-    "core/make_wrapper.py": "f90e1973ed4f89c438ae1f7b62ab425fbf8c555afec510c1a8b053dfc91aee5d",
+    "main.py": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653",
+    "core/make_wrapper.py": "00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
     "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
@@ -147,9 +147,7 @@ def test_public_vhdl_selection_and_feedback(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("interface,reason", (
     ({"bus_type": "AXI-Lite", "memory_interface": "Single",
-      "accepted_handshake_opt_in": True}, "requires SV AXI Single"),
-    ({"bus_type": "AXI", "memory_interface": "Dual",
-      "accepted_handshake_opt_in": True}, "requires SV AXI Single"),
+      "accepted_handshake_opt_in": True}, "requires SV or VHDL AXI Single or Dual"),
     ({"bus_type": "AXI", "accepted_handshake_opt_in": True}, "complete authored"),
     ({"bus_type": "AXI", "memory_interface": "Single",
       "accepted_handshake_opt_in": 1}, "JSON Boolean"),
@@ -188,11 +186,11 @@ def test_vhdl_flag_location_and_route_reject_before_staging(tmp_path: Path) -> N
                                      "accepted_handshake_opt_in": True}}, False, True)
     with pytest.raises(ValueError, match="unsupported for overlay or typed"):
         main._preflight_accepted_handshake_opt_in(base, False, False)
-    with pytest.raises(ValueError, match="VHDL AXI core-only"):
-        from core.make_wrapper import generate_wrapper
-        generate_wrapper("fixture", ("", "", "", "", ""), "AXI", True,
-                         str(tmp_path), is_vhdl=True,
-                         accepted_handshake_opt_in=True)
+    from core.make_wrapper import generate_wrapper
+    generate_wrapper("fixture", ("", "", "", "", ""), "AXI", True,
+                     str(tmp_path), is_vhdl=True,
+                     accepted_handshake_opt_in=True)
+    assert "ACCEPTED_HANDSHAKE_OPT_IN => true" in (tmp_path / "fixture.vhd").read_text()
 
 
 def test_public_vhdl_accepted_handshake_once(tmp_path: Path) -> None:

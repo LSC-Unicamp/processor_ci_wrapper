@@ -515,7 +515,7 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
 def _preflight_accepted_handshake_opt_in(config_data: dict,
                                          override_hdl_type: bool,
                                          generated_route: bool) -> bool:
-    """Select bounded generated SV AXI Single/Dual or VHDL AXI Single."""
+    """Select bounded generated SV/VHDL AXI Single/Dual adapters."""
     key = 'accepted_handshake_opt_in'
     if key in config_data:
         raise ValueError(f'{key} must be inside the selected interface')
@@ -535,13 +535,39 @@ def _preflight_accepted_handshake_opt_in(config_data: dict,
         raise ValueError(f'{key} requires complete authored interface metadata')
     if (selected['bus_type'] != 'AXI' or
             selected['memory_interface'] not in ('Single', 'Dual') or
-            (is_vhdl and selected['memory_interface'] != 'Single') or
             override_hdl_type):
         raise ValueError(
-            f'{key} requires SV AXI Single or Dual, or VHDL AXI Single without HDL override')
+            f'{key} requires SV or VHDL AXI Single or Dual without HDL override')
     if not generated_route:
         raise ValueError(f'{key} is unsupported for overlay or typed routes')
     return value
+
+
+def _preflight_vhdl_axi4_dual_source(config_data: dict, processor_path: str,
+                                      selected: bool) -> None:
+    """Require the exact bundled VHDL adapter in a selected Dual compile set."""
+    if not selected or _strict_preflight_output_is_vhdl(config_data, False) is False:
+        return
+    interface = config_data.get('interface')
+    if not isinstance(interface, dict) or interface.get('memory_interface') != 'Dual':
+        return
+    adapter = Path(__file__).resolve().parent / 'internal/axi4_to_wishbone.vhd'
+    pinned_sha = 'b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c'
+    if adapter.is_symlink() or not adapter.is_file() or (
+            hashlib.sha256(adapter.read_bytes()).hexdigest() != pinned_sha):
+        raise ValueError('selected VHDL AXI Dual adapter source changed')
+    root = Path(processor_path).resolve()
+    paths = []
+    for entry in config_data.get('files') or config_data.get('sim_files') or ():
+        raw, _library = _legacy_source_entry(entry)
+        path = Path(raw)
+        if not path.is_absolute():
+            path = root / path
+        if path.is_symlink():
+            raise ValueError('selected VHDL AXI Dual source symlink is unsupported')
+        paths.append(path.resolve())
+    if paths.count(adapter.resolve()) != 1:
+        raise ValueError('selected VHDL AXI Dual requires exactly one pinned adapter source')
 
 
 def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
@@ -701,6 +727,8 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    _preflight_vhdl_axi4_dual_source(
+        config_data, processor_path, accepted_handshake_opt_in)
     t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(
         config_data, processor, processor_path, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None

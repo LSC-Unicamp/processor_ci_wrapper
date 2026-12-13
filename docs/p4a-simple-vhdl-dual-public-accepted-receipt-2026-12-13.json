@@ -1,0 +1,57 @@
+{
+  "source_pins": {
+    "main.py": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653",
+    "core/make_wrapper.py": "00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "internal/axi4_to_wishbone.vhd": "b61b95769115229dafab953d4ffa0e09ceafa6059b9c2d62d8efb920a991609c",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "a9c0bf5c29795bad471c4832c1ddccf57d03060ba71395f8037e972a06db8370"
+  },
+  "core_sha256": "d1e70018f71682697fb25ce0fe375316ab9f32544ac5a160c98ffbdb8b6ea85f",
+  "wrapper_sha256": "1d4a4c869ef11613e1429c4e1bb7998a611ff95c52cb9617b47b5c08967afe4a",
+  "bench_sha256": "9a8c964a9c5b84845429b23a85af958e69727fbdd6ace3f261517af2626a1d24",
+  "stages": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "/tmp/wrapper-p4a-vhdl-dual-public-accepted/internal/axi4_to_wishbone.vhd",
+        "/tmp/wrapper-p4a-vhdl-dual-public-accepted-run/test_vhdl_dual_generated_delay0/selected/source/fixture_core.vhd",
+        "/tmp/wrapper-p4a-vhdl-dual-public-accepted-run/test_vhdl_dual_generated_delay0/selected/output/fixture.vhd",
+        "/tmp/wrapper-p4a-vhdl-dual-public-accepted-run/test_vhdl_dual_generated_delay0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7812",
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=8984",
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "tb",
+        "--assert-level=error",
+        "--stop-time=410ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.03 peak_rss_kib=12804",
+      "stdout": "/tmp/wrapper-p4a-vhdl-dual-public-accepted-run/test_vhdl_dual_generated_delay0/selected/source/fixture_core.vhd:139:13:@225ns:(report note): PROCESSOR_AXI_DONE aw=1 w=1 b=1 ar=1 r=1\n/tmp/wrapper-p4a-vhdl-dual-public-accepted-run/test_vhdl_dual_generated_delay0/selected/source/fixture_core.vhd:225:13:@235ns:(report note): PROCESSOR_DATA_DONE aw=1 w=1 b=1 ar=1 r=1\n/tmp/wrapper-p4a-vhdl-dual-public-accepted-run/test_vhdl_dual_generated_delay0/tb.vhd:137:5:@390ns:(report note): PUBLIC_VHDL_DUAL_AXI_ACCEPTED_PASS core=2/2 data=2/2\nsimulation finished @390ns\n",
+      "stderr": ""
+    }
+  ],
+  "scratch_bytes": 32465
+}

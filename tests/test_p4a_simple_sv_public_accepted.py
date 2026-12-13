@@ -17,8 +17,8 @@ from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE, BENCH
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
 PINS = {
-    'main.py': '36af303f61ff0552a2e0a3c678f8fe9101c278e2a05c8f339afe6834a26d097b',
-    'core/make_wrapper.py': 'f90e1973ed4f89c438ae1f7b62ab425fbf8c555afec510c1a8b053dfc91aee5d',
+    'main.py': '0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653',
+    'core/make_wrapper.py': '00a13757e4be25a0f3911df3e887a589149ce0278762bce5fab25365c4bbda1e',
     'internal/axi4_to_wishbone.sv': '2be27a74afcb64d0a150ff35c9b649f64c1219aa7a92dcbbb233d0516779c5e6',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
         '08ecb194e28dd1a307a1436d2b6d67477051dbf6b9ef4eadb7f6a8dd6102f719',
@@ -97,7 +97,7 @@ def test_source_selection_and_feedback_preflight(tmp_path: Path):
             'interface': {'bus_type': 'AXI', 'memory_interface': 'Single'}}
     for interface, reason in (
         ({'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
-          'accepted_handshake_opt_in': True}, 'requires SV AXI Single or Dual'),
+          'accepted_handshake_opt_in': True}, 'requires SV or VHDL AXI Single or Dual'),
         ({'bus_type': 'AXI', 'accepted_handshake_opt_in': True},
          'complete authored interface'),
         ({'bus_type': 'AXI', 'memory_interface': 'Single',
@@ -120,7 +120,7 @@ def test_source_selection_and_feedback_preflight(tmp_path: Path):
         {**base, 'files': ['core.vhd'],
          'interface': {**base['interface'], 'accepted_handshake_opt_in': True}},
         False, True)
-    with pytest.raises(ValueError, match='requires SV AXI Single or Dual'):
+    with pytest.raises(ValueError, match='requires SV or VHDL AXI Single or Dual'):
         main._preflight_accepted_handshake_opt_in(
             {**base, 'interface': {**base['interface'],
                                    'accepted_handshake_opt_in': True}}, True, True)
