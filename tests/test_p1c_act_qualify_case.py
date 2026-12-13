@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_act_qualify_case import main, qualify, run_live_isw  # noqa: E402
+from p1c_act_qualify_case import main, qualify, run_live_isw, run_candidate  # noqa: E402
 from p1c_act_t04_saved_oracle import compare_all_load_results, compare_body_loads  # noqa: E402
 
 
@@ -219,3 +219,96 @@ def test_t04_independent_plan_rejects_self_consistent_wrong_load(tmp_path):
     mutant = tmp_path / 'self-consistent-wrong-load.json.gz'
     mutant.write_bytes(gzip.compress((json.dumps(changed, sort_keys=True) + '\n').encode(), mtime=0))
     assert qualify('I-lw-00', mutant)['status_level'] == 'failed'
+
+
+def test_candidate_same_invocation_keeps_saved_mode_and_job_pins(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+    source = ROOT / 'docs' / RECEIPTS['I-sw-00']
+    stdout = ROOT / 'docs/p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.stdout.gz'
+    candidate = tmp_path / 'candidate.json.gz'
+
+    def capture(argv, source_root):
+        candidate.write_bytes(source.read_bytes())
+        candidate.with_suffix('.stdout.gz').write_bytes(stdout.read_bytes())
+        return CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', capture)
+    result = run_candidate('I-sw-00', candidate, wait_profile='seeded')
+    assert result['status_level'] == 'directed', result
+    assert result['qualification_mode'] == 'candidate_same_invocation'
+    assert result['selected_gate'] == 'T08'
+    assert result['seeded_comparison']['passed']
+    assert qualify('I-sw-00', source)['status_level'] == 'directed'
+
+    altered = tmp_path / 'changed.json.gz'
+
+    def changed_job(argv, source_root):
+        record = json.loads(gzip.decompress(source.read_bytes()))
+        record['private_top_sha256'] = '0' * 64
+        altered.write_bytes(gzip.compress((json.dumps(record, sort_keys=True) + '\n').encode(), mtime=0))
+        altered.with_suffix('.stdout.gz').write_bytes(stdout.read_bytes())
+        return CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', changed_job)
+    failed = run_candidate('I-sw-00', altered, wait_profile='seeded')
+    assert failed['status_level'] == 'failed'
+    assert failed['first_failure']['path'] == 'candidate.private_harness'
+    assert run_candidate('I-add-00', tmp_path / 'unsupported.json.gz')['status_level'] == 'unsupported'
+
+
+def test_candidate_t02_rejects_changed_image_backed_core_ack(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+    source = ROOT / 'docs' / RECEIPTS['I-sw-00']
+    stdout = ROOT / 'docs/p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.stdout.gz'
+    receipt = tmp_path / 'wrong-fetch.json.gz'
+
+    def capture(argv, source_root):
+        record = json.loads(gzip.decompress(source.read_bytes()))
+        raw = gzip.decompress(stdout.read_bytes()).decode()
+        line = next(row for row in raw.splitlines() if row.startswith('CORE_EDGE:'))
+        fields = line.split(',')
+        fields[-1] = f'{int(fields[-1], 16) ^ 1:08x}'
+        altered = raw.replace(line, ','.join(fields), 1).encode()
+        record['stdout_sha256'] = hashlib.sha256(altered).hexdigest()
+        receipt.write_bytes(gzip.compress((json.dumps(record, sort_keys=True) + '\n').encode(), mtime=0))
+        receipt.with_suffix('.stdout.gz').write_bytes(gzip.compress(altered, mtime=0))
+        return CompletedProcess(argv, 0, '', '')
+
+    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', capture)
+    result = run_candidate('I-sw-00', receipt, wait_profile='seeded')
+    assert result['status_level'] == 'failed'
+    assert result['first_failure']['path'] == 'candidate.t02_fetch_retire'
+
+
+def test_candidate_oracles_waive_only_same_run_receipt_hash(tmp_path):
+    for name, profile in (('I-beq-00', 'corrected-map'),
+                          ('I-sh-00', 'corrected-map'),
+                          ('I-lbu-00', 'subword')):
+        source = ROOT / 'docs' / f'p1c-act-{name}-{profile}-2026-12-13.json.gz'
+        record = json.loads(gzip.decompress(source.read_bytes()))
+        changed = tmp_path / f'{name}.json.gz'
+        changed.write_bytes(gzip.compress(json.dumps(record, indent=1).encode(), mtime=0))
+        assert qualify(name, changed)['status_level'] == 'failed'
+        raw = (ROOT / 'docs' /
+               f'p1c-act-{name}-{profile}-2026-12-13.json.stdout.gz')
+        admitted = qualify(name, changed, _generated_here=True, _same_run_stdout=raw)
+        assert admitted['status_level'] == 'directed', (name, admitted)
+
+
+def test_candidate_keeps_corrected_legacy_lb_nonpass_visible(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+    source = ROOT / 'docs/p1c-act-I-lb-00-subword-2026-12-13.json.gz'
+    stdout = ROOT / 'docs/p1c-act-I-lb-00-subword-2026-12-13.json.stdout.gz'
+    candidate = tmp_path / 'lb.json.gz'
+
+    def capture(argv, source_root):
+        candidate.write_bytes(source.read_bytes())
+        candidate.with_suffix('.stdout.gz').write_bytes(stdout.read_bytes())
+        return CompletedProcess(argv, 1, '', '')
+
+    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', capture)
+    result = run_candidate('I-lb-00', candidate)
+    assert result['status_level'] == 'directed', result
+    assert result['raw_capture_status'] == 'captured_nonpass'
+    assert result['capture']['legacy_comparator_nonpass'] is True
+    assert result['t02_fetch_retire']['configured_boot_base'] == 0

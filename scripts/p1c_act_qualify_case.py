@@ -12,16 +12,21 @@ from pathlib import Path
 
 from p1c_act_isw_case_oracle import assess as assess_isw
 from p1c_act_isw_sail_body import compare_body as compare_isw_body
+from p1c_act_wait_schedule import parse_wait_samples, verify_wait_samples
+from p1c_act_seeded_compare import compare_seeded, data_without_tick
+from p1c_act_t02_fetch_oracle import verify_fetch_retire
 from p1c_act_subword_oracle import compare_subword_loads, parse_retload
 from p1c_act_t04_saved_oracle import (compare_body_loads, compare_all_load_results,
                                       compare_final_gpr, parse_body_loads)
 from p1c_act_t05_cv_trap_context import compare_trap_context
+import p1c_cv32e40s_act_breadth as act_runner
 from p1c_act_t05_sail_store_plan import (compare_saved, elf_load_segments,
                                           parse_trace)
 from p1c_act_execution_oracle_audit import selected_signature_write_bytes
 from p1c_cv32e40s_act_breadth import (compare_reference_image,
                                        compare_retired_writes, preflight as act_preflight,
                                        SUBWORD_MANIFEST, SUBWORD_SHA256)
+from p1c_cv32e40s_act_breadth import passive as act_passive
 from p1c_act_memory_map import replay_data_writes
 from p1c_t06_sail_body_oracle import image_from_package
 from p1c_t06_sail_body_oracle import assess as assess_t06
@@ -47,6 +52,8 @@ DEFAULT_TESTS_ROOT = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')
 DEFAULT_BENCH_ROOT = Path('/tmp/rv-bench-p1c-act-breadth')
 LIVE_ISW_REFERENCE = 'p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.gz'
 LIVE_ISW_REFERENCE_SHA256 = 'dbd38778d81c20facf48c627795bcd2addd7fca25f1240db2fbdacecb17516bd'
+RUNNER_SHA256 = '2a87771438f0373d120da50fc11fa8aba4e80408c8a9343d2b171fc8c5efce8a'
+WAIT_PROFILES = ('fixed1', 'fixed2', 'fixed5', 'seeded', 'seeded_alt')
 T05_PLAN_SHA256 = '5ddefbc4fe5ee5a1fcc9f5e2d96d53df6c36f71c87bc4cfabf865fc9a91b06d3'
 T05_RECEIPT_SHA256 = {
     'I-sb-00': '7b78be18a9edd5ae4bde509c290c863d0d5e1ca60e90bdbace44562d9fd0bb8d',
@@ -98,7 +105,7 @@ def _t05_failure(name: str, raw_status: str | None, path: str, reason: object) -
 
 def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
                 package_bytes: bytes, assembly_bytes: bytes, sail_bytes: bytes, tests_root: Path,
-                source_root: Path) -> dict:
+                source_root: Path, *, generated_here: bool = False) -> dict:
     raw_status = receipt.get('status')
     if _sha(assembly_bytes) != T05_ASSEMBLY_SHA256[name]:
         return _t05_failure(name, raw_status, 'inputs.assembly', 'ACT assembly source changed')
@@ -145,10 +152,12 @@ def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
                 manifest['wrapper_sha256']
             or receipt['source_pins'].get('core_revision') != manifest['core_revision']):
         return _t05_failure(name, raw_status, 'receipt.identity', 'source or case identity differs')
-    if (raw_status != T05_RAW_STATUS[name] or receipt.get('validator_status') != 'pass'
+    if ((not generated_here and raw_status != T05_RAW_STATUS[name])
+            or (generated_here and raw_status not in ('captured_completion', 'captured_nonpass'))
+            or receipt.get('validator_status') != 'pass'
             or any(command.get('returncode') != 0 for command in receipt['commands'])):
         return _t05_failure(name, raw_status, 'receipt.execution', 'raw run status differs')
-    if name == 'I-sb-00':
+    if name == 'I-sb-00' and raw_status == 'captured_nonpass':
         prior = receipt.get('retired_write_comparison', {}).get('first_mismatch')
         if not isinstance(prior, dict) or prior.get('index') != 101:
             return _t05_failure(name, raw_status, 'receipt.historical_mismatch',
@@ -186,7 +195,7 @@ def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
                  edge['address'] == case['tohost'] and edge['mask'] == 15 and
                  edge['wdata'] == 1]) != 1):
         return _t05_failure(name, raw_status, 'receipt.tohost', 'terminal state differs')
-    if _sha(receipt_bytes) != T05_RECEIPT_SHA256[name]:
+    if not generated_here and _sha(receipt_bytes) != T05_RECEIPT_SHA256[name]:
         return _t05_failure(name, raw_status, 'receipt.sha256', 'saved raw receipt changed')
     return {'schema': 'p1c-act-t05-saved-result/v1', 'status': 'directed_saved',
             'first_mismatch': None, 'raw_capture_status': raw_status,
@@ -198,19 +207,23 @@ def _assess_t05(name: str, receipt: dict, receipt_bytes: bytes, manifest: dict,
 
 
 def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Path,
-                tests_root: Path, bench_root: Path) -> dict:
+                tests_root: Path, bench_root: Path, *, generated_here: bool = False,
+                stdout_path: Path | None = None) -> dict:
     """Recheck one exact saved subword capture against source and raw load rows."""
     def fail(path: str, reason: str) -> dict:
         return {'status': 'failed', 'raw_capture_status': receipt.get('status'),
                 'first_mismatch': {'path': path, 'reason': reason}}
 
     expected_receipt, expected_stdout = T04_RECEIPTS[name]
-    if _sha(receipt_bytes) != expected_receipt:
+    if not generated_here and _sha(receipt_bytes) != expected_receipt:
         return fail('receipt.sha256', 'saved subword receipt changed')
     profile = 'corrected-map' if name == 'I-lw-00' else 'subword'
-    stdout = source_root / 'docs' / f'p1c-act-{name}-{profile}-2026-12-13.json.stdout.gz'
+    stdout = (stdout_path if generated_here else source_root / 'docs' /
+              f'p1c-act-{name}-{profile}-2026-12-13.json.stdout.gz')
+    if stdout is None:
+        return fail('receipt.stdout', 'same-run stdout missing')
     raw_bytes = stdout.read_bytes()
-    if _sha(raw_bytes) != expected_stdout:
+    if not generated_here and _sha(raw_bytes) != expected_stdout:
         return fail('receipt.stdout_sha256', 'saved raw stdout changed')
     raw = gzip.decompress(raw_bytes).decode()
     if _sha(raw.encode()) != receipt.get('stdout_sha256'):
@@ -256,7 +269,8 @@ def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Pat
             or any(command['returncode'] != 0 for command in receipt['commands'])):
         return fail('receipt.identity', 'selected source or case identity differs')
     expected_status = 'captured_nonpass' if name == 'I-lb-00' else 'captured_completion'
-    if receipt.get('status') != expected_status:
+    if (not generated_here and receipt.get('status') != expected_status) or (
+            generated_here and receipt.get('status') not in ('captured_completion', 'captured_nonpass')):
         return fail('receipt.raw_status', 'historical raw status differs')
     load = (compare_all_load_results(receipt['retired'], receipt['response_edges']['data'])
             if name == 'I-lw-00' else
@@ -293,7 +307,7 @@ def _assess_t04(name: str, receipt: dict, receipt_bytes: bytes, source_root: Pat
     if receipt['terminal_bound_snapshot']['tohost_word'] != '00000001':
         return fail('receipt.tohost', 'terminal state differs')
     return {'status': 'directed_saved', 'first_mismatch': None,
-            'raw_capture_status': expected_status, 'load_result_replay': load,
+            'raw_capture_status': receipt['status'], 'load_result_replay': load,
             'independent_sail_body_loads': body, 'terminal_gpr': gpr,
             'retired_write_replay': writes, 'core_responses': len(receipt['response_edges']['core']),
             'data_responses': len(receipt['response_edges']['data']),
@@ -305,7 +319,7 @@ def _normalized_commands(receipt: dict) -> list[dict]:
     if len(rows) != 2 or rows[0]['cwd'] != rows[1]['cwd']:
         raise ValueError('expected one shared build directory')
     work = str(Path(rows[0]['cwd']).parent)
-    if not work.startswith('/tmp/p1c-act-I-sw-00-'):
+    if not work.startswith(f'/tmp/p1c-act-{receipt["case"]}-'):
         raise ValueError('unexpected ACT build root')
     return [{'argv': [part.replace(work, '<WORK>') for part in row['argv']],
              'cwd': row['cwd'].replace(work, '<WORK>'),
@@ -331,8 +345,70 @@ def _live_isw_job_check(receipt: dict, source_root: Path) -> dict | None:
     return None
 
 
+def _candidate_job_check(name: str, receipt: dict, stdout_path: Path,
+                         bench_root: Path, source_root: Path,
+                         wait_profile: str | None) -> dict | None:
+    """Reconstruct the pinned runner's selected harness and effective job."""
+    def mismatch(path: str) -> dict:
+        return {'path': path, 'reason': 'same-run selected job differs from pinned source contract'}
+
+    if _sha((source_root / 'scripts/p1c_cv32e40s_act_breadth.py').read_bytes()) != RUNNER_SHA256:
+        return mismatch('candidate.runner_source')
+    subword = name in T04_RECEIPTS and name != 'I-lw-00'
+    manifest, cases, base_top, base_cpp, baseline_tohost, files, _ = act_preflight(
+        bench_root, subword_loads=subword)
+    item = cases[name]
+    delayed = name == 'I-sw-00' and wait_profile is not None
+    if (receipt.get('schema') != 'p1c-cv32e40s-act-breadth-run/v1'
+            or receipt.get('case') != name or receipt.get('gate') != item['gate']
+            or receipt.get('manifest_sha256') != _sha(act_runner.MANIFEST.read_bytes())
+            or receipt.get('package_sha256') != item['package_sha256']
+            or receipt.get('image_sha256') != item['image_sha256']
+            or receipt.get('sail_signature_sha256') != item['sail_signature_sha256']
+            or receipt.get('source_pins') != act_passive.prior.PINS
+            or receipt.get('subword_manifest_sha256') != (SUBWORD_SHA256 if subword else None)
+            or receipt.get('wait_profile') != (wait_profile or 'legacy_zero_delay')
+            or receipt.get('private_obi_parity_control') is not delayed
+            or receipt.get('drain_tohost') is not delayed
+            or receipt.get('diagnose_fixed2') is not False):
+        return mismatch('candidate.identity')
+    top = act_runner.observed_top(base_top, item['tohost'],
+                                  capture_jalr=name == 'I-jalr-00',
+                                  wait_profile=wait_profile, drain_tohost=delayed,
+                                  capture_subword_loads=subword)
+    cpp = act_runner.replace_once(base_cpp, f'top.addr == {baseline_tohost}',
+                                  f'top.addr == {item["tohost"]}')
+    cpp = act_passive.monitor_cpp_after_tohost(cpp, item['tohost'])
+    if delayed:
+        cpp = act_runner.terminal_cpp(cpp)
+    wrapper = act_passive.prior.git(bench_root, 'show',
+        f'{manifest["rv_bench_revision"]}:{act_passive.prior.OLD_PATH}')
+    if delayed:
+        wrapper = act_runner.corrected_private_wrapper(wrapper)
+    if (receipt.get('private_top_sha256') != _sha(top.encode())
+            or receipt.get('private_cpp_sha256') != _sha(cpp.encode())
+            or receipt.get('private_wrapper_sha256') != _sha(wrapper)):
+        return mismatch('candidate.private_harness')
+    commands = _normalized_commands(receipt)
+    compile_argv, run_argv = (row['argv'] for row in commands)
+    if (commands[0]['timeout_seconds'] != 120 or commands[1]['timeout_seconds'] != 120
+            or commands[0]['cwd'] != '<WORK>/build'
+            or commands[1]['cwd'] != '<WORK>/build'
+            or compile_argv[:1] != ['verilator']
+            or compile_argv.count('verification_top') != 1
+            or not all(filename in compile_argv for filename in files)
+            or '<WORK>/cv32e40s.sv' not in compile_argv
+            or run_argv != ['<WORK>/build/build/Vverification_top',
+                            '+MEMORY_HEX=<WORK>/internal/memory.hex']):
+        return mismatch('candidate.commands')
+    if _sha(gzip.decompress(stdout_path.read_bytes())) != receipt.get('stdout_sha256'):
+        return mismatch('candidate.stdout')
+    return None
+
+
 def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT,
             source_root: Path = ROOT, *, _generated_here: bool = False,
+            _same_run_stdout: Path | None = None,
             bench_root: Path = DEFAULT_BENCH_ROOT) -> dict:
     """Bind one receipt to one independently pinned case oracle and stage pair."""
     if name not in SELECTED:
@@ -346,7 +422,8 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
                             receipt_sha256=_sha(receipt_bytes), stages=stages)
         if name in T04_RECEIPTS:
             oracle = _assess_t04(name, receipt, receipt_bytes, source_root,
-                                 tests_root, bench_root)
+                                 tests_root, bench_root, generated_here=_generated_here,
+                                 stdout_path=_same_run_stdout)
             if oracle['status'] != 'directed_saved':
                 return _outcome(name, 'failed', 'saved subword load oracle rejected the run',
                                 receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
@@ -362,11 +439,12 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
             expectation = json.loads((source_root /
                 'tests/fixtures/p1c_act_isw_per_case_expectation.json').read_bytes())
             if _generated_here:
-                mismatch = _live_isw_job_check(receipt, source_root)
-                if mismatch is not None:
-                    return _outcome(name, 'failed', mismatch['reason'],
-                                    receipt_sha256=_sha(receipt_bytes),
-                                    oracle={'first_mismatch': mismatch}, stages=stages)
+                if _same_run_stdout is None:
+                    mismatch = _live_isw_job_check(receipt, source_root)
+                    if mismatch is not None:
+                        return _outcome(name, 'failed', mismatch['reason'],
+                                        receipt_sha256=_sha(receipt_bytes),
+                                        oracle={'first_mismatch': mismatch}, stages=stages)
                 # Only a receipt created by this invocation may replace this one
                 # historical hash. All source, job, and independent oracle pins remain.
                 expectation['sha256']['receipt'] = _sha(receipt_bytes)
@@ -393,10 +471,13 @@ def qualify(name: str, receipt_path: Path, tests_root: Path = DEFAULT_TESTS_ROOT
                                     receipt_sha256=_sha(receipt_bytes), oracle=oracle, stages=stages)
         elif name in T05_RECEIPT_SHA256:
             oracle = _assess_t05(name, receipt, receipt_bytes, manifest,
-                                 package, assembly, sail, tests_root, source_root)
+                                 package, assembly, sail, tests_root, source_root,
+                                 generated_here=_generated_here)
         else:
             fixture = json.loads(gzip.decompress((source_root /
                 'tests/fixtures/p1c_t06_sail_body_pcs.json.gz').read_bytes()))
+            if _generated_here:
+                fixture['cases'][name]['receipt_sha256'] = _sha(receipt_bytes)
             objdump = (reference / f'elfs/rv32i/I/{name}.elf.objdump').read_bytes()
             elf = (reference / f'elfs/rv32i/I/{name}.elf').read_bytes()
             oracle = assess_t06(name, fixture, manifest, package, assembly,
@@ -444,18 +525,159 @@ def run_live_isw(receipt_path: Path, *, bench_root: Path = DEFAULT_BENCH_ROOT,
         return _outcome('I-sw-00', 'failed', f'live capture unavailable: {type(error).__name__}: {error}')
 
 
+def _run_candidate_capture(argv: list[str], source_root: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, cwd=source_root, text=True,
+                          capture_output=True, timeout=300, check=False)
+
+
+def run_candidate(name: str, receipt_path: Path, *, bench_root: Path = DEFAULT_BENCH_ROOT,
+                  tests_root: Path = DEFAULT_TESTS_ROOT, source_root: Path = ROOT,
+                  wait_profile: str | None = None) -> dict:
+    """Run one selected pinned ACT job and assess its newly emitted receipt."""
+    if name not in SELECTED or (wait_profile is not None and
+                                (name != 'I-sw-00' or wait_profile not in WAIT_PROFILES)):
+        return _outcome(name, 'unsupported', 'no selected new-candidate ACT profile')
+    if name == 'I-sw-00' and wait_profile is None:
+        return _outcome(name, 'unsupported', 'I-sw candidate requires selected wait profile')
+    stdout_path = receipt_path.with_suffix('.stdout.gz')
+    if receipt_path.exists() or stdout_path.exists():
+        return _outcome(name, 'failed', 'candidate output already exists')
+    if tests_root != DEFAULT_TESTS_ROOT:
+        return _outcome(name, 'unsupported', 'candidate selects only the pinned ACT tests root')
+    subword = name in T04_RECEIPTS and name != 'I-lw-00'
+    delayed = name == 'I-sw-00'
+    argv = [sys.executable, str(source_root / 'scripts/p1c_cv32e40s_act_breadth.py'),
+            '--bench-root', str(bench_root), '--case', name, '--output', str(receipt_path)]
+    if subword:
+        argv.append('--subword-loads')
+    if delayed:
+        argv += ['--wait-profile', wait_profile, '--fix-obi-parity', '--drain-tohost']
+    try:
+        if _sha((source_root / 'scripts/p1c_cv32e40s_act_breadth.py').read_bytes()) != RUNNER_SHA256:
+            return _outcome(name, 'failed', 'selected ACT runner source changed')
+        act_preflight(bench_root, subword_loads=subword)
+        capture = _run_candidate_capture(argv, source_root)
+        if not receipt_path.is_file() or not stdout_path.is_file():
+            return _outcome(name, 'failed',
+                            f'capture produced incomplete evidence (exit {capture.returncode})')
+        receipt = json.loads(gzip.decompress(receipt_path.read_bytes()))
+        mismatch = _candidate_job_check(name, receipt, stdout_path, bench_root,
+                                        source_root, wait_profile)
+        if mismatch is not None:
+            result = _outcome(name, 'failed', mismatch['reason'],
+                              receipt_sha256=_sha(receipt_path.read_bytes()),
+                              oracle={'first_mismatch': mismatch}, stages=_stages(receipt))
+        else:
+            result = qualify(name, receipt_path, tests_root, source_root,
+                             _generated_here=True, _same_run_stdout=stdout_path,
+                             bench_root=bench_root)
+        if result['status_level'] == 'directed':
+            raw = gzip.decompress(stdout_path.read_bytes()).decode()
+            _, selected_cases, *_ = act_preflight(bench_root, subword_loads=subword)
+            try:
+                fetches, retired = verify_fetch_retire(raw, selected_cases[name]['image'])
+                if (fetches != len(receipt['response_edges']['core']) or
+                        retired != sum(not row['trap'] for row in receipt['retired'])):
+                    raise ValueError('raw CORE/retirement counts differ from captured receipt')
+                result['t02_fetch_retire'] = {'configured_boot_base': 0,
+                                               'core_acks': fetches,
+                                               'nontrap_retirements': retired}
+            except ValueError as error:
+                result['status_level'] = 'failed'
+                result['reason'] = 'image-backed CORE ACK/retirement differs'
+                result['first_failure'] = {'path': 'candidate.t02_fetch_retire',
+                                           'reason': str(error)}
+        if result['status_level'] == 'directed' and delayed:
+            raw = gzip.decompress(stdout_path.read_bytes()).decode()
+            wait = verify_wait_samples(parse_wait_samples(raw), wait_profile)
+            if (wait != receipt.get('wait_schedule') or wait['first_mismatch'] is not None
+                    or receipt.get('terminal_drain') != {'retired_marker_count': 1,
+                                                          'timeout_marker_count': 0}
+                    or any(wait['ports'][port]['grants'] !=
+                           len(receipt['response_edges'][key])
+                           for port, key in (('C', 'core'), ('D', 'data')))):
+                result['status_level'] = 'failed'
+                result['reason'] = 'selected wait schedule or grants differ'
+                result['first_failure'] = {'path': 'candidate.wait_schedule',
+                                           'reason': str(wait['first_mismatch'])}
+            else:
+                result['wait_schedule'] = wait
+                baseline_path = source_root / 'docs' / LIVE_ISW_REFERENCE
+                if _sha(baseline_path.read_bytes()) != LIVE_ISW_REFERENCE_SHA256:
+                    raise ValueError('wait baseline receipt changed')
+                baseline = json.loads(gzip.decompress(baseline_path.read_bytes()))
+                fields = ('retired', 'retired_mem_writes', 'final_written_words',
+                          'architectural_gpr_32', 'terminal_bound_snapshot')
+                equal = {field: receipt[field] == baseline[field] for field in fields}
+                equal['data_bus_without_tick'] = (
+                    data_without_tick(receipt) == data_without_tick(baseline))
+                equal['printer_bytes'] = (receipt['memory_replay']['printer_bytes'] ==
+                                          baseline['memory_replay']['printer_bytes'])
+                result['architectural_comparison'] = equal
+                if not all(equal.values()):
+                    result['status_level'] = 'failed'
+                    result['reason'] = 'wait-profile architecture differs from pinned baseline'
+                    result['first_failure'] = {'path': 'candidate.architectural_comparison',
+                                               'reason': str(equal)}
+                if wait_profile in ('seeded', 'seeded_alt'):
+                    baseline_stdout_bytes = (source_root / 'docs' /
+                        'p1c-act-I-sw-00-seeded-baseline-a-2026-12-13.json.stdout.gz').read_bytes()
+                    if _sha(baseline_stdout_bytes) != (
+                            '1614f454f4a7a806694ff848e39add3dff89fe80230f3c83ed5524f4df2de0f0'):
+                        raise ValueError('seeded baseline stdout changed')
+                    baseline_raw = gzip.decompress(baseline_stdout_bytes).decode()
+                    seeded = compare_seeded(baseline, receipt, baseline_raw, raw,
+                                            same_seed=wait_profile == 'seeded')
+                    if not seeded['passed'] and result['status_level'] == 'directed':
+                        result['status_level'] = 'failed'
+                        result['reason'] = 'seeded architecture or timing differs'
+                        result['first_failure'] = {'path': 'candidate.seeded_comparison',
+                                                   'reason': str(seeded['comparisons'])}
+                    result['seeded_comparison'] = seeded
+        result['qualification_mode'] = 'candidate_same_invocation'
+        result['selected_profile'] = wait_profile or 'legacy_zero_delay'
+        result['selected_gate'] = ('T07' if wait_profile in ('fixed1', 'fixed2', 'fixed5')
+                                   else 'T08' if wait_profile else receipt.get('gate'))
+        result['capture'] = {'argv': argv, 'returncode': capture.returncode,
+                             'stdout_sha256': _sha(capture.stdout.encode()),
+                             'stderr_sha256': _sha(capture.stderr.encode()),
+                             'receipt_pinning': 'generated_in_this_invocation'}
+        if capture.returncode != 0 and result['status_level'] == 'directed':
+            if (name in ('I-sb-00', 'I-lb-00') and capture.returncode == 1 and
+                    receipt.get('status') == 'captured_nonpass'):
+                result['capture']['legacy_comparator_nonpass'] = True
+            else:
+                result['status_level'] = 'failed'
+                result['reason'] = 'capture command exited nonzero'
+                result['first_failure'] = {'path': 'capture.returncode',
+                                           'reason': str(capture.returncode)}
+        return result
+    except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError,
+            subprocess.TimeoutExpired) as error:
+        return _outcome(name, 'failed',
+                        f'candidate capture or evidence unavailable: {type(error).__name__}: {error}')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--case', required=True)
     parser.add_argument('--receipt', type=Path, required=True)
     parser.add_argument('--tests-root', type=Path, default=DEFAULT_TESTS_ROOT)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--live', action='store_true', help='capture and qualify one fresh I-sw run')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--live', action='store_true', help='historical one-profile live I-sw command')
+    mode.add_argument('--candidate', action='store_true', help='capture and qualify one selected new ACT job')
+    parser.add_argument('--wait-profile', choices=WAIT_PROFILES)
     parser.add_argument('--bench-root', type=Path, default=DEFAULT_BENCH_ROOT)
     args = parser.parse_args()
     if args.live and args.case != 'I-sw-00':
         parser.error('live qualification currently selects only I-sw-00')
-    result = (run_live_isw(args.receipt, bench_root=args.bench_root,
+    if args.wait_profile and not args.candidate:
+        parser.error('--wait-profile requires --candidate')
+    result = (run_candidate(args.case, args.receipt, bench_root=args.bench_root,
+                            tests_root=args.tests_root, wait_profile=args.wait_profile)
+              if args.candidate else
+              run_live_isw(args.receipt, bench_root=args.bench_root,
                           tests_root=args.tests_root) if args.live else
               qualify(args.case, args.receipt, args.tests_root, bench_root=args.bench_root))
     args.output.parent.mkdir(parents=True, exist_ok=True)
