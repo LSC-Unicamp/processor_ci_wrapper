@@ -1,0 +1,32 @@
+{
+    "name": "picorv32",
+    "folder": "picorv32",
+    "repository": "https://github.com/YosysHQ/picorv32",
+    "top_module": "picorv32_wb",
+    "files": [
+        "picorv32.v"
+    ],
+    "include_dirs": [],
+    "march": "rv32i",
+    "clock_port": "wb_clk_i",
+    "two_memory": false,
+    "language_version": "1800-2017",
+    "extra_flags": [],
+    "is_simulable": true,
+    "synth_hardware_frontend": "yosys",
+    "interface": {
+        "bus_type": "Wishbone",
+        "memory_interface": "Single"
+    },
+    "connections": {
+        "core_cyc": "wbm_cyc_o",
+        "core_stb": "wbm_stb_o",
+        "core_we": "wbm_we_o",
+        "core_sel": "wbm_sel_o",
+        "core_addr": "wbm_adr_o",
+        "core_data_out": "wbm_dat_o",
+        "core_data_in": "wbm_dat_i",
+        "core_ack": "wbm_ack_i"
+    },
+    "simulation_use_preprocessed": true
+}

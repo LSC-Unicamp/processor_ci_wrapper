@@ -429,6 +429,10 @@ def generate_instance(
     # -----------------------
     # parse portas
     # -----------------------
+    # A direction immediately after a source comment starts a new declaration.
+    # Otherwise the comment masks ``input`` and the previous port's direction
+    # is inherited (for example PicoRV32's Wishbone reset input after outputs).
+    ports_block = re.sub(r'/\*.*?\*/|//[^\n]*', '', ports_block, flags=re.S)
     chunks = _split_top_level_commas(ports_block)
     ports = []
     current_dir = None
