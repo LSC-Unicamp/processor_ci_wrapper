@@ -779,7 +779,7 @@ def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
 
 def _build_typed_sv_direct_wrapper(
     config: str, processor: str, processor_path: str, output: str,
-    selection: TypedSVDirectSelection,
+    selection: TypedSVDirectSelection, *, validate_staged: bool = False,
 ) -> None:
     """Generate one explicit SV Wishbone Single candidate without model inference."""
     if not isinstance(processor, str) or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', processor) is None:
@@ -865,12 +865,40 @@ def _build_typed_sv_direct_wrapper(
         )
         if lint.returncode:
             raise ValueError(f'typed_sv_direct Verilator lint failed: {lint.stderr[:1200]}')
-        if _regular_candidate_digest(candidate) != candidate_digest:
-            raise RuntimeError('typed_sv_direct candidate changed during lint')
-        if hashlib.sha256(config_path.read_bytes()).digest() != hashlib.sha256(config_bytes).digest():
-            raise RuntimeError('typed_sv_direct config changed before promotion')
-        if hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256:
-            raise RuntimeError('typed_sv_direct source changed before promotion')
+        if validate_staged:
+            def assert_staged_inputs() -> None:
+                if _regular_candidate_digest(candidate) != candidate_digest:
+                    raise RuntimeError('typed_sv_direct candidate changed during validation')
+                if hashlib.sha256(config_path.read_bytes()).digest() != hashlib.sha256(config_bytes).digest():
+                    raise RuntimeError('typed_sv_direct config changed during validation')
+                if (selected_source.is_symlink() or not selected_source.is_file() or
+                        selected_source.resolve(strict=True) != source or
+                        hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256):
+                    raise RuntimeError('typed_sv_direct source changed during validation')
+
+            assert_staged_inputs()
+            try:
+                verdict = validate_wrapper_simulation(
+                    processor, [str(source)], [], wrapper_path=candidate,
+                    build_dir=Path(staging) / 'build', simulation_cycles=256,
+                    timeout=120,
+                )
+            finally:
+                assert_staged_inputs()
+            if (verdict.get('status') != 'pass' or verdict.get('stage') != 'runtime'
+                    or verdict.get('signature_found') is not True):
+                raise RuntimeError(
+                    'typed_sv_direct staged validation failed: '
+                    f"{verdict.get('status')} / {verdict.get('stage')}: "
+                    f"{str(verdict.get('reason', ''))[:300]}"
+                )
+        else:
+            if _regular_candidate_digest(candidate) != candidate_digest:
+                raise RuntimeError('typed_sv_direct candidate changed during lint')
+            if hashlib.sha256(config_path.read_bytes()).digest() != hashlib.sha256(config_bytes).digest():
+                raise RuntimeError('typed_sv_direct config changed before promotion')
+            if hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256:
+                raise RuntimeError('typed_sv_direct source changed before promotion')
         output_dir.mkdir(parents=True, exist_ok=True)
         os.replace(candidate, output_dir / candidate.name)
 
@@ -898,7 +926,12 @@ def build_wrapper(
     source_tree_integrity: bool = False,
     t02x_bundled_sink_contract: bool = False,
     typed_sv_direct: TypedSVDirectSelection | None = None,
+    typed_sv_direct_validate: bool = False,
 ) -> None:
+    if type(typed_sv_direct_validate) is not bool:
+        raise ValueError('typed_sv_direct_validate must be a Boolean')
+    if typed_sv_direct_validate and typed_sv_direct is None:
+        raise ValueError('typed_sv_direct_validate requires typed_sv_direct selection')
     if typed_sv_direct is not None:
         if (convert or format or override_hdl_type or vhdl_overlay is not None or
                 sv_overlay is not None or ghdl_omit_verilator_latches or
@@ -909,7 +942,8 @@ def build_wrapper(
                 t02x_bundled_sink_contract):
             raise ValueError('typed_sv_direct conflicts with other generation selections')
         _build_typed_sv_direct_wrapper(config, processor, processor_path, output,
-                                       typed_sv_direct)
+                                       typed_sv_direct,
+                                       validate_staged=typed_sv_direct_validate)
         return
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
     if expected_wrapper_sha256 is not None:

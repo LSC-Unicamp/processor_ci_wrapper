@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import time
+from dataclasses import replace
 from unittest import mock
 
 import pytest
@@ -57,6 +58,8 @@ SOURCE_SHA = '7a16706579f75ac319a5d1ba7b3549df5e175293007ad0840e103e28dc5de4fc'
 CONFIG_SHA = 'e8751bbeff86d6e5e1de43787f674105933402f0cd101f6d2af57444e4957d25'
 PLAN_SHA = 'c630b8e34adc78f1b34b5f1b8c17b93384a2836ea56404062f24d71cdf1cbc9a'
 WRAPPER_SHA = '4a2f115a3d1fec05c370c1de4926d1d287238907b719b2e71744ef95e8e72043'
+BAD_SOURCE = SOURCE.replace(b"32'h5;", b"32'h6;")
+BAD_SOURCE_SHA = '1223870d83155e1a37971fd0e15c9c4438f47bbb445225d3b13f03846bef7c87'
 VERILATOR_VERSION = 'Verilator 5.054 2026-11-01 rev v5.054'
 
 
@@ -169,3 +172,93 @@ def test_two_pinned_public_typed_direct_jobs(tmp_path):
              for call in job['commands']] for job in jobs[:1]] == [
         [{key: call[key] for key in ('normalized_argv', 'normalized_cwd', 'returncode')}
          for call in jobs[1]['commands']]]
+
+
+@pytest.mark.skipif(os.environ.get('P2C_TYPED_STAGED_VALIDATION') != '1',
+                    reason='opt-in positive and failing staged validator jobs')
+def test_staged_validation_gates_promotion(tmp_path):
+    records = []
+    report = {'wrapper_base': '73017d1', 'jobs': records}
+    known_good = None
+    try:
+        for label, contents, expected_source_sha in (
+                ('positive', SOURCE, SOURCE_SHA),
+                ('signature_failure', BAD_SOURCE, BAD_SOURCE_SHA)):
+            preflight()
+            root = tmp_path / label
+            config, source, output = (root / name for name in ('config', 'source', 'output'))
+            for directory in (config, source, output):
+                directory.mkdir(parents=True, exist_ok=True)
+            (config / 'tiny.json').write_bytes(CONFIG)
+            selected = source / 'cpu.sv'
+            selected.write_bytes(contents)
+            assert digest(contents) == expected_source_sha
+            output_file = output / 'tiny.sv'
+            prior = b'previous selected wrapper\n' if known_good is None else known_good + b'\n// reviewed prior\n'
+            output_file.write_bytes(prior)
+            picked = replace(selection(), expected_source_sha256=expected_source_sha)
+            commands = []
+            verdicts = []
+            original_run = subprocess.run
+            original_validate = main.validate_wrapper_simulation
+
+            def capture(argv, *args, **kwargs):
+                result = original_run(argv, *args, **kwargs)
+                scratch_after_call = sum(
+                    path.stat().st_size for path in root.rglob('*') if path.is_file()
+                )
+                commands.append({
+                    'argv': list(map(str, argv)),
+                    'normalized_argv': [normalized(str(arg), root) for arg in argv],
+                    'cwd': str(kwargs.get('cwd') or Path.cwd()),
+                    'normalized_cwd': normalized(str(kwargs.get('cwd') or Path.cwd()), root),
+                    'returncode': result.returncode,
+                    'scratch_bytes_after_call': scratch_after_call,
+                })
+                return result
+
+            def observe_validate(*args, **kwargs):
+                verdict = original_validate(*args, **kwargs)
+                verdicts.append({key: verdict[key] for key in
+                                 ('status', 'stage', 'signature_found', 'smoke_only', 'reason')})
+                return verdict
+
+            started = time.monotonic()
+            with mock.patch.object(subprocess, 'run', side_effect=capture), \
+                 mock.patch.object(main, 'validate_wrapper_simulation', side_effect=observe_validate):
+                if label == 'positive':
+                    main.build_wrapper(str(config), 'tiny', 0, 'unused', str(source),
+                                       str(output), False, False, typed_sv_direct=picked,
+                                       typed_sv_direct_validate=True)
+                else:
+                    with pytest.raises(RuntimeError, match='typed_sv_direct staged validation failed'):
+                        main.build_wrapper(str(config), 'tiny', 0, 'unused', str(source),
+                                           str(output), False, False, typed_sv_direct=picked,
+                                           typed_sv_direct_validate=True)
+            if label == 'positive':
+                assert verdicts[0]['status'] == 'pass'
+                assert digest(output_file.read_bytes()) == WRAPPER_SHA
+                known_good = output_file.read_bytes()
+            else:
+                assert verdicts[0]['status'] != 'pass'
+                assert output_file.read_bytes() == prior
+            assert digest(selected.read_bytes()) == expected_source_sha
+            assert digest((config / 'tiny.json').read_bytes()) == CONFIG_SHA
+            records.append({
+                'label': label, 'source_sha256': expected_source_sha,
+                'config_sha256': CONFIG_SHA, 'plan_sha256': PLAN_SHA,
+                'prior_sha256': digest(prior), 'output_sha256': digest(output_file.read_bytes()),
+                'elapsed_seconds': round(time.monotonic() - started, 3),
+                'retained_scratch_bytes': sum(
+                    path.stat().st_size for path in root.rglob('*') if path.is_file()
+                ),
+                'sampled_peak_scratch_bytes': max(
+                    call['scratch_bytes_after_call'] for call in commands
+                ),
+                'validator': verdicts[0], 'commands': commands,
+            })
+    finally:
+        path = os.environ.get('P2C_TYPED_STAGED_VALIDATION_REPORT')
+        if path:
+            Path(path).write_text(json.dumps(report, indent=2) + '\n')
+    assert len(records) == 2
