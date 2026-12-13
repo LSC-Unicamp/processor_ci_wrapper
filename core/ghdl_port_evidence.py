@@ -143,9 +143,11 @@ def observe_vhdl_top(
         if synth_run.returncode:
             return PortEvidence("error", f"GHDL synthesis exited {synth_run.returncode}: {synth_run.stderr.strip()}", argv=tuple(commands), sources=paths)
         verilog.write_text(synth_run.stdout, encoding="utf-8")
-        # Supply all roles to the SV reader so its JSON can furnish widths.
-        observed = observe_sv_top((verilog,), top.lower(), protocol=protocol,
-                                  roles={name: "other" for name, _, _ in original}, timeout=timeout)
+        # The intermediate SV view supplies widths only. GHDL may preserve
+        # original VHDL casing in emitted Verilog; final VHDL roles are attached
+        # after the case-insensitive original/synthesized comparison below.
+        observed = observe_sv_top((verilog,), top.lower(), protocol="unclassified",
+                                  timeout=timeout)
         commands.extend((observed.argv,))
         if observed.status != "ok" or observed.interface is None:
             return PortEvidence("error", f"Synthesized port observation failed: {observed.reason}", argv=tuple(commands), sources=paths)

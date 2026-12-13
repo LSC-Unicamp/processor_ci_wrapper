@@ -1,10 +1,86 @@
 """Finite protocol recognition from a real selected-top port observation."""
 
 from dataclasses import replace
+from hashlib import sha256
 
+from core.ghdl_port_evidence import observe_vhdl_top
 from core.interface_plan import PortSpec
 from core.observed_protocol import detect_observed_protocol
 from core.verilator_port_evidence import observe_sv_top
+
+
+def test_real_axi4lite_sv_observation_is_complete_and_source_pinned(tmp_path):
+    source = tmp_path / "axi_master.sv"
+    source.write_text("""`timescale 1ns / 1ps
+module axi_master (
+ output logic [31:0] AWADDR, output logic [2:0] AWPROT,
+ output logic AWVALID, input logic AWREADY,
+ output logic [31:0] WDATA, output logic [3:0] WSTRB,
+ output logic WVALID, input logic WREADY,
+ input logic [1:0] BRESP, input logic BVALID, output logic BREADY,
+ output logic [31:0] ARADDR, output logic [2:0] ARPROT,
+ output logic ARVALID, input logic ARREADY,
+ input logic [31:0] RDATA, input logic [1:0] RRESP,
+ input logic RVALID, output logic RREADY
+);
+ assign AWADDR = RDATA; assign AWPROT = 3'b0;
+ assign AWVALID = AWREADY; assign WDATA = RDATA;
+ assign WSTRB = 4'hf; assign WVALID = WREADY;
+ assign BREADY = BVALID & ~BRESP[0];
+ assign ARADDR = 32'h0; assign ARPROT = 3'b0;
+ assign ARVALID = ARREADY; assign RREADY = RVALID & ~RRESP[0];
+endmodule
+""", encoding="utf-8")
+    observed = observe_sv_top((source,), "axi_master", protocol="unclassified")
+    assert observed.status == "ok", observed.reason
+    assert observed.source_hashes == ((str(source.resolve()), sha256(source.read_bytes()).hexdigest()),)
+    result = detect_observed_protocol(observed)
+    assert (result.status, result.protocol, result.profile) == (
+        "identified", "axi4-lite", "axi4lite-master32")
+
+    incomplete = replace(observed, interface=replace(observed.interface,
+        ports=tuple(port for port in observed.interface.ports if port.name != "ARREADY")))
+    assert detect_observed_protocol(incomplete).status == "unknown"
+    mismatched = replace(observed, interface=replace(observed.interface,
+        ports=tuple(replace(port, width=8) if port.name == "WSTRB" else port
+                    for port in observed.interface.ports)))
+    assert detect_observed_protocol(mismatched).status == "unsupported"
+    source.write_text(source.read_text(encoding="utf-8") + "// changed\n", encoding="utf-8")
+    assert detect_observed_protocol(observed).status == "unknown"
+
+
+def test_real_ahblite_vhdl_observation_is_complete_and_source_pinned(tmp_path):
+    source = tmp_path / "ahb_top.vhd"
+    source.write_text("""library ieee; use ieee.std_logic_1164.all;
+entity ahb_top is port (
+ HADDR: out std_logic_vector(31 downto 0);
+ HTRANS: out std_logic_vector(1 downto 0);
+ HWRITE: out std_logic; HSIZE: out std_logic_vector(2 downto 0);
+ HWDATA: out std_logic_vector(31 downto 0);
+ HRDATA: in std_logic_vector(31 downto 0);
+ HREADY: in std_logic; HRESP: in std_logic_vector(1 downto 0)
+); end ahb_top;
+architecture rtl of ahb_top is begin
+ HADDR <= HRDATA; HTRANS <= HRESP; HWRITE <= HREADY;
+ HSIZE <= (others => '0'); HWDATA <= HRDATA;
+end rtl;
+""", encoding="utf-8")
+    observed = observe_vhdl_top((source,), "ahb_top", protocol="unclassified")
+    assert observed.status == "ok", observed.reason
+    assert observed.source_hashes == ((str(source.resolve()), sha256(source.read_bytes()).hexdigest()),)
+    result = detect_observed_protocol(observed)
+    assert (result.status, result.protocol, result.profile) == (
+        "identified", "ahb-lite", "ahblite-master32")
+
+    incomplete = replace(observed, interface=replace(observed.interface,
+        ports=tuple(port for port in observed.interface.ports if port.name != "hready")))
+    assert detect_observed_protocol(incomplete).status == "unknown"
+    mismatched = replace(observed, interface=replace(observed.interface,
+        ports=tuple(replace(port, direction="input") if port.name == "hwrite" else port
+                    for port in observed.interface.ports)))
+    assert detect_observed_protocol(mismatched).status == "unsupported"
+    source.write_text(source.read_text(encoding="utf-8") + "-- changed\n", encoding="utf-8")
+    assert detect_observed_protocol(observed).status == "unknown"
 
 
 def test_one_real_unclassified_sv_top_and_fail_closed_boundaries(tmp_path):
