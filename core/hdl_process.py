@@ -316,7 +316,9 @@ def _validate_transactions(stdout: str) -> dict:
 
 
 def _render_vhdl_verification_top(second_memory: bool,
-                                  byte_mask_opt_in: bool = False) -> str:
+                                  byte_mask_opt_in: bool = False,
+                                  core_memory_wait: tuple[int, int] | None = None,
+                                  data_memory_wait: tuple[int, int] | None = None) -> str:
     template_path = Path(INTERNAL_DIR) / 'verification_top.vhd'
     if Environment is not None and FileSystemLoader is not None:
         env_loader = Environment(loader=FileSystemLoader(INTERNAL_DIR))
@@ -372,6 +374,24 @@ def _render_vhdl_verification_top(second_memory: bool,
         text = text.replace(generic,
                             '      MEMORY_SIZE => 4096,\n'
                             '      BYTE_MASK_OPT_IN => true\n')
+    for instance, profile in (('MainMemory', core_memory_wait),
+                              ('SecondMemory', data_memory_wait)):
+        if profile is None:
+            continue
+        anchor = f'  {instance} : entity work.Memory\n'
+        if text.count(anchor) != 1:
+            raise ValueError(f'VHDL wait profile requires one {instance} instance')
+        start = text.index(anchor)
+        end = text.index('    port map (\n', start)
+        generic = text[start:end]
+        close = '\n    )\n'
+        if generic.count(close) != 1 or not generic.endswith(close):
+            raise ValueError(f'VHDL {instance} memory generic map changed')
+        cycles, seed = profile
+        generic = (generic[:-len(close)] +
+            f',\n      ACK_DELAY_CYCLES => {cycles},\n'
+            f'      ACK_DELAY_SEED => {seed}{close}')
+        text = text[:start] + generic + text[end:]
     return text
 
 
@@ -528,6 +548,32 @@ def _vhdl_directed_bench(top_text: str, tb_text: str, *, report_path: Path,
     return top_text, tb_text[:start] + monitor + tb_text[end:]
 
 
+def _vhdl_ack_gated_signature(top_text: str, tb_text: str) -> tuple[str, str]:
+    """Require a completed Memory response for an opt-in delayed signature."""
+    top_port = '    data_out : out std_logic_vector(31 downto 0)'
+    mapping_anchor = '  ----------------------------------------------------------------------------\n  -- Processor Top Instance'
+    tb_signal = '  signal data_out : std_logic_vector(31 downto 0);'
+    tb_port = '      data_out => data_out\n'
+    tb_condition = '        and data_out = EXPECTED_DATA\n'
+    for source, anchor in ((top_text, top_port), (top_text, mapping_anchor),
+                           (tb_text, tb_signal), (tb_text, tb_port),
+                           (tb_text, tb_condition)):
+        if source.count(anchor) != 1:
+            raise ValueError('VHDL delayed signature monitor anchor changed')
+    selected = 'data_mem' if 'cyc      <= data_mem_cyc;' in top_text else 'core'
+    top_text = top_text.replace(top_port,
+        top_port + ';\n    ack      : out std_logic', 1)
+    top_text = top_text.replace(mapping_anchor,
+        f'  ack      <= {selected}_ack;\n\n' + mapping_anchor, 1)
+    tb_text = tb_text.replace(tb_signal,
+        tb_signal + '\n  signal ack      : std_logic;', 1)
+    tb_text = tb_text.replace(tb_port,
+        '      data_out => data_out,\n      ack      => ack\n', 1)
+    tb_text = tb_text.replace(tb_condition,
+        tb_condition + "        and ack = '1'\n", 1)
+    return top_text, tb_text
+
+
 def validate_wrapper_simulation(
     cpu_name: str,
     files_list: list[str],
@@ -558,6 +604,8 @@ def validate_wrapper_simulation(
     t02x_bundled_sink_contract: bool = False,
     sv_dual_bundled_sink_contract: bool = False,
     vhdl_memory_byte_select: bool = False,
+    vhdl_core_memory_wait: tuple[int, int] | None = None,
+    vhdl_data_memory_wait: tuple[int, int] | None = None,
     validation_backing: str | None = None,
     strict_warning_waivers: Mapping[str, str] | None = None,
     strict_define_reviews: Mapping[str, str] | None = None,
@@ -648,6 +696,16 @@ def validate_wrapper_simulation(
         raise ValueError('vhdl_memory_byte_select must be a Boolean')
     if vhdl_memory_byte_select and not is_vhdl:
         raise ValueError('vhdl_memory_byte_select requires a VHDL wrapper')
+    for role, profile in (('CORE', vhdl_core_memory_wait),
+                          ('DATA', vhdl_data_memory_wait)):
+        if profile is None:
+            continue
+        if (not is_vhdl or not isinstance(profile, tuple) or len(profile) != 2
+                or any(type(value) is not int or value < 0 or value > 0x7FFFFFFF
+                       for value in profile) or profile[0] == 0):
+            raise ValueError(f'VHDL {role} memory wait requires (positive cycles, natural seed)')
+    if vhdl_data_memory_wait is not None and not second_memory:
+        raise ValueError('VHDL DATA memory wait requires second_memory=True')
     if validation_backing is not None:
         if validation_backing not in ('single_shared', 'dual_separate'):
             raise ValueError('validation_backing must be single_shared or dual_separate; '
@@ -881,7 +939,9 @@ def validate_wrapper_simulation(
 
         rendered_verification_top = build_path / 'verification_top.vhd'
         rendered_text = _render_vhdl_verification_top(
-            second_memory, byte_mask_opt_in=vhdl_memory_byte_select)
+            second_memory, byte_mask_opt_in=vhdl_memory_byte_select,
+            core_memory_wait=vhdl_core_memory_wait,
+            data_memory_wait=vhdl_data_memory_wait)
         if test_data_memory is not None:
             second_instance = 'SecondMemory : entity work.Memory'
             image_token = 'MEMORY_FILE => "",'
@@ -932,6 +992,9 @@ def validate_wrapper_simulation(
             )
             rendered_verification_top.write_text(rendered_text, encoding='utf-8')
             report_path.unlink(missing_ok=True)
+        elif vhdl_core_memory_wait is not None or vhdl_data_memory_wait is not None:
+            rendered_text, tb_text = _vhdl_ack_gated_signature(rendered_text, tb_text)
+            rendered_verification_top.write_text(rendered_text, encoding='utf-8')
         if standard == '93c':
             tb_text = tb_text.replace('use std.env.all;', '')
             tb_text = tb_text.replace('        stop;', '        wait;')
