@@ -1,0 +1,64 @@
+{
+  "source_pins": {
+    "main.py": "31693195c9c1c6b770027906db6bfe8935d16d17cf0700ce62dd008bdce3d10e",
+    "core/make_wrapper.py": "67009a01af54ca8f6e7e22699e2bf37a18d2bc711dae1e51b6a3eec007a57f81",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "templates/wrapper_sv.j2": "dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "internal/ahblite_to_wishbone.sv": "3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d",
+    "internal/ahblite_to_wishbone.vhd": "354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb",
+    "tests/test_p1a_ahb_public_profile.py": "83da73d635c927a8199420b0909bbf89f58d8e45eed808f067e35203bc11a983"
+  },
+  "core_sha256": "5e4ec8234edb1cd2eb46644ed509bbcaf209705847b30672766acc70e8a83c3f",
+  "wrapper_sha256": "4e8096e9ce305bd28d20be3eb7307ec381eb3433c536cd42483dfad4d2350546",
+  "bench_sha256": "1b4f939caa993115fb572e56ce5f5ce1dfb5c071cfd191ba7e68bee82faba9c8",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0",
+        "/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd",
+        "/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0/selected/source/core.vhd",
+        "/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd",
+        "/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7544",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 9706
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=8908",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 11983
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0",
+        "tb",
+        "--assert-level=error",
+        "--stop-time=220ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=11716",
+      "stdout": "/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0/selected/source/core.vhd:29:8:@55ns:(report note): AHB_PUBLIC_VHDL_CORE_COMPLETED\n/tmp/pytest-of-gabcro/pytest-462/test_public_ahb_single_read_Tr0/tb.vhd:47:4:@162ns:(report note): AHB_PUBLIC_VHDL_SINGLE_PASS samples=3 ack=1\nsimulation finished @162ns\n",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 12800
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "source_pins": {
+    "main.py": "31693195c9c1c6b770027906db6bfe8935d16d17cf0700ce62dd008bdce3d10e",
+    "core/make_wrapper.py": "c4fb287d4a8486a97d07c9a8431c8714a62c2b186fbbb23ae87eae9fa18d7970",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "templates/wrapper_sv.j2": "dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "internal/ahblite_to_wishbone.sv": "3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d",
+    "internal/ahblite_to_wishbone.vhd": "354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb",
+    "tests/test_p1a_ahb_public_profile.py": "83c8436f37b3c26b7360c77f719fc9cbef97a932d6dfebd63f2bf79476046e95"
+  },
+  "core_sha256": "5e4ec8234edb1cd2eb46644ed509bbcaf209705847b30672766acc70e8a83c3f",
+  "wrapper_sha256": "4302fd55315a5f5aa31721aee20196198e177a9a9f6e07e44f93d883e2a7fe0e",
+  "bench_sha256": "1b4f939caa993115fb572e56ce5f5ce1dfb5c071cfd191ba7e68bee82faba9c8",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0",
+        "/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd",
+        "/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/source/core.vhd",
+        "/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd",
+        "/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/tb.vhd"
+      ],
+      "returncode": 1,
+      "time": "Command exited with non-zero status 1\nelapsed_s=0.00 peak_rss_kib=7932",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:71:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p1a-ahb-public-profile-1213/internal/ahblite_to_wishbone.vhd:72:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:110:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HADDR      : std_logic_vector(31 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:111:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HWRITE     : std_logic;\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:112:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HSIZE      : std_logic_vector(2 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:113:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HBURST     : std_logic_vector(2 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:114:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HMASTLOCK  : std_logic;\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:115:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HPROT      : std_logic_vector(3 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:116:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HTRANS     : std_logic_vector(1 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:117:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HWDATA     : std_logic_vector(31 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:118:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HRDATA     : std_logic_vector(31 downto 0);\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:119:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HREADY     : std_logic;\n^\n/tmp/pytest-of-gabcro/pytest-460/test_public_ahb_single_read_Tr0/selected/output/fixture.vhd:120:1:error: unexpected token 'signal' in a concurrent statement list\nsignal HRESP      : std_logic_vector(1 downto 0);\n^\n",
+      "scratch_bytes": 8722
+    }
+  ]
+}

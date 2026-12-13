@@ -540,6 +540,48 @@ def _preflight_decoupled_write_opt_in(config_data: dict,
     return value
 
 
+def _preflight_ahb_single_opt_in(config_data: dict,
+                                 override_hdl_type: bool,
+                                 generated_route: bool) -> bool:
+    """Select only an authored 32-bit NONSEQ SINGLE AHB subset."""
+    key = 'ahb_single_opt_in'
+    profile_key = 'ahb_capability_profile'
+    profile = 'ahb32-nonseq-single-okay-v1'
+    if key in config_data or profile_key in config_data:
+        raise ValueError(f'{key} and {profile_key} belong in the selected interface')
+    is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+    selected_key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
+    other_key = 'interface_sv' if selected_key == 'interface' else 'interface'
+    other = config_data.get(other_key)
+    if isinstance(other, dict) and (key in other or profile_key in other):
+        raise ValueError(f'{key} in unselected {other_key} is ambiguous')
+    selected = config_data.get(selected_key)
+    if not isinstance(selected, dict) or key not in selected:
+        if isinstance(selected, dict) and profile_key in selected:
+            raise ValueError(f'{profile_key} requires {key}=true')
+        return False
+    value = selected[key]
+    if type(value) is not bool:
+        raise ValueError(f'{key} must be a JSON Boolean')
+    if not value:
+        if profile_key in selected:
+            raise ValueError(f'{profile_key} requires {key}=true')
+        return False
+    if (selected.get('bus_type') != 'AHB' or
+            selected.get('memory_interface') != 'Single' or
+            type(selected.get(profile_key)) is not str or
+            selected[profile_key] != profile or override_hdl_type or
+            not generated_route):
+        raise ValueError(f'{key} requires generated AHB Single and exact {profile}')
+    unsupported = {'beats', 'max_beats', 'burst', 'hburst', 'seq', 'busy',
+                   'data_width', 'addr_width', 'hresp', 'error_response',
+                   'unaligned', 'max_outstanding', 'uncanceled_late_ack'}
+    conflicts = sorted(name for name in selected if name.casefold() in unsupported)
+    if conflicts:
+        raise ValueError(f'{profile_key} conflicts with {conflicts[0]}')
+    return True
+
+
 def _preflight_accepted_handshake_opt_in(config_data: dict,
                                          override_hdl_type: bool,
                                          generated_route: bool) -> bool:
@@ -784,6 +826,11 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    ahb_single_opt_in = _preflight_ahb_single_opt_in(
+        config_data, override_hdl_type,
+        not (typed_route or vhdl_overlay is not None or sv_overlay is not None
+             or f03x_checked_binding),
+    )
     _preflight_vhdl_axi4_dual_source(
         config_data, processor_path, accepted_handshake_opt_in)
     t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(
@@ -936,6 +983,7 @@ def build_wrapper(
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
                 accepted_handshake_opt_in=accepted_handshake_opt_in,
+                ahb_single_opt_in=ahb_single_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
                 **({'t02x_bundled_sink_contract': True}
                    if t02x_bundled_sink_contract else {}),
@@ -1024,6 +1072,7 @@ def _build_wrapper(
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
     accepted_handshake_opt_in: bool = False,
+    ahb_single_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
     t02x_bundled_sink_contract: bool = False,
     neorv32_record_binding_opt_in: bool = False,
@@ -1383,13 +1432,30 @@ def _build_wrapper(
             strict_mapping=strict_mapping,
             **feedback_options,
         )
+        if ahb_single_opt_in:
+            # The legacy adapter route ties non-Wishbone Processor inputs
+            # low. This selected profile needs the three AHB slave outputs.
+            for port, declaration in (
+                ('HRDATA', r'input\s+logic\s*\[31:0\]\s+HRDATA\b'),
+                ('HREADY', r'input\s+logic\s+HREADY\b'),
+                ('HRESP', r'input\s+logic\s*\[1:0\]\s+HRESP\b'),
+            ):
+                if (connections.get(port) != port or
+                        not re.search(declaration, header)):
+                    raise ValueError(f'AHB selected feedback requires exact input {port}')
+                old = re.compile(rf'(\.{port}\s*\()0(\))')
+                instance, count = old.subn(rf'\g<1>{port}\g<2>', instance)
+                if count != 1:
+                    raise ValueError(f'AHB selected feedback binding changed for {port}')
 
     logging.info('Generating wrapper...')
 
     wrapper_options = ({'decoupled_write_opt_in': True}
                        if decoupled_write_opt_in else
                        {'accepted_handshake_opt_in': True}
-                       if accepted_handshake_opt_in else {})
+                       if accepted_handshake_opt_in else
+                       {'ahb_single_opt_in': True}
+                       if ahb_single_opt_in else {})
     generate_wrapper(
         processor,
         (instance, assign_list, create_signals, component_declarations, use_clauses) if is_vhdl else instance,

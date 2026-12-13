@@ -1363,6 +1363,7 @@ def generate_wrapper(
     is_vhdl: bool = False,
     decoupled_write_opt_in: bool = False,
     accepted_handshake_opt_in: bool = False,
+    ahb_single_opt_in: bool = False,
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
@@ -1372,6 +1373,9 @@ def generate_wrapper(
             accepted_handshake_opt_in and
             bus_type != 'AXI'):
         raise ValueError('accepted_handshake_opt_in requires SV or VHDL AXI')
+    if type(ahb_single_opt_in) is not bool or (ahb_single_opt_in and
+            (bus_type != 'AHB' or second_memory)):
+        raise ValueError('ahb_single_opt_in requires AHB Single')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1389,6 +1393,20 @@ def generate_wrapper(
             adapter = ahb_adapter_vhd
             if second_memory:
                 adapter += '\n' + ahb_data_adapter_vhd
+            if ahb_single_opt_in:
+                old = '    DATA_WIDTH => 32\n  )\n  port map ('
+                new = ('    DATA_WIDTH => 32,\n'
+                       '    HOLD_SINGLE_REQUEST => true,\n'
+                       '    REQUIRE_VALID_HTRANS => true\n'
+                       '  )\n  port map (')
+                if adapter.count(old) != 1:
+                    raise ValueError('VHDL AHB Single generic boundary changed')
+                adapter = adapter.replace(old, new, 1)
+                adapter_declarations, boundary, instance = adapter.partition(
+                    'ahb2wb_inst :')
+                if not boundary or adapter.count(boundary) != 1:
+                    raise ValueError('VHDL AHB Single declaration boundary changed')
+                adapter = boundary + instance
         elif bus_type == 'AXI':
             adapter = axi4_adapter_vhd
             if second_memory:
@@ -1488,6 +1506,19 @@ def generate_wrapper(
             adapter = ahb_adapter
             if second_memory:
                 adapter += '\n' + ahb_data_adapter
+            if ahb_single_opt_in:
+                if adapter.count('logic        HRESP;') != 1:
+                    raise ValueError('SV AHB Single HRESP declaration changed')
+                adapter = adapter.replace('logic        HRESP;',
+                                          'logic [1:0]  HRESP;', 1)
+                old = '    .DATA_WIDTH(32)\n) ahb2wb_inst ('
+                new = ('    .DATA_WIDTH(32),\n'
+                       "    .HOLD_SINGLE_REQUEST(1'b1),\n"
+                       "    .REQUIRE_VALID_HTRANS(1'b1)\n"
+                       ') ahb2wb_inst (')
+                if adapter.count(old) != 1:
+                    raise ValueError('SV AHB Single parameter boundary changed')
+                adapter = adapter.replace(old, new, 1)
         elif bus_type == 'AXI':
             adapter = axi4_adapter
             if second_memory:
