@@ -48,6 +48,9 @@ EXPECTED_DATA = ((True, 0x100, 18), (False, 0x100, 18), (False, 0x100, 18),
                  (True, 0x104, 36), (False, 0x104, 36),
                  (True, 0xFC, 25), (False, 0xFC, 25), (True, 0x3C, 5))
 EXPECTED_ACCEPTED = 70
+EXPECTED_FIXED2_ACCEPTED = 50
+WAIT_PROFILES = ('immediate', 'fixed2')
+FIXED2_FLAG = '-DWRAPPER_MEMORY_ACK_DELAY_CYCLES=2'
 SIGNED_GPRS = (18, 0xFFFFFFF5, 0xFFFFFFD4, 0x7FFFFFEA,
                0xFFFFFFEA, 0xFFFFFFE7, 0xFFFFFFFD, 16,
                18, 18, 36, 36, 0xFFFFFFE7)
@@ -137,23 +140,80 @@ def preflight(candidate: Path, expected_sha256: str,
     return selected, instrument(raw.decode())
 
 
+def fixed2_trace(stdout: str) -> tuple[str, dict | None]:
+    """Check two-edge ACKs and classify at most one terminal loop fetch."""
+    pending = None
+    last_complete = -1
+    for line in stdout.splitlines():
+        if not line.startswith('WB_EDGE:'):
+            continue
+        fields = line.split(',')
+        if len(fields) != 11 or fields[0] != 'WB_EDGE:core':
+            return stdout, {'path': 'fixed2.trace', 'reason': 'malformed selected WB edge'}
+        rst, cyc, stb, ack, we = map(int, fields[1:6])
+        address, cycle = int(fields[6], 16), int(fields[10])
+        if not rst:
+            pending = None
+            continue
+        if cyc and stb:
+            if pending is None:
+                pending = (cycle, address, we)
+            if ack:
+                if cycle - pending[0] != 4:
+                    return stdout, {'path': 'fixed2.delay', 'cycle': cycle,
+                                    'observed_half_cycles': cycle - pending[0],
+                                    'expected_half_cycles': 4}
+                pending = None
+                last_complete = cycle
+        elif pending is not None:
+            return stdout, {'path': 'fixed2.request', 'cycle': cycle,
+                            'reason': 'request withdrew before completion'}
+        elif ack:
+            return stdout, {'path': 'fixed2.ack', 'cycle': cycle,
+                            'reason': 'unsolicited ACK'}
+    if pending is not None:
+        if pending[1:] != (0x54, 0):
+            return stdout, {'path': 'fixed2.terminal',
+                            'reason': 'only a final instruction loop fetch may remain outstanding'}
+        # Do not count the one post-terminal fetch as complete. The normal
+        # response monitor can then inspect the fully completed prefix.
+        lines = [line for line in stdout.splitlines()
+                 if not line.startswith('WB_EDGE:') or int(line.rsplit(',', 1)[1]) <= last_complete]
+        stdout = '\n'.join(lines) + '\n'
+    return stdout, None
+
+
 def assess(stdout: str, outcome: dict, calls: list[dict],
-           profile: str = 'baseline') -> dict | None:
+           profile: str = 'baseline', wait_profile: str = 'immediate') -> dict | None:
     """Compare one fresh run with the independent finite workload plan."""
     if profile not in PROFILES:
         return {'path': 'profile', 'reason': 'unsupported selected workload'}
+    if wait_profile not in WAIT_PROFILES:
+        return {'path': 'wait_profile', 'reason': 'unsupported selected wait'}
     plan = PROFILES[profile]
     if len(calls) != 2 or any(row['returncode'] != 0 for row in calls):
         return {'path': 'job.stages', 'reason': 'compile or run did not complete'}
-    response = monitor(stdout)
-    accepted = reconcile_accepted(stdout)
+    checked_stdout = stdout
+    if wait_profile == 'fixed2':
+        checked_stdout, mismatch = fixed2_trace(stdout)
+        if mismatch is not None:
+            return mismatch
+    response = monitor(checked_stdout)
+    accepted = reconcile_accepted(checked_stdout)
     if response.status != 'pass':
         return {'path': 'wb.responses', 'reason': response.reason}
     if accepted.status != 'pass':
         return {'path': 'wb.accepted', 'reason': accepted.reason}
-    if (accepted.accepted_count != EXPECTED_ACCEPTED or
-            accepted.completion_count != EXPECTED_ACCEPTED):
+    if (wait_profile == 'immediate' and
+            (accepted.accepted_count != EXPECTED_ACCEPTED or
+             accepted.completion_count != EXPECTED_ACCEPTED)):
         return {'path': 'wb.counts', 'expected': EXPECTED_ACCEPTED,
+                'accepted': accepted.accepted_count,
+                'completed': accepted.completion_count}
+    if (wait_profile == 'fixed2' and
+            (accepted.accepted_count != EXPECTED_FIXED2_ACCEPTED or
+             accepted.completion_count != EXPECTED_FIXED2_ACCEPTED)):
+        return {'path': 'wb.counts', 'expected': EXPECTED_FIXED2_ACCEPTED,
                 'accepted': accepted.accepted_count,
                 'completed': accepted.completion_count}
     selected = [(event.we, event.addr, event.wdata if event.we else event.rdata)
@@ -181,16 +241,19 @@ def assess(stdout: str, outcome: dict, calls: list[dict],
 
 
 def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
-            profile: str = 'baseline') -> dict:
+            profile: str = 'baseline', wait_profile: str = 'immediate') -> dict:
     """Run once in a new root, retaining raw outputs and exact job identity."""
     result = {'schema': 'p1c-pico-alu-raw-qualification/v1', 'status': 'failed',
               'case': 'PicoRV32-ALU-RAW', 'qualification_mode': 'fresh',
               'candidate': str(candidate), 'candidate_sha256': candidate_sha256,
               'profile': profile,
+              'wait_profile': wait_profile,
               'run_root': str(run_root), 'first_mismatch': None,
               'legacy_signature_status': 'smoke_only'}
     calls = []
     try:
+        if wait_profile not in WAIT_PROFILES:
+            raise UnsupportedCandidate('unsupported selected wait profile')
         source_pins, observed = preflight(candidate, candidate_sha256, profile)
         result['source_pins'] = source_pins
         available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
@@ -225,6 +288,7 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
              mock.patch.dict(os.environ, {'TRACE_WB_EDGES': '1'}):
             outcome = hdl_process.validate_wrapper_simulation(
                 'picorv32', [str(CORE)], [], wrapper_path=private_wrapper,
+                extra_flags=[FIXED2_FLAG] if wait_profile == 'fixed2' else None,
                 config_path=CONFIG, build_dir=run_root / 'build',
                 memory_file=PROFILES[profile]['image'], simulation_cycles=700, timeout=120,
                 second_memory=False, validation_backing='single_shared')
@@ -233,9 +297,10 @@ def qualify(candidate: Path, candidate_sha256: str, run_root: Path,
                                   'smoke_only': outcome.get('smoke_only'),
                                   'stage': outcome.get('stage')}
         stdout = (run_root / 'call-2.stdout').read_text() if len(calls) >= 2 else ''
-        result['first_mismatch'] = assess(stdout, outcome, calls, profile)
-        response = monitor(stdout)
-        accepted = reconcile_accepted(stdout)
+        result['first_mismatch'] = assess(stdout, outcome, calls, profile, wait_profile)
+        checked_stdout = fixed2_trace(stdout)[0] if wait_profile == 'fixed2' else stdout
+        response = monitor(checked_stdout)
+        accepted = reconcile_accepted(checked_stdout)
         result['accepted_count'] = accepted.accepted_count
         result['completion_count'] = accepted.completion_count
         result['wb_edge_count'] = response.edge_count
@@ -260,12 +325,14 @@ def main() -> int:
     parser.add_argument('--candidate', type=Path, required=True)
     parser.add_argument('--candidate-sha256', required=True)
     parser.add_argument('--profile', choices=tuple(PROFILES), default='baseline')
+    parser.add_argument('--wait-profile', choices=WAIT_PROFILES, default='immediate')
     parser.add_argument('--run-root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists():
         parser.error('output already exists')
-    result = qualify(args.candidate, args.candidate_sha256, args.run_root, args.profile)
+    result = qualify(args.candidate, args.candidate_sha256, args.run_root,
+                     args.profile, args.wait_profile)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('x') as output:
         json.dump(result, output, indent=2, sort_keys=True)

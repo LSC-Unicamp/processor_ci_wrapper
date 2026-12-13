@@ -24,6 +24,10 @@ SIGNED_REPORT = ROOT / 'docs/p1c-pico-signed-srai-2026-12-13.json'
 SIGNED_REPORT_SHA256 = '35c04824476b0987871ea36798f62bcfce4a770a9a1d599afd8956bfc11f06b2'
 SIGNED_RAW = ROOT / 'docs/p1c-pico-signed-srai-2026-12-13.stdout.gz'
 SIGNED_RAW_SHA256 = 'd53f394df2fb5f361ae761f49a8c23079668ef67476e72657506bf3323cc247e'
+FIXED2_REPORT = ROOT / 'docs/p1c-pico-small-fixed2-2026-12-13.json'
+FIXED2_REPORT_SHA256 = '656b7ebf740964a9c341df0e37cfe8537015e6a239dd51207326b727fab17c48'
+FIXED2_RAW = ROOT / 'docs/p1c-pico-small-fixed2-2026-12-13.stdout.gz'
+FIXED2_RAW_SHA256 = 'db31a98ac646f44dd6253634397866878176dd286c85f9a35e086d68097f80ef'
 
 
 def test_candidate_pins_and_fresh_oracle_reject_changed_terminal_register():
@@ -78,6 +82,40 @@ def test_signed_srai_real_receipt_replays_distinct_logical_arithmetic_results():
     assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
     assert qualify.assess(stdout, report['smoke_result'], report['calls'], 'signed_srai') is None
     assert 'P1C_GPR:00000012,fffffff5,ffffffd4,7fffffea,ffffffea,' in stdout
+
+
+def test_fixed2_wait_parser_requires_two_full_edges_and_stable_completion():
+    def edge(cycle, request, ack, address=0):
+        return (f'WB_EDGE:core,1,{request},{request},{ack},0,0x{address:08X},'
+                f'0xF,0x00000000,0x00000000,{cycle}')
+
+    raw = '\n'.join((edge(10, 1, 0), edge(12, 1, 0), edge(14, 1, 1),
+                     edge(16, 0, 0), edge(18, 1, 0, 0x54))) + '\n'
+    prefix, mismatch = qualify.fixed2_trace(raw)
+    assert mismatch is None
+    assert 'WB_EDGE:core' in prefix and ',18\n' not in prefix
+    assert qualify.fixed2_trace(raw.replace(edge(14, 1, 1), edge(12, 1, 1)))[1][
+        'path'] == 'fixed2.delay'
+    assert qualify.fixed2_trace(raw.replace(edge(12, 1, 0), edge(12, 0, 0)))[1][
+        'path'] == 'fixed2.request'
+
+
+def test_fresh_fixed2_small_program_replays_exact_count_and_final_state():
+    assert hashlib.sha256(FIXED2_REPORT.read_bytes()).hexdigest() == FIXED2_REPORT_SHA256
+    assert hashlib.sha256(FIXED2_RAW.read_bytes()).hexdigest() == FIXED2_RAW_SHA256
+    report = json.loads(FIXED2_REPORT.read_text())
+    stdout = gzip.decompress(FIXED2_RAW.read_bytes()).decode()
+    assert report['status'] == 'directed' and report['first_mismatch'] is None
+    assert report['profile'] == 'signed_srai' and report['wait_profile'] == 'fixed2'
+    assert report['accepted_count'] == report['completion_count'] == qualify.EXPECTED_FIXED2_ACCEPTED
+    assert qualify.FIXED2_FLAG in report['calls'][0]['argv']
+    assert report['calls'][1]['stdout_sha256'] == hashlib.sha256(stdout.encode()).hexdigest()
+    assert qualify.assess(stdout, report['smoke_result'], report['calls'],
+                          'signed_srai', 'fixed2') is None
+    changed = stdout.replace('WB_EDGE:core,1,1,1,0,0,',
+                             'WB_EDGE:core,1,1,1,1,0,', 1)
+    assert qualify.assess(changed, report['smoke_result'], report['calls'],
+                          'signed_srai', 'fixed2')['path'] == 'fixed2.delay'
 
 
 def test_candidate_hash_and_selected_structure_fail_before_build(tmp_path):
