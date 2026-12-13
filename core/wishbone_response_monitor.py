@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from core.transaction_oracle import parse_accepted_events
+
 
 _EDGE_RE = re.compile(
     r'^WB_EDGE:(core|data_mem),([01]),([01]),([01]),([01]),([01]),'
@@ -54,6 +56,16 @@ class MonitorResult:
     port_counts: tuple[tuple[str, int], ...] = ()
     port: str | None = None
     cycle: int | None = None
+    field: str | None = None
+
+
+@dataclass(frozen=True)
+class ReconciliationResult:
+    status: str  # pass | fail | malformed | unsupported
+    reason: str
+    completion_count: int
+    accepted_count: int
+    index: int | None = None
     field: str | None = None
 
 
@@ -177,3 +189,43 @@ def monitor(stdout: str) -> MonitorResult:
                       'has no response before trace end', port=first.port,
                       cycle=first.cycle, field='ack')
     return result('pass', 'all observed requests have valid response edges')
+
+
+def reconcile_accepted(stdout: str) -> ReconciliationResult:
+    """Match classic 32-bit response edges to emitted accepted-event records.
+
+    Both records come from the same selected trace, but describe distinct
+    observations. This check does not establish an independent workload result
+    or qualify other bus protocols. Missing accepted-event evidence is
+    unsupported, rather than a vacuous pass.
+    """
+    response = monitor(stdout)
+    events, malformed = parse_accepted_events(stdout)
+    completions = response.completions
+    if response.status != 'pass':
+        return ReconciliationResult(response.status, response.reason,
+                                    len(completions), len(events), field=response.field)
+    if malformed is not None:
+        return ReconciliationResult('malformed', f'malformed accepted event: {malformed}',
+                                    len(completions), len(events), len(events), '<malformed>')
+    if not events:
+        return ReconciliationResult('unsupported', 'no ACCEPTED_EVENT evidence',
+                                    len(completions), 0)
+
+    for index, (completion, event) in enumerate(zip(completions, events)):
+        for field in ('port', 'cycle', 'we', 'addr', 'sel'):
+            if getattr(completion, field) != getattr(event, field):
+                return ReconciliationResult(
+                    'fail', f'completion {index} differs from accepted event on {field}',
+                    len(completions), len(events), index, field)
+        data_field = 'wdata' if completion.we else 'rdata'
+        if getattr(completion, data_field) != getattr(event, data_field):
+            return ReconciliationResult(
+                'fail', f'completion {index} differs from accepted event on {data_field}',
+                len(completions), len(events), index, data_field)
+    if len(completions) != len(events):
+        index = min(len(completions), len(events))
+        return ReconciliationResult('fail', f'completion/accepted count differs at {index}',
+                                    len(completions), len(events), index, '<count>')
+    return ReconciliationResult('pass', 'each completion matches one ordered accepted event',
+                                len(completions), len(events))

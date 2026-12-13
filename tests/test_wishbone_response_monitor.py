@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import unittest
+import json
+from pathlib import Path
 
-from core.wishbone_response_monitor import monitor
+from core.wishbone_response_monitor import monitor, reconcile_accepted
 
 
 def _edge(*, port='core', rst_n=1, cyc=0, stb=0, ack=0, we=1,
@@ -14,6 +16,46 @@ def _edge(*, port='core', rst_n=1, cyc=0, stb=0, ack=0, we=1,
 
 
 class WishboneResponseMonitorTests(unittest.TestCase):
+    def test_saved_classic_completion_and_accepted_event_reconciliation(self):
+        receipt = Path(__file__).resolve().parents[1] / (
+            'docs/p0a-classic-wb-directed-receipt-2026-12-13.json')
+        stdout = json.loads(receipt.read_text())['result']['stdout_tail']
+        accepted = [line for line in stdout.splitlines()
+                    if line.startswith('ACCEPTED_EVENT:')]
+        self.assertEqual(len(accepted), 4)
+        good = reconcile_accepted(stdout)
+        self.assertEqual((good.status, good.completion_count, good.accepted_count),
+                         ('pass', 4, 4))
+
+        missing = reconcile_accepted(stdout.replace(accepted[1] + '\n', '', 1))
+        self.assertEqual((missing.status, missing.index, missing.field),
+                         ('fail', 1, 'cycle'))
+        extra = reconcile_accepted(stdout.replace(accepted[0],
+                                                  accepted[0] + '\n' + accepted[0], 1))
+        self.assertEqual((extra.status, extra.index, extra.field),
+                         ('fail', 1, 'cycle'))
+        changed = reconcile_accepted(stdout.replace('0x000000FC,0xF,0xC0DEF00D',
+                                                     '0x000000FC,0xF,0xC0DEF00E', 1))
+        self.assertEqual((changed.status, changed.index, changed.field),
+                         ('fail', 3, 'wdata'))
+        absent = reconcile_accepted('\n'.join(
+            line for line in stdout.splitlines() if not line.startswith('ACCEPTED_EVENT:')))
+        self.assertEqual(absent.status, 'unsupported')
+
+    def test_reconciliation_preserves_interleaved_port_order(self):
+        trace = '\n'.join([
+            _edge(port='core', cyc=1, stb=1, cycle=10),
+            _edge(port='data_mem', cyc=1, stb=1, ack=1, cycle=10),
+            'ACCEPTED_EVENT:data_mem,W,0x0000003C,0xF,0x00000005,0x00000000,10',
+            _edge(port='core', cyc=1, stb=1, ack=1, cycle=12),
+            'ACCEPTED_EVENT:core,W,0x0000003C,0xF,0x00000005,0x00000000,12',
+        ])
+        self.assertEqual(reconcile_accepted(trace).status, 'pass')
+        orphan = trace + '\nACCEPTED_EVENT:core,W,0x0000003C,0xF,0x00000005,0x00000000,14'
+        result = reconcile_accepted(orphan)
+        self.assertEqual((result.status, result.index, result.field),
+                         ('fail', 2, '<count>'))
+
     def test_immediate_and_consecutive_equal_responses(self):
         trace = '\n'.join([
             _edge(cyc=1, stb=1, ack=1, cycle=10),
