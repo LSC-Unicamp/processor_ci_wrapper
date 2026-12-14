@@ -14,8 +14,8 @@ from test_p4a_simple_vhdl_public_accepted import _core as vhdl_core
 
 
 EXPECTED = {
-    False: 'c642710b30227bfeb691f542cd7cc04e8b7aa10d8434015f9c8d6e78e14377ee',
-    True: '21f09a84a2e07b0390486bcfd4b13b4e258f9f9f9457bba59e1a0abeddddee83',
+    False: '8637de6afdf17bbfc21f9e138caba6a4fa1a7ae52e5a578ad7312aff81fe2dcf',
+    True: '880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60',
 }
 
 

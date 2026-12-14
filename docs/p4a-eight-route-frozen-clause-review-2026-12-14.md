@@ -18,7 +18,7 @@ review neither changes the frozen checklist nor broadens the eight routes.
 | VexRiscv SV Wishbone Dual SIMULATION | Pinned real CPU with two 32-bit word-addressed role endpoints, byte-address shift, SEL4, emitted CTI/BTE, and an explicit error-free sink policy. | The [current split-image public run](p4b-vex-selected-split-image-requalification-2026-12-14.md) uses independent instruction and data sinks at the same byte address, checks eight held CTI `010`/`111` data cache-line beats, two classic IO beats and source-bound word-to-byte translation. The [first-line phase run](p4a-vex-public-first-line-phase-2026-12-14.md) checks the instruction sidebands. No general ERR-capable sink is declared. |
 | AHB-Lite Single SV/VHDL | Exact `ahb32-nonseq-single-okay-v1`: 32-bit, NONSEQ/SINGLE, byte/halfword/word at valid alignment, held WB request until ACK, bounded OKAY or selected rejection response. | The [current public masked write/readback](p4a-ahb-selected-one-store-public-requalification-2026-12-14.md), [three-transfer alternating pair](p1a-ahb-public-alternating-2026-12-13.md), and [pending write/reset pair](p1a-ahb-public-write-reset-2026-12-13.md) check address/data phase, HREADY, lane selection, request/ACK counts and independent responses in both languages. The [no-ACK hold](p4a-ahb-vhdl-no-ack-hold-2026-12-12.md) supplies an additional bounded stall check. |
 | AXI4-Lite Single SV/VHDL | Exact `lite32-serial-okay-cancel-v1`: 32-bit, serial split AW/W or AR, four WSTRB bits, held B/R, cooperative sink cancellation on reset. | [Current stateful public repeats](p4b-axi4lite-single-selected-backed-readback-2026-12-14.md) check masked same-address write/readback in both languages. The [current-source write-ordering pair](../tests/test_p4a_axi4lite_write_ordering.py) and [VHDL counterpart](../tests/test_p4a_axi4lite_vhdl_write_ordering.py) run W-before-AW and simultaneous AW/W with the selected alignment guard enabled, one delayed independent WB response, exact handshakes and held B response. [Selected reset controls](p1a-axi4lite-profiled-single-reset-2026-12-13.md) and [public read-first control](p4a-axi4lite-public-sv-core-read-first-checkpoint-2026-12-12.md) cover reset and opposite channel order. |
-| Simple one-beat AXI4 Single SV/VHDL | Exact `simple32-id4-onebeat-okay-v1`: 32-bit, four-bit ID, one beat, accepted AW/W or AR, success response and held B/R. Full AXI4 burst/LAST/error is outside the selected adapter. | [Current public stateful repeats](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md) check masked readback in both languages. [Selected mask controls](p4a-simple-sv-single-masks-checkpoint-2026-12-13.md) and [VHDL mask sequence](p4a-simple-vhdl-single-mask-sequence-checkpoint-2026-12-13.md) check low/high lanes, IDs and consecutive traffic. The [Single reset receipts](p1a-simple-axi4-current-pin-requalification-2026-12-13.md) and current-source [SV](../tests/test_p4a_simple_axi4_sv_accepted_handshake.py)/[VHDL](../tests/test_p4a_simple_axi4_vhdl_accepted_handshake.py) accepted-handshake fixtures check AW-first and W-first, delayed WB, held B/R and recovery. |
+| Simple one-beat AXI4 Single SV/VHDL | Exact `simple32-id4-onebeat-okay-v1`: 32-bit, four-bit ID, one beat, aligned AW/W or AR, success response and held B/R. Full AXI4 burst/LAST/error is outside the selected adapter. | [Current public stateful repeats](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md) check masked readback in both languages. [Selected mask controls](p4a-simple-sv-single-masks-checkpoint-2026-12-13.md) and [VHDL mask sequence](p4a-simple-vhdl-single-mask-sequence-checkpoint-2026-12-13.md) check low/high lanes, IDs and consecutive traffic at their historical pins. The [Single reset receipts](p1a-simple-axi4-current-pin-requalification-2026-12-13.md) and [SV](../tests/test_p4a_simple_axi4_sv_accepted_handshake.py)/[VHDL](../tests/test_p4a_simple_axi4_vhdl_accepted_handshake.py) accepted-handshake fixtures check AW-first and W-first, delayed WB, held B/R and recovery at their historical pins. [The selected alignment guard](p4a-simple-axi4-single-alignment-guard-2026-12-14.md) is the current-source invalid-address and fresh aligned recovery check. |
 
 These are the supported widths and topologies, not arbitrary width or bus
 conversions. The selected sinks acknowledge eventually after bounded
@@ -53,7 +53,10 @@ to withdraw the old ACK.
    recovery; its authored profile rejects unsupported capabilities. The
    [simple AXI4 capability](p4a-public-simple-axi4-capability-profile-2026-12-13.md)
    rejects explicit burst/LAST/error/width requests and extra source ports;
-   its selected ports cannot represent those features. Vex requires the
+   its selected ports cannot represent those features. The selected
+   [simple AXI4 alignment guard](p4a-simple-axi4-single-alignment-guard-2026-12-14.md)
+   rejects live unaligned AW/AR with held SLVERR, no WB request and fresh
+   aligned recovery; authored unaligned requests fail preflight. Vex requires the
    exact error-free sink policy. Pico has no custom adapter. Named AXI Dual,
    unselected legacy/default/custom/model routes remain compatibility or
    unsupported; an explicit request for selected certification must use the
@@ -65,11 +68,12 @@ The current adapter source SHA-256 pins are SV/VHDL AHB
 `7b29b14b49fea7906d8c9b6b1e367079c6f8462b17df480bd909931d215080ba`,
 AXI4-Lite `f239f2b687ba6e43b3d58a0581521e62a6bef857c34bd8d9ba0ebd6fcc837cca` /
 `ca5e2a21208703d514f8ac23d8475e7b977d6aa03dd6ea9fe4605c9a1db3a3e9`,
-and simple AXI4 `38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d` /
-`00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08`.
+and simple AXI4 `c882acb3ef8e5d0188de4fc14c2272b6c3b3d315f0447317f014988e0c5d1fdc` /
+`138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551`.
 The base evidence review reuses the linked checkpoints at their own exact
-run pins and historical limits. The current-source ordering replay below
-is the only new HDL execution in this review.
+run pins and historical limits. The ordering replays below were run before
+the simple alignment guard; its checkpoint supplies the new current-source
+HDL execution.
 
 ## Current-source AXI4-Lite ordering requalification
 
@@ -113,7 +117,7 @@ later AW handshake it sees one checked 32-bit write with ID `5`, address
 ACK. B stays valid under backpressure and retires once, then the existing
 read phase completes with one checked response. Their original AW-first
 variant remains in the same focused test, so both orders run against one
-compiled adapter per language. The selected source SHA-256 values remain SV
+compiled adapter per language. The selected source SHA-256 values for that historical run were SV
 `38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d`
 and VHDL
 `00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08`.
@@ -127,9 +131,11 @@ analysis/elaboration and two runs. Source hashes matched before and after
 execution. This is one principal accepted-order boundary, not a general
 fairness or all-interleavings claim.
 
-**Review recommendation:** The existing evidence is sufficient to close
-P4-A for these eight exact route types under the corrected finite frozen
-criteria, provided independent review finds no accepted live request or
-unsupported-feature leak overlooked above. No broad AXI4, arbitrary core,
+**Review recommendation:** The selected alignment guard removes the concrete
+unaligned live request leak in the named simple AXI4 Single routes. The old
+direct ordering receipts remain pinned to their old source, while current
+source guard behavior and public promotions have been requalified. Independent
+review and the broader active test pin audit precede any P4-A ledger change.
+No broad AXI4, arbitrary core,
 additional width, error sink, stale-ACK identity or excluded-route
 certification follows. P4-B and parent Phase 4 remain separate.

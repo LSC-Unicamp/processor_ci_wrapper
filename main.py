@@ -664,7 +664,7 @@ def _preflight_accepted_handshake_opt_in(config_data: dict,
     # Its 32-bit and four-bit ID port checks are enforced separately against
     # the selected Processor source, not inferred from metadata here.
     incompatible_capabilities = {'beats', 'max_beats', 'awlen', 'arlen',
-                                 'bresp', 'rresp'}
+                                 'bresp', 'rresp', 'unaligned'}
     if key in config_data:
         raise ValueError(f'{key} must be inside the selected interface')
     if profile_key in config_data:
@@ -1981,7 +1981,9 @@ def _build_wrapper(
                         **({'axi4lite_single_alignment_guard': True}
                            if axi4lite_named_single else {})}
                        if decoupled_write_opt_in else
-                       {'accepted_handshake_opt_in': True}
+                       {'accepted_handshake_opt_in': True,
+                        **({'simple_axi4_single_alignment_guard': True}
+                           if simple_axi4_named_single else {})}
                        if accepted_handshake_opt_in else
                        {'ahb_single_opt_in': True,
                         'ahb_single_only_runtime_guard': True}

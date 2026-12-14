@@ -51,14 +51,16 @@ def _associations(lines: str) -> dict[str, str]:
     return result
 
 
-def _instance(text: str, name: str) -> tuple[dict[str, str], dict[str, str]]:
+def _instance(text: str, name: str, *, aligned_single: bool) -> tuple[dict[str, str], dict[str, str]]:
     headers = list(re.finditer(
         rf'\baxi4_to_wishbone_simple\s*#\s*\(([^;]*?)\)\s*{name}\s*\(',
         text, re.DOTALL))
     if len(headers) != 1:
         raise ValueError(f'Selected simple AXI4 SV {name} is missing or duplicated')
     parameters = _associations(headers[0][1])
-    if parameters != _PARAMETERS:
+    expected_parameters = {**_PARAMETERS,
+                           **({'SINGLE_ALIGNED_ADDR_GUARD': '1'} if aligned_single else {})}
+    if parameters != expected_parameters:
         raise ValueError('Selected simple AXI4 SV adapter parameters differ')
     tail = text[headers[0].end():]
     ending = re.search(r'(?m)^\s*\);\s*$', tail)
@@ -88,7 +90,7 @@ def admit_named_simple_axi4_sv_adapter(
         raise ValueError('Selected simple AXI4 SV adapter instance set differs')
     if not dual and re.search(r'\bu_data_axi4_to_wishbone_simple\s*\(', text):
         raise ValueError('Selected simple AXI4 SV Single has a data adapter')
-    primary_parameters, primary = _instance(text, names[0])
+    primary_parameters, primary = _instance(text, names[0], aligned_single=not dual)
     expected_primary = {
         'clk': 'clk_core', 'rst_n': '~rst_core',
         **{f'AXI_{name}': f'AXI_{name}' for name in _CHANNELS}, **_WB,
@@ -98,7 +100,7 @@ def admit_named_simple_axi4_sv_adapter(
     data_parameters: dict[str, str] = {}
     data: dict[str, str] = {}
     if dual:
-        data_parameters, data = _instance(text, names[1])
+        data_parameters, data = _instance(text, names[1], aligned_single=False)
         expected_data = {
             'clk': 'clk_core', 'rst_n': '~rst_core',
             **{f'AXI_{name}': f'DATA_AXI_{name}' for name in _CHANNELS},

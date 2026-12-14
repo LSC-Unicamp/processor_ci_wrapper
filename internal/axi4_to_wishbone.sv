@@ -2,7 +2,8 @@ module axi4_to_wishbone_simple #(
     parameter ADDR_WIDTH = 32,
     parameter DATA_WIDTH = 32,
     parameter ID_WIDTH   = 4,
-    parameter bit ACCEPTED_HANDSHAKE_OPT_IN = 1'b0
+    parameter bit ACCEPTED_HANDSHAKE_OPT_IN = 1'b0,
+    parameter bit SINGLE_ALIGNED_ADDR_GUARD = 1'b0
 )(
     input  logic clk,
     input  logic rst_n,
@@ -178,7 +179,9 @@ module axi4_to_wishbone_simple #(
             WB_WRITE,
             WRITE_RESPONSE,
             WB_READ,
-            READ_RESPONSE
+            READ_RESPONSE,
+            WRITE_ERROR,
+            READ_ERROR
         } state_t;
 
         state_t state;
@@ -204,12 +207,12 @@ module axi4_to_wishbone_simple #(
         assign WB_WDATA = wdata_reg;
         assign WB_SEL = wstrb_reg;
         assign AXI_BID = id_reg;
-        assign AXI_BRESP = 2'b00;
-        assign AXI_BVALID = (state == WRITE_RESPONSE);
+        assign AXI_BRESP = (state == WRITE_ERROR) ? 2'b10 : 2'b00;
+        assign AXI_BVALID = (state == WRITE_RESPONSE) || (state == WRITE_ERROR);
         assign AXI_RID = id_reg;
-        assign AXI_RRESP = 2'b00;
-        assign AXI_RDATA = rdata_reg;
-        assign AXI_RVALID = (state == READ_RESPONSE);
+        assign AXI_RRESP = (state == READ_ERROR) ? 2'b10 : 2'b00;
+        assign AXI_RDATA = (state == READ_ERROR) ? '0 : rdata_reg;
+        assign AXI_RVALID = (state == READ_RESPONSE) || (state == READ_ERROR);
 
         always_ff @(posedge clk or negedge rst_n) begin
             if (!rst_n) begin
@@ -237,12 +240,20 @@ module axi4_to_wishbone_simple #(
                         if ((have_aw || aw_accept) && (have_w || w_accept)) begin
                             have_aw <= 1'b0;
                             have_w <= 1'b0;
-                            state <= WB_WRITE;
+                            if (SINGLE_ALIGNED_ADDR_GUARD &&
+                                ((have_aw ? addr_reg : AXI_AWADDR) & 32'h3) != 0)
+                                state <= WRITE_ERROR;
+                            else
+                                state <= WB_WRITE;
                         end else if (ar_accept) begin
                             addr_reg <= AXI_ARADDR;
                             id_reg <= AXI_ARID;
                             wstrb_reg <= '1;
-                            state <= WB_READ;
+                            if (SINGLE_ALIGNED_ADDR_GUARD &&
+                                (AXI_ARADDR & 32'h3) != 0)
+                                state <= READ_ERROR;
+                            else
+                                state <= WB_READ;
                         end
                     end
                     WB_WRITE: if (WB_ACK) state <= WRITE_RESPONSE;
@@ -252,6 +263,8 @@ module axi4_to_wishbone_simple #(
                         state <= READ_RESPONSE;
                     end
                     READ_RESPONSE: if (AXI_RREADY) state <= WAIT_AXI;
+                    WRITE_ERROR: if (AXI_BREADY) state <= WAIT_AXI;
+                    READ_ERROR: if (AXI_RREADY) state <= WAIT_AXI;
                     default: state <= WAIT_AXI;
                 endcase
             end

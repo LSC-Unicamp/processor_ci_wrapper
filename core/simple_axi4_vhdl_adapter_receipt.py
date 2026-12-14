@@ -82,7 +82,9 @@ def admit_named_simple_axi4_vhdl_adapters(path: Path, *, dual: bool) -> None:
         roles.append(('data', 'u_data_axi4_to_wishbone_simple', 'DATA_', _DATA_WB))
     for role, name, prefix, wb in roles:
         generic_text, port_text = _section(wrapper, role=role, name=name)
-        if _associations(generic_text, role=role, surface='generic') != _GENERICS:
+        expected_generics = {**_GENERICS,
+                             **({'single_aligned_addr_guard': 'true'} if not dual else {})}
+        if _associations(generic_text, role=role, surface='generic') != expected_generics:
             raise OperationError(f'named simple AXI4 VHDL {role} generic values differ')
         expected = {
             **{name.casefold(): prefix + name for name in _CHANNELS},

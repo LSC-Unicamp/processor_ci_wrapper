@@ -8,7 +8,8 @@ entity axi4_to_wishbone_simple is
     DATA_WIDTH : natural := 32;
     ID_WIDTH   : natural := 4;
     HOLD_READ_DATA_OPT_IN : boolean := false;
-    ACCEPTED_HANDSHAKE_OPT_IN : boolean := false
+    ACCEPTED_HANDSHAKE_OPT_IN : boolean := false;
+    SINGLE_ALIGNED_ADDR_GUARD : boolean := false
   );
   port (
     clk   : in  std_logic;
@@ -262,7 +263,8 @@ begin
 
   accepted_handshake : if ACCEPTED_HANDSHAKE_OPT_IN generate
     type selected_state_t is (WAIT_AXI, WB_WRITE_SELECTED, WRITE_RESPONSE,
-                              WB_READ_SELECTED, READ_RESPONSE);
+                              WB_READ_SELECTED, READ_RESPONSE, WRITE_ERROR,
+                              READ_ERROR);
     signal selected_state : selected_state_t;
     signal have_aw, have_w : std_logic;
     signal awready_s, wready_s, arready_s : std_logic;
@@ -288,12 +290,14 @@ begin
     WB_WDATA <= selected_wdata;
     WB_SEL <= selected_wstrb;
     AXI_BID <= selected_id;
-    AXI_BRESP <= "00";
-    AXI_BVALID <= '1' when selected_state = WRITE_RESPONSE else '0';
+    AXI_BRESP <= "10" when selected_state = WRITE_ERROR else "00";
+    AXI_BVALID <= '1' when selected_state = WRITE_RESPONSE or
+                           selected_state = WRITE_ERROR else '0';
     AXI_RID <= selected_id;
-    AXI_RRESP <= "00";
-    AXI_RDATA <= selected_rdata;
-    AXI_RVALID <= '1' when selected_state = READ_RESPONSE else '0';
+    AXI_RRESP <= "10" when selected_state = READ_ERROR else "00";
+    AXI_RDATA <= (others => '0') when selected_state = READ_ERROR else selected_rdata;
+    AXI_RVALID <= '1' when selected_state = READ_RESPONSE or
+                           selected_state = READ_ERROR else '0';
 
     process(clk, rst_n)
       variable aw_accept, w_accept : boolean;
@@ -325,12 +329,22 @@ begin
             if (have_aw = '1' or aw_accept) and (have_w = '1' or w_accept) then
               have_aw <= '0';
               have_w <= '0';
-              selected_state <= WB_WRITE_SELECTED;
+              if SINGLE_ALIGNED_ADDR_GUARD and
+                 ((have_aw = '1' and selected_addr(1 downto 0) /= "00") or
+                  (have_aw = '0' and AXI_AWADDR(1 downto 0) /= "00")) then
+                selected_state <= WRITE_ERROR;
+              else
+                selected_state <= WB_WRITE_SELECTED;
+              end if;
             elsif AXI_ARVALID = '1' and arready_s = '1' then
               selected_addr <= AXI_ARADDR;
               selected_id <= AXI_ARID;
               selected_wstrb <= (others => '1');
-              selected_state <= WB_READ_SELECTED;
+              if SINGLE_ALIGNED_ADDR_GUARD and AXI_ARADDR(1 downto 0) /= "00" then
+                selected_state <= READ_ERROR;
+              else
+                selected_state <= WB_READ_SELECTED;
+              end if;
             end if;
           when WB_WRITE_SELECTED =>
             if WB_ACK = '1' then selected_state <= WRITE_RESPONSE; end if;
@@ -342,6 +356,10 @@ begin
               selected_state <= READ_RESPONSE;
             end if;
           when READ_RESPONSE =>
+            if AXI_RREADY = '1' then selected_state <= WAIT_AXI; end if;
+          when WRITE_ERROR =>
+            if AXI_BREADY = '1' then selected_state <= WAIT_AXI; end if;
+          when READ_ERROR =>
             if AXI_RREADY = '1' then selected_state <= WAIT_AXI; end if;
         end case;
       end if;

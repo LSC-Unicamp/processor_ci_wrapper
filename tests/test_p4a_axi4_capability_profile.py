@@ -50,6 +50,7 @@ def test_profile_is_required_only_for_exact_true_selection(selection, profile):
     ('burst_length', 4), ('AWLEN', 3), ('supports_burst', True),
     ('WLAST', True), ('supports_last', True),
     ('error_response', True), ('supports_error', True),
+    ('unaligned', True),
     ('axi4_extra_channels', True),
 ))
 def test_explicit_extra_capabilities_fail_closed(capability, value):
@@ -83,7 +84,7 @@ def test_override_and_non_generated_routes_reject():
 
 @pytest.mark.parametrize('vhdl,dual', (
     (False, False), (False, True), (True, False), (True, True)))
-@pytest.mark.parametrize('bad', ('missing', 'wrong', 'burst'))
+@pytest.mark.parametrize('bad', ('missing', 'wrong', 'burst', 'unaligned'))
 def test_public_route_rejects_before_staging(tmp_path: Path, vhdl, dual, bad):
     source = tmp_path / 'source'
     config_dir = tmp_path / 'config'
@@ -95,13 +96,17 @@ def test_public_route_rejects_before_staging(tmp_path: Path, vhdl, dual, bad):
         del authored['interface']['axi4_capability_profile']
     elif bad == 'wrong':
         authored['interface']['axi4_capability_profile'] = 'full-axi4'
-    else:
+    elif bad == 'burst':
         authored['interface']['burst_length'] = 4
+    else:
+        authored['interface']['unaligned'] = True
     (config_dir / 'fixture.json').write_text(json.dumps(authored))
     with mock.patch.object(main, 'process_verilog') as sv, \
          mock.patch.object(main, 'process_vhdl') as vhdl_process, \
          mock.patch.object(main, 'selected_input_hashes') as hashes:
-        with pytest.raises(ValueError, match='axi4_capability_profile'):
+        with pytest.raises(ValueError, match=(
+                'conflicts with authored capability unaligned'
+                if bad == 'unaligned' else 'axi4_capability_profile')):
             main.build_wrapper(str(config_dir), 'fixture', 10, 'unused',
                                str(source), str(output), False, False)
     assert not output.parent.exists()

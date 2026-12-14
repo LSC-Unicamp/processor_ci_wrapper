@@ -1671,6 +1671,7 @@ def generate_wrapper(
     decoupled_write_opt_in: bool = False,
     axi4lite_single_alignment_guard: bool = False,
     accepted_handshake_opt_in: bool = False,
+    simple_axi4_single_alignment_guard: bool = False,
     ahb_single_opt_in: bool = False,
     ahb_single_only_runtime_guard: bool = False,
 ):
@@ -1686,6 +1687,10 @@ def generate_wrapper(
             accepted_handshake_opt_in and
             bus_type != 'AXI'):
         raise ValueError('accepted_handshake_opt_in requires SV or VHDL AXI')
+    if type(simple_axi4_single_alignment_guard) is not bool or (
+            simple_axi4_single_alignment_guard and
+            (not accepted_handshake_opt_in or bus_type != 'AXI' or second_memory)):
+        raise ValueError('simple_axi4_single_alignment_guard requires selected AXI Single')
     if type(ahb_single_opt_in) is not bool or (ahb_single_opt_in and
             (bus_type != 'AHB' or second_memory)):
         raise ValueError('ahb_single_opt_in requires AHB Single')
@@ -1737,7 +1742,9 @@ def generate_wrapper(
                         raise ValueError(f'VHDL simple AXI4 {role} instance boundary changed')
                     old = '    ID_WIDTH   => 4\n  )\n  port map ('
                     new = ('    ID_WIDTH   => 4,\n'
-                           '    ACCEPTED_HANDSHAKE_OPT_IN => true\n'
+                           '    ACCEPTED_HANDSHAKE_OPT_IN => true'
+                           + (',\n    SINGLE_ALIGNED_ADDR_GUARD => true'
+                              if simple_axi4_single_alignment_guard else '') + '\n'
                            '  )\n  port map (')
                     if instance.count(old) != 1:
                         raise ValueError(f'VHDL simple AXI4 {role} generic boundary changed')
@@ -1850,7 +1857,9 @@ def generate_wrapper(
                                            ack: str) -> str:
                     old = f'    .ID_WIDTH             (4)\n) {instance} ('
                     new = ('    .ID_WIDTH             (4),\n'
-                           '    .ACCEPTED_HANDSHAKE_OPT_IN (1)\n'
+                           '    .ACCEPTED_HANDSHAKE_OPT_IN (1)'
+                           + (",\n    .SINGLE_ALIGNED_ADDR_GUARD (1)"
+                              if simple_axi4_single_alignment_guard else '') + '\n'
                            f') {instance} (')
                     terminal = f'.WB_ACK               ({ack}),'
                     if source.count(old) != 1 or source.count(terminal) != 1:
