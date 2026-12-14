@@ -14,7 +14,9 @@ from core.aquila_source_association import (
     AquilaSourceReceipt, _ASSOCIATIONS, _CHECKOUT_HEAD, _CONFIG_SHA256,
     _INCLUDES, _PATCH_SHA256, _SOURCE_SHA256, observe_pinned_aquila_source,
 )
+from core.aquila_native_protocol import detect_pinned_aquila_native_protocol
 from core.interface_topology import TopologyEvidence
+from core.observed_protocol import ProtocolDetection
 
 
 _SAVED_SHA256 = '65bd621e09d2e03f591ebb6ee3d8e6e57aa14980ea5bc1ca35f8d3f8662a0c90'
@@ -74,6 +76,7 @@ class AquilaNativeTopAdmission:
     topology: TopologyEvidence | None = None
     parameters: tuple[tuple[str, str], ...] = ()
     unsupported: tuple[str, ...] = ('device', 'cache-line', 'AXI bridge')
+    protocol: ProtocolDetection | None = None
 
 
 def admit_saved_aquila_native_top(
@@ -85,6 +88,9 @@ def admit_saved_aquila_native_top(
 
     if not isinstance(source, AquilaSourceReceipt) or source.status != 'source_associated':
         return reject('Pinned Aquila source association is unavailable.')
+    detected = detect_pinned_aquila_native_protocol(source, saved)
+    if detected.status != 'identified':
+        return reject(f'Pinned Aquila protocol classification failed: {detected.reason}')
     if (source.associations != _ASSOCIATIONS or
             tuple(digest for _, digest in source.source_hashes) != _SOURCE_SHA256 or
             len(source.source_hashes) != 27 or
@@ -150,6 +156,7 @@ def admit_saved_aquila_native_top(
     return AquilaNativeTopAdmission(
         'admitted', 'Pinned Aquila native top and source associations agree.',
         topology, tuple((name, value) for name, _, value, _ in _PARAMETERS),
+        protocol=detected,
     )
 
 
