@@ -64,3 +64,5 @@ binding and two validated public promotions per language passed for the
 changed sources; the historical source pins in the earlier P2-C checkpoint
 apply only to its original fixture bytes. This addendum preserves the eight
 route types and the P2 closure decision's finite scope.
+
+**Selected Vex Dual program replacement, 2026-12-14.** The [split-image requalification](p4b-vex-selected-split-image-requalification-2026-12-14.md) keeps the same Vex source, 27-port observed plan, public Dual SIMULATION route and generated candidate SHA while changing the fixed validation program and endpoint cache-rearm source. Two real validated public promotions reproduced the candidate and the exact same-address instruction/data split-image verdict; direct classic rearm and focused failure controls passed. Earlier two-data-beat program receipts remain historical for their bench/endpoint bytes. P2-A/B/C stay Closed for this exact requalified route; P4-A/B retain their separate gate limits.

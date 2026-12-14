@@ -132,3 +132,7 @@ readback through one verified validation-harness store and a source-pinned
 P4-B backing receipt. The old distinct-address rows remain the evidence
 boundary for the earlier fixture hashes. P4-B remains Open for split
 backing and the other machine parameters listed in the newer checkpoint.
+
+## Later Vex Dual split-image requalification
+
+The [selected Vex replacement program](p4b-vex-selected-split-image-requalification-2026-12-14.md) supersedes the earlier Vex row's distinct-address limitation. Its instruction ROM and a separate eight-word data image return different values from the same external byte address `0x80000000`; the CPU retires the data value, then completes the original uncached store/load. The public validator requires the split-image marker, and two validated promotions reproduced the unchanged generated wrapper digest. This verifies `dual_separate` for the explicit **harness** only. CPU physical storage and the unselected machine settings remain unknown; P4-B remains Open.
