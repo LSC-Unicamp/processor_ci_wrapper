@@ -48,6 +48,12 @@ contracts.
    associations. Then implement each transport direction with independent
    sink tests for address/byte-enable conversion, delayed responses, CTI/BTE
    and ERR. The binding must fail closed on features it cannot preserve.
+   The existing SV template exposes neither per-sink quiescence attestation
+   nor a Vex error contract; its non-SIMULATION Controller exposes ACK/data
+   only. First render a default-off **SIMULATION-only** selected route with
+   two explicit quiescence inputs and an explicitly selected error-free sink
+   policy. Reject non-SIMULATION and PIPELINED_WISHBONE until the Controller
+   and sink reset/error behavior are proved separately.
    Compile and run the *generated* wrapper with a source-pinned processor and
    independent memory responses. An architectural fetch and a data load/store
    must reach the intended external ports. If this binding cannot meet the
