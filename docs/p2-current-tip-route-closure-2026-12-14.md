@@ -53,3 +53,14 @@ normalized tool commands. The current-tip Vex repeat passed `1/1` focused
 case. The six Single public repeat receipts were already accepted and were
 reviewed from their pinned records; this source-only closure review did not
 repeat those HDL builds. The working tree was clean before the decision.
+
+## Selected AXI4-Lite source requalification
+
+The selected AXI4-Lite Single SV/VHDL fixture sources were later
+[requalified with same-address masked memory readback](p4b-axi4lite-single-selected-backed-readback-2026-12-14.md).
+Their source and bench pins changed while the generated wrapper candidate
+hashes and named capability stayed the same. Real selected observation,
+binding and two validated public promotions per language passed for the
+changed sources; the historical source pins in the earlier P2-C checkpoint
+apply only to its original fixture bytes. This addendum preserves the eight
+route types and the P2 closure decision's finite scope.

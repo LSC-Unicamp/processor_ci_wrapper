@@ -122,3 +122,13 @@ experiment applied to the earlier pinned source, not these newly qualified
 source bytes. This new finite readback strengthens the selected Single
 transaction slice of P4-B; it does not establish CPU physical backing, split
 memories, configurable base/endian, or reset/startup policy. P4-B remains open.
+
+## Later AXI4-Lite Single requalification
+
+The [selected AXI4-Lite Single backing checkpoint](p4b-axi4lite-single-selected-backed-readback-2026-12-14.md)
+supersedes the AXI4-Lite SV/VHDL table rows above for the changed exact
+fixture sources. Those routes now have same-address byte/halfword masked
+readback through one verified validation-harness store and a source-pinned
+P4-B backing receipt. The old distinct-address rows remain the evidence
+boundary for the earlier fixture hashes. P4-B remains Open for split
+backing and the other machine parameters listed in the newer checkpoint.
