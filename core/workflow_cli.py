@@ -10,6 +10,7 @@ from core.workflow.initial import (
     WorkflowInputError, detect_bus, inspect_interface, inspect_project,
     list_adapters, select_adapter,
 )
+from core.workflow.validation import compile_wrapper, read_result, validate_wrapper
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("operation", choices=(
         "inspect-project", "inspect-interface", "detect-bus",
         "list-adapters", "select-adapter", "propose-connections",
-        "render-wrapper"))
+        "render-wrapper", "compile-wrapper", "validate-wrapper", "read-result"))
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--config")
     parser.add_argument("--source-root")
@@ -29,6 +30,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--adapter-id")
     parser.add_argument("--selection-id")
     parser.add_argument("--binding-id")
+    parser.add_argument("--candidate-id")
+    parser.add_argument("--compile-id")
+    parser.add_argument("--result-kind")
+    parser.add_argument("--result-id")
     parser.add_argument("--connections-json")
     args = parser.parse_args(argv)
     try:
@@ -65,10 +70,23 @@ def main(argv: list[str] | None = None) -> int:
             result = propose_connections(state_dir=args.state_dir,
                                          selection_id=args.selection_id,
                                          connections=connections)
-        else:
+        elif args.operation == "render-wrapper":
             if not args.binding_id:
                 raise WorkflowInputError("render-wrapper requires binding-id")
             result = render_wrapper(state_dir=args.state_dir, binding_id=args.binding_id)
+        elif args.operation == "compile-wrapper":
+            if not args.candidate_id:
+                raise WorkflowInputError("compile-wrapper requires candidate-id")
+            result = compile_wrapper(state_dir=args.state_dir, candidate_id=args.candidate_id)
+        elif args.operation == "validate-wrapper":
+            if not args.compile_id:
+                raise WorkflowInputError("validate-wrapper requires compile-id")
+            result = validate_wrapper(state_dir=args.state_dir, compile_id=args.compile_id)
+        else:
+            if not args.result_kind or not args.result_id:
+                raise WorkflowInputError("read-result requires result-kind and result-id")
+            result = read_result(state_dir=args.state_dir,
+                                 result_kind=args.result_kind, result_id=args.result_id)
         code = 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = {"status": "input_error", "error": str(exc)[:512]}

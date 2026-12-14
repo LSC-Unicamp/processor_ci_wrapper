@@ -1,0 +1,260 @@
+"""One-shot compilation and fixed-oracle validation of workflow candidates."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Callable
+
+from core.workflow.binding import _exact_bindings, _selection_context
+from core.workflow.initial import (
+    ROOT, WorkflowInputError, _check_project, _read_state, _save_state,
+    _source, _state_dir, _tool_version,
+)
+
+
+def _candidate_context(state: Path, candidate_id: str) -> tuple[dict, dict, dict, Path, Path]:
+    candidate = _read_state(state, "candidate", candidate_id)
+    binding = _read_state(state, "binding", candidate["binding_id"])
+    selection, detection, interface, project = _selection_context(state, binding["selection_id"])
+    if (candidate["status"] != "rendered_unvalidated"
+            or candidate["project_id"] != project["id"]
+            or candidate["selection_id"] != selection["id"]
+            or binding["status"] != "admitted_for_render"
+            or binding["project_id"] != project["id"]
+            or binding["interface_id"] != interface["id"]
+            or binding["connections"] != _exact_bindings(detection, interface)):
+        raise WorkflowInputError("candidate lineage differs from its selected project")
+    if not candidate["artifact"].startswith("artifacts/"):
+        raise WorkflowInputError("candidate artifact is outside the private artifact store")
+    if any(_source(ROOT, name)[1] != digest for name, digest in candidate["renderer_hashes"]):
+        raise WorkflowInputError("candidate renderer inputs changed")
+    artifact, digest = _source(state, candidate["artifact"])
+    if digest != candidate["sha256"] or artifact.stat().st_size != candidate["size"]:
+        raise WorkflowInputError("candidate artifact differs from its render receipt")
+    relative, _ = project["source_hashes"][0]
+    source, _ = _source(Path(project["source_root"]), relative)
+    _check_project(project)
+    return candidate, detection, project, source, artifact
+
+
+def _attempts(state: Path) -> Path:
+    directory = state / "attempts"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.stat()
+    if (directory.is_symlink() or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise WorkflowInputError("attempt directory must be owner-only")
+    return directory
+
+
+def _read_marker(path: Path, stage: str, parent_id: str) -> dict:
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 1024:
+                raise WorkflowInputError("attempt marker is invalid")
+            marker = json.load(stream)
+    except (OSError, ValueError) as exc:
+        raise WorkflowInputError("attempt marker is unavailable") from exc
+    if (not isinstance(marker, dict) or marker.get("stage") != stage
+            or marker.get("parent_id") != parent_id):
+        raise WorkflowInputError("attempt marker differs from requested work")
+    return marker
+
+
+def _run_once(state: Path, stage: str, parent_id: str,
+              work: Callable[[], dict]) -> dict:
+    """Claim once; later calls read the saved result without rerunning a tool."""
+    directory = _attempts(state)
+    marker_path = directory / f"{stage}-{parent_id}.json"
+    try:
+        fd = os.open(marker_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        marker = _read_marker(marker_path, stage, parent_id)
+        result_id = marker.get("result_id")
+        if not isinstance(result_id, str):
+            raise WorkflowInputError("prior attempt is incomplete; it will not rerun")
+        return _read_state(state, stage, result_id)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(json.dumps({"stage": stage, "parent_id": parent_id,
+                                 "status": "started"}).encode() + b"\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    try:
+        payload = work()
+    except Exception as exc:
+        payload = {"status": "execution_error", "reason": str(exc)[-2048:]}
+    record = _save_state(state, stage, {"schema_version": f"wrapper-workflow-{stage}/v1",
+                                        "parent_id": parent_id, **payload})
+    next_marker = directory / f".{stage}-{parent_id}.tmp"
+    try:
+        fd = os.open(next_marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(json.dumps({"stage": stage, "parent_id": parent_id,
+                                     "result_id": record["id"]}).encode() + b"\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(next_marker, marker_path)
+    finally:
+        next_marker.unlink(missing_ok=True)
+    return record
+
+
+def _run(argv: list[str], cwd: Path, timeout: int) -> dict:
+    started = time.monotonic()
+    process = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, start_new_session=True)
+    timed_out = False
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate()
+    return {"argv": argv, "returncode": process.returncode,
+            "timed_out": timed_out, "elapsed_s": round(time.monotonic() - started, 3),
+            "stdout_tail": stdout[-4096:], "stderr_tail": stderr[-4096:]}
+
+
+def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
+    state = _state_dir(state_dir)
+    candidate, detection, project, source, artifact = _candidate_context(state, candidate_id)
+
+    def work() -> dict:
+        frontend = project["frontend"]
+        tool_name = "ghdl" if frontend == "ghdl" else "verilator"
+        executable = shutil.which(tool_name)
+        if executable is None or _tool_version(frontend) != project["frontend_version"]:
+            raise WorkflowInputError("pinned HDL frontend is unavailable or changed")
+        tool_path = Path(executable).resolve(strict=True)
+        tool_sha = hashlib.sha256(tool_path.read_bytes()).hexdigest()
+        adapter_relative = _read_state(state, "selection", candidate["selection_id"])["adapter"]["source"]
+        if not adapter_relative:
+            raise WorkflowInputError("direct binding has no fixed compile profile")
+        adapter, _ = _source(ROOT, adapter_relative)
+        with tempfile.TemporaryDirectory(prefix="wrapper-workflow-compile-", dir=state.parent) as scratch:
+            root = Path(scratch)
+            if frontend == "ghdl":
+                steps = [
+                    [executable, "-a", "--std=08", f"--workdir={root}",
+                     str(adapter), str(source), str(artifact)],
+                    [executable, "-e", "--std=08", f"--workdir={root}", "processorci_top"],
+                ]
+                limits = (60, 30)
+            else:
+                steps = [[executable, "--binary", "-j", "1", "-DSIMULATION",
+                          "-Wno-fatal", "--top-module", "processorci_top",
+                          "--Mdir", str(root / "obj"), str(source), str(adapter),
+                          str(artifact)]]
+                limits = (120,)
+            results = []
+            for argv, limit in zip(steps, limits):
+                outcome = _run(argv, root, limit)
+                results.append(outcome)
+                if outcome["returncode"] != 0 or outcome["timed_out"]:
+                    break
+            scratch_bytes = sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
+        _candidate_context(state, candidate_id)
+        if (hashlib.sha256(tool_path.read_bytes()).hexdigest() != tool_sha
+                or _tool_version(frontend) != project["frontend_version"]):
+            raise WorkflowInputError("HDL frontend changed during compilation")
+        failed = len(results) != len(steps) or any(
+            row["returncode"] != 0 or row["timed_out"] for row in results)
+        return {"status": "compile_failed" if failed else "compiled",
+                "candidate_id": candidate_id, "profile": detection["profile"],
+                "frontend": frontend, "tool": executable,
+                "tool_sha256": tool_sha,
+                "steps": results, "scratch_bytes": scratch_bytes,
+                "qualification": "none; behavioral validation remains required"}
+
+    return _run_once(state, "compile", candidate_id, work)
+
+
+def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, str] | None:
+    """Only exact current single-route fixtures enter existing fixed oracles."""
+    profile = detection["profile"]
+    is_vhdl = project["frontend"] == "ghdl"
+    source_sha = project["source_hashes"][0][1]
+    candidate_sha = candidate["sha256"]
+    if profile == "axi4lite-master32-single":
+        from core import axi4lite_single_staged_validation as module
+        expected = ((module._VHDL_CORE_SHA256, module._VHDL_CANDIDATE_SHA256)
+                    if is_vhdl else (module._CORE_SHA256, module._CANDIDATE_SHA256))
+        if (source_sha, candidate_sha) == expected:
+            return module.validate_staged_axi4lite_single, "axi4lite-single-pinned-v1"
+    if profile == "ahblite-master32-single":
+        from core import ahb_single_staged_validation as module
+        pins = module._PINS[is_vhdl]
+        if (source_sha, candidate_sha) == (pins["source"], pins["candidate"]):
+            return module.validate_staged_ahb_single, "ahb-single-pinned-v1"
+    return None
+
+
+def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
+    state = _state_dir(state_dir)
+    compiled = _read_state(state, "compile", compile_id)
+    if compiled["status"] != "compiled":
+        raise WorkflowInputError("candidate must compile before behavioral validation")
+    candidate_id = compiled["candidate_id"]
+    candidate, detection, project, source, artifact = _candidate_context(state, candidate_id)
+    tool_path = Path(compiled["tool"])
+    if (not tool_path.is_file() or
+            hashlib.sha256(tool_path.read_bytes()).hexdigest() != compiled["tool_sha256"]):
+        raise WorkflowInputError("compiled frontend tool changed before validation")
+
+    def work() -> dict:
+        chosen = _oracle(detection, project, candidate)
+        if chosen is None:
+            return {"status": "unsupported", "candidate_id": candidate_id,
+                    "reason": "no fixed behavioral oracle matches this exact source and candidate"}
+        validator, oracle_id = chosen
+        with tempfile.TemporaryDirectory(prefix="wrapper-workflow-validate-", dir=state.parent) as scratch:
+            validation_root = Path(scratch) / "run"
+            try:
+                verdict = validator(artifact, validation_root,
+                                    is_vhdl=project["frontend"] == "ghdl",
+                                    source_files=(source,))
+                status, reason = ("behavior_pass", None) if verdict.get("status") == "pass" else (
+                    "behavior_failed", "fixed oracle returned a non-pass verdict")
+            except (OSError, RuntimeError, ValueError) as exc:
+                verdict, status, reason = None, "behavior_failed", str(exc)[-2048:]
+            logs = []
+            if validation_root.exists():
+                for path in sorted(validation_root.rglob("*")):
+                    if path.is_file() and path.suffix in {".stdout", ".stderr", ".argv", ".time", ".json"}:
+                        contents = path.read_bytes()
+                        logs.append({"path": str(path.relative_to(validation_root)),
+                                     "sha256": hashlib.sha256(contents).hexdigest(),
+                                     "tail": contents[-1024:].decode("utf-8", errors="replace")})
+                        if len(logs) == 32:
+                            break
+            scratch_bytes = sum(path.stat().st_size for path in validation_root.rglob("*")
+                                if path.is_file()) if validation_root.exists() else 0
+        _candidate_context(state, candidate_id)
+        if hashlib.sha256(tool_path.read_bytes()).hexdigest() != compiled["tool_sha256"]:
+            raise WorkflowInputError("compiled frontend tool changed during validation")
+        return {"status": status, "candidate_id": candidate_id,
+                "compile_id": compile_id, "oracle_id": oracle_id,
+                "verdict": verdict, "reason": reason, "logs": logs,
+                "scratch_bytes": scratch_bytes,
+                "qualification": "fixed-fixture-behavior-only" if status == "behavior_pass" else "none"}
+
+    return _run_once(state, "validation", compile_id, work)
+
+
+def read_result(*, state_dir: str | Path, result_kind: str, result_id: str) -> dict:
+    """Read one immutable compile or validation result without a tool call."""
+    if result_kind not in {"compile", "validation"}:
+        raise WorkflowInputError("result kind must be compile or validation")
+    return _read_state(_state_dir(state_dir), result_kind, result_id)

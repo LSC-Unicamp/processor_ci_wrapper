@@ -130,10 +130,21 @@ def test_mcp_facade_uses_same_cli_operations(tmp_path):
             })
             binding = await call("propose_connections", {"selection_id": selected["id"]})
             candidate = await call("render_wrapper", {"binding_id": binding["id"]})
+            compiled = await call("compile_wrapper", {"candidate_id": candidate["id"]})
+            validated = await call("validate_wrapper", {"compile_id": compiled["id"]})
             assert selected["status"] == "selected_for_binding"
             assert detection["profile"] == "axi4lite-master32-single"
             assert binding["status"] == "admitted_for_render"
             assert candidate["status"] == "rendered_unvalidated"
+            assert compiled["status"] == "compiled"
+            assert validated["status"] == "behavior_pass"
+            assert (await call("compile_wrapper", {"candidate_id": candidate["id"]}))["id"] == compiled["id"]
+            assert (await call("validate_wrapper", {"compile_id": compiled["id"]}))["id"] == validated["id"]
+            assert (await call("read_result", {"result_kind": "validation",
+                                                "result_id": validated["id"]}))["id"] == validated["id"]
+            (source / "rtl/fixture_core.sv").write_text("module fixture_core; endmodule\n")
+            assert (await call("read_result", {"result_kind": "validation",
+                                                "result_id": validated["id"]}))["id"] == validated["id"]
 
     asyncio.run(check())
 
@@ -211,9 +222,10 @@ def test_unconsumed_include_inputs_do_not_produce_bus_selection(tmp_path):
     assert initial.list_adapters(state_dir=state, detection_id=detected["id"])["adapters"] == []
 
 
-def _selected_case(tmp_path: Path, frontend: str) -> tuple[Path, Path, Path, dict]:
+def _selected_case(tmp_path: Path, frontend: str,
+                   fixture: str = "axi4lite_single_core") -> tuple[Path, Path, Path, dict]:
     suffix = "vhd" if frontend == "ghdl" else "sv"
-    source, config, state = _case(tmp_path, suffix)
+    source, config, state = _case(tmp_path, suffix, fixture)
     project = initial.inspect_project(config_path=config, source_root=source,
                                       state_dir=state, stage="validation", frontend=frontend)
     interface = initial.inspect_interface(state_dir=state, project_id=project["id"])
@@ -263,6 +275,9 @@ def test_sv_binding_and_private_rendered_candidate_compile(tmp_path):
     (source / "rtl/fixture_core.sv").write_text("module fixture_core; endmodule\n")
     with pytest.raises(initial.WorkflowInputError, match="selected source changed"):
         render_wrapper(state_dir=state, binding_id=binding["id"])
+    from core.workflow.validation import compile_wrapper
+    with pytest.raises(initial.WorkflowInputError, match="selected source changed"):
+        compile_wrapper(state_dir=state, candidate_id=via_cli["id"])
 
 
 @pytest.mark.skipif(shutil.which("ghdl") is None, reason="GHDL required")
@@ -278,6 +293,40 @@ def test_vhdl_binding_and_private_rendered_candidate_analyze(tmp_path):
                              str(candidate)), cwd=tmp_path, capture_output=True,
                             text=True, timeout=30)
     assert result.returncode == 0, result.stderr[:1000]
+    code, compiled = _cli("compile-wrapper", "--state-dir", str(state),
+                          "--candidate-id", candidate_record["id"])
+    assert code == 0 and compiled["status"] == "compiled", compiled
+    code, validated = _cli("validate-wrapper", "--state-dir", str(state),
+                           "--compile-id", compiled["id"])
+    assert code == 0 and validated["status"] == "behavior_pass", validated
+    code, saved = _cli("read-result", "--state-dir", str(state),
+                       "--result-kind", "validation", "--result-id", validated["id"])
+    assert code == 0 and saved == validated
+
+
+@pytest.mark.skipif(shutil.which("ghdl") is None, reason="GHDL required")
+def test_ahb_fixed_oracle_and_unmatched_candidate_boundary(tmp_path):
+    from core.workflow.validation import compile_wrapper, validate_wrapper
+
+    source, _, state, selected = _selected_case(
+        tmp_path / "pinned", "ghdl", "ahb_single_staged_core")
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    candidate = render_wrapper(state_dir=state, binding_id=binding["id"])
+    compiled = compile_wrapper(state_dir=state, candidate_id=candidate["id"])
+    assert compiled["status"] == "compiled"
+    validated = validate_wrapper(state_dir=state, compile_id=compiled["id"])
+    assert validated["status"] == "behavior_pass", validated
+    assert validated["oracle_id"] == "ahb-single-pinned-v1"
+
+    _, _, state, selected = _selected_case(
+        tmp_path / "unmatched", "ghdl", "axi4lite_align_guard_core")
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    candidate = render_wrapper(state_dir=state, binding_id=binding["id"])
+    compiled = compile_wrapper(state_dir=state, candidate_id=candidate["id"])
+    assert compiled["status"] == "compiled"
+    unsupported = validate_wrapper(state_dir=state, compile_id=compiled["id"])
+    assert unsupported["status"] == "unsupported"
+    assert "oracle_id" not in unsupported and unsupported["candidate_id"] == candidate["id"]
 
 
 @pytest.mark.parametrize("frontend,profile,adapter", (

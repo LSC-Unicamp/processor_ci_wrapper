@@ -39,6 +39,8 @@ def create_server(*, config: str, source_root: str, state_dir: str,
              interface_id: str | None = None, detection_id: str | None = None,
              adapter_id: str | None = None, selection_id: str | None = None,
              binding_id: str | None = None,
+             candidate_id: str | None = None, compile_id: str | None = None,
+             result_kind: str | None = None, result_id: str | None = None,
              connections: list[dict[str, str]] | None = None) -> str:
         argv = [*prefix, operation, "--state-dir", str(state)]
         if operation == "inspect-project":
@@ -46,13 +48,17 @@ def create_server(*, config: str, source_root: str, state_dir: str,
                      "--stage", stage, "--frontend", frontend]
         for name, value in (("project-id", project_id), ("interface-id", interface_id),
                             ("detection-id", detection_id), ("adapter-id", adapter_id),
-                            ("selection-id", selection_id), ("binding-id", binding_id)):
+                            ("selection-id", selection_id), ("binding-id", binding_id),
+                            ("candidate-id", candidate_id), ("compile-id", compile_id),
+                            ("result-kind", result_kind), ("result-id", result_id)):
             if value is not None:
                 argv.extend((f"--{name}", value))
         if connections is not None:
             argv.extend(("--connections-json", json.dumps(connections, separators=(",", ":"))))
         completed = subprocess.run(argv, stdin=subprocess.DEVNULL,
-                                   capture_output=True, timeout=45, check=False,
+                                   capture_output=True,
+                                   timeout=240 if operation in {"compile-wrapper", "validate-wrapper"} else 45,
+                                   check=False,
                                    env={key: value for key, value in os.environ.items()
                                         if not key.startswith("GIT_")})
         if len(completed.stdout) > MAX_REPLY:
@@ -98,6 +104,21 @@ def create_server(*, config: str, source_root: str, state_dir: str,
     def render_wrapper(binding_id: str) -> str:
         """Render a private, pinned candidate without compiling or publishing it."""
         return call("render-wrapper", binding_id=binding_id)
+
+    @server.tool
+    def compile_wrapper(candidate_id: str) -> str:
+        """Compile one pinned candidate with the fixed selected frontend job."""
+        return call("compile-wrapper", candidate_id=candidate_id)
+
+    @server.tool
+    def validate_wrapper(compile_id: str) -> str:
+        """Run only a matching fixed behavioral oracle on a compiled candidate."""
+        return call("validate-wrapper", compile_id=compile_id)
+
+    @server.tool
+    def read_result(result_kind: str, result_id: str) -> str:
+        """Read a saved compile or validation receipt without rerunning it."""
+        return call("read-result", result_kind=result_kind, result_id=result_id)
 
     return server
 

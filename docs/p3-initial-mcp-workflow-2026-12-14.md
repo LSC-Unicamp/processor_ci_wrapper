@@ -15,7 +15,7 @@ python -m core.workflow_cli inspect-project \
   --frontend verilator
 ```
 
-The response has an `id`. Pass it as `--project-id` to `inspect-interface`; pass that result's `id` as `--interface-id` to `detect-bus`; pass the detection `id` as `--detection-id` to `list-adapters` and `select-adapter --adapter-id ID`. Pass the selection `id` as `--selection-id` to `propose-connections`; pass the binding `id` as `--binding-id` to `render-wrapper`. Use `--frontend ghdl` for a selected VHDL job. Every operation returns JSON. Input errors return exit status 2 and `status: input_error`. The [binding and rendering checkpoint](p3-binding-render-checkpoint-2026-12-14.md) documents the added operations.
+The response has an `id`. Pass it as `--project-id` to `inspect-interface`; pass that result's `id` as `--interface-id` to `detect-bus`; pass the detection `id` as `--detection-id` to `list-adapters` and `select-adapter --adapter-id ID`. Pass the selection `id` as `--selection-id` to `propose-connections`; pass the binding `id` as `--binding-id` to `render-wrapper`. Pass the candidate `id` as `--candidate-id` to `compile-wrapper`, then the compile `id` as `--compile-id` to `validate-wrapper`. `read-result --result-kind compile|validation --result-id ID` reads a saved result. Use `--frontend ghdl` for a selected VHDL job. Every operation returns JSON. Input errors return exit status 2 and `status: input_error`. The [binding checkpoint](p3-binding-render-checkpoint-2026-12-14.md) and [validation checkpoint](p3-candidate-validation-checkpoint-2026-12-14.md) document the added operations.
 
 For a stdio MCP server, install the optional `fastmcp==4.2.6` dependency and run:
 
@@ -27,7 +27,7 @@ python -m core.workflow_mcp \
   --frontend verilator
 ```
 
-The MCP tools are `inspect_project`, `inspect_interface`, `detect_bus`, `list_adapters`, `select_adapter`, `propose_connections`, and `render_wrapper`. The config, checkout, frontend and state directory are fixed at server startup. MCP calls the same CLI operations through subprocesses and has no provider or model setting. An external agent may use these tools at the start of creation, but a model is not required for recognized profiles.
+The MCP tools are `inspect_project`, `inspect_interface`, `detect_bus`, `list_adapters`, `select_adapter`, `propose_connections`, `render_wrapper`, `compile_wrapper`, `validate_wrapper`, and `read_result`. The config, checkout, frontend and state directory are fixed at server startup. MCP calls the same CLI operations through subprocesses and has no provider or model setting. An external agent may use these tools at the start of creation, but a model is not required for recognized profiles.
 
 ## Current evidence boundary
 
@@ -35,7 +35,7 @@ The MCP tools are `inspect_project`, `inspect_interface`, `detect_bus`, `list_ad
 
 `detect-bus` uses the existing finite signature detectors and selected Single/Dual profile admission. It reports unknown or unsupported interfaces without a guessed fallback. `list-adapters` returns only catalog entries for the detected profile and frontend. `select-adapter` records a source-pinned **candidate for binding**, with no qualification claim. Binding and rendering now cover exact named adapter endpoints; requested optional features and transaction behavior remain outside this slice.
 
-The next implementation slice is fixed candidate compilation and behavioral validation. Ambiguous bus hypotheses and adapter state-machine repair remain separate proposal paths under the Phase 3 plan.
+Candidate compilation and fixture-pinned behavioral validation now use the same host-owned workflow. Ambiguous bus hypotheses, general real-core oracles and adapter state-machine repair remain separate proposal paths under the Phase 3 plan.
 
 ## Focused verification
 
