@@ -26,3 +26,15 @@ AHB runtime results and saved receipts remain historical evidence at their
 recorded source pins; this refresh makes a future active runtime invocation
 check the current production bytes. It makes no fresh timing, protocol or
 gate-closure claim. The frozen checklist and ledger were not edited.
+
+## Final active pin after optional P2-B strict selector
+
+At accepted `b9ca22f`, `main.py` is
+`c55f46da5581c02d4060347c50805acad6afc40f254d80b5dbcfe03067f5ebee`;
+`core/make_wrapper.py` still matches the hash above. The complete
+`7225262..b9ca22f` `main.py` diff adds only the default-false
+`require_selected_p2b_binding` generation argument, its named AXI-only
+guard, and CLI forwarding/rejection. The active AHB test omits that new
+argument, so it remains false and the selected AHB preflight, receipt and
+renderer path are unchanged. Only the stale `main.py` test pin was updated.
+This is source and diff review, with no new AHB runtime claim or HDL rerun.
