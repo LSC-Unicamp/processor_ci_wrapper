@@ -1,5 +1,11 @@
 # CFG-02 Wrapper shared consumer selection
 
+The later [CFG-02 Discover/Wrapper decision](/home/gabcro/Code/Processor_CI/processor_ci_configuration_contracts/docs/cfg02-discover-wrapper-closure-2026-12-14.md)
+closes the gate for its exact selected consumer profiles following the owner's
+deferral of Inspector, NTV and Perf migration. Historical Open statements
+below record the earlier all-consumer scope; they do not imply equality for
+failed or unavailable jobs.
+
 The later [published-Ibex final-job comparison](cfg02-published-ibex-final-job-comparison-2026-12-14.md)
 executes the complete Discover Wrapper stage against the pinned overlay and
 matches both normalized final argv lists and outcome to the earlier flat job.

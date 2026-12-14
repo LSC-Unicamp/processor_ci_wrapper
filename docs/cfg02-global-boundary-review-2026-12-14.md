@@ -1,5 +1,10 @@
 # CFG-02 global comparison boundary — 2026-12-14
 
+The later [approved Discover/Wrapper scope decision](/home/gabcro/Code/Processor_CI/processor_ci_configuration_contracts/docs/cfg02-discover-wrapper-closure-2026-12-14.md)
+closes CFG-02 for exact selected profiles. The all-consumer Open statement
+below is the pre-decision boundary and remains useful for the deferred
+Inspector, NTV and Perf refactors.
+
 The original [CFG-01 API decision](/home/gabcro/Code/Processor_CI/coordination/cfg01-api-decision.md)
 requires the 202-case legacy projection and representative final consumer
 comparisons before a global CFG-02 production switch. Differences require a
