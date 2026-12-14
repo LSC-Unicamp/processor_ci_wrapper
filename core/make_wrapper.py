@@ -1669,6 +1669,7 @@ def generate_wrapper(
     create_signals: str = '',
     is_vhdl: bool = False,
     decoupled_write_opt_in: bool = False,
+    axi4lite_single_alignment_guard: bool = False,
     accepted_handshake_opt_in: bool = False,
     ahb_single_opt_in: bool = False,
     ahb_single_only_runtime_guard: bool = False,
@@ -1677,6 +1678,10 @@ def generate_wrapper(
         raise ValueError('decoupled_write_opt_in must be a Boolean')
     if decoupled_write_opt_in and bus_type != 'AXI-Lite':
         raise ValueError('decoupled_write_opt_in requires AXI-Lite')
+    if type(axi4lite_single_alignment_guard) is not bool or (
+            axi4lite_single_alignment_guard and
+            (not decoupled_write_opt_in or bus_type != 'AXI-Lite' or second_memory)):
+        raise ValueError('axi4lite_single_alignment_guard requires selected AXI-Lite Single')
     if type(accepted_handshake_opt_in) is not bool or (
             accepted_handshake_opt_in and
             bus_type != 'AXI'):
@@ -1808,8 +1813,10 @@ def generate_wrapper(
                 if decoupled_write_opt_in:
                     old = '    DATA_WIDTH => 32\n  )\n  port map ('
                     new = ('    DATA_WIDTH => 32,\n'
-                           '    DECOUPLED_WRITE_OPT_IN => true\n'
-                           '  )\n  port map (')
+                           '    DECOUPLED_WRITE_OPT_IN => true'
+                           + (',\n    SINGLE_ALIGNED_ADDR_GUARD => true'
+                              if axi4lite_single_alignment_guard else '')
+                           + '\n  )\n  port map (')
                     if adapter.count(old) != 1:
                         raise ValueError('VHDL AXI-Lite core adapter generic boundary changed')
                     adapter = adapter.replace(old, new, 1)
@@ -1866,7 +1873,10 @@ def generate_wrapper(
                                  if second_memory else ('u_AXI4Lite_to_Wishbone',)):
                     old = f'    .DATA_WIDTH           (32)\n) {instance} ('
                     new = ('    .DATA_WIDTH           (32),\n'
-                           '    .DECOUPLED_WRITE_OPT_IN (1)\n'
+                           '    .DECOUPLED_WRITE_OPT_IN (1)'
+                           + (',\n    .SINGLE_ALIGNED_ADDR_GUARD (1)'
+                              if axi4lite_single_alignment_guard else '')
+                           + '\n'
                            f') {instance} (')
                     if adapter.count(old) != 1:
                         raise ValueError(f'SV AXI-Lite {instance} parameter boundary changed')

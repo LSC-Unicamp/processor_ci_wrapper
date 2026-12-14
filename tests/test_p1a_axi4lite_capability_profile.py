@@ -1,6 +1,7 @@
 """Finite public AXI4-Lite selected-profile preflight; old opt-in stays compatible."""
 
 import pytest
+import hashlib
 from unittest import mock
 
 from main import _preflight_decoupled_write_opt_in
@@ -91,7 +92,7 @@ def test_profile_rejects_unselected_routes_before_generation():
             _preflight_decoupled_write_opt_in(selected, False, True)
 
 
-def test_public_route_profile_preserves_selected_wrapper_bytes(tmp_path):
+def test_public_route_profile_selects_guard_and_preserves_unprofiled_bytes(tmp_path):
     old = _run(tmp_path / 'old', {
         'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
         'decoupled_write_opt_in': True,
@@ -100,9 +101,13 @@ def test_public_route_profile_preserves_selected_wrapper_bytes(tmp_path):
     # selected-top test observes a complete 21-port core with real tools.
     with mock.patch('core.axi4lite_selected_observation.observe_selected_axi4lite_single',
                     return_value=SelectedInterfaceAdmission(
-                        'admitted', 'byte-comparison control', 'axi4-lite', None)):
+                        'admitted', 'byte-comparison control', 'axi4-lite', None)), \
+            mock.patch('core.axi_sv_scalar_receipt.admit_named_sv_scalar'):
         profiled = _run(tmp_path / 'profiled', config()['interface'])
-    assert old == profiled
+    assert hashlib.sha256(old).hexdigest() == 'b8ab7219ae3d9253dd134050d2f1580bf66da311ad2c9112f8dbeb5f42b16518'
+    assert b'SINGLE_ALIGNED_ADDR_GUARD' not in old
+    assert profiled.count(b'.SINGLE_ALIGNED_ADDR_GUARD (1)') == 1
+    assert old != profiled
     assert profiled.count(b'.DECOUPLED_WRITE_OPT_IN (1)') == 1
 
 

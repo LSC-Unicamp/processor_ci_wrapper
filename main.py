@@ -1977,7 +1977,9 @@ def _build_wrapper(
 
     logging.info('Generating wrapper...')
 
-    wrapper_options = ({'decoupled_write_opt_in': True}
+    wrapper_options = ({'decoupled_write_opt_in': True,
+                        **({'axi4lite_single_alignment_guard': True}
+                           if axi4lite_named_single else {})}
                        if decoupled_write_opt_in else
                        {'accepted_handshake_opt_in': True}
                        if accepted_handshake_opt_in else

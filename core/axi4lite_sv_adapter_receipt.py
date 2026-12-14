@@ -26,6 +26,7 @@ _PARAMETERS = {
     'ADDR_WIDTH': '32', 'DATA_WIDTH': '32',
     'DECOUPLED_WRITE_OPT_IN': '1',
 }
+_SINGLE_PARAMETERS = {**_PARAMETERS, 'SINGLE_ALIGNED_ADDR_GUARD': '1'}
 
 
 @dataclass(frozen=True)
@@ -53,14 +54,14 @@ def _associations(lines: str) -> dict[str, str]:
     return result
 
 
-def _instance(text: str, name: str) -> tuple[dict[str, str], dict[str, str]]:
+def _instance(text: str, name: str, *, single: bool = False) -> tuple[dict[str, str], dict[str, str]]:
     headers = list(re.finditer(
         rf'\bAXI4Lite_to_Wishbone\s*#\s*\(([^;]*?)\)\s*{name}\s*\(',
         text, re.DOTALL))
     if len(headers) != 1:
         raise ValueError(f'Selected AXI4-Lite SV {name} is missing or duplicated')
     parameters = _associations(headers[0][1])
-    if parameters != _PARAMETERS:
+    if parameters != (_SINGLE_PARAMETERS if single else _PARAMETERS):
         raise ValueError('Selected AXI4-Lite SV adapter parameters differ')
     tail = text[headers[0].end():]
     ending = re.search(r'(?m)^\s*\);\s*$', tail)
@@ -91,7 +92,7 @@ def admit_named_axi4lite_sv_adapter(
             raise ValueError('Selected AXI4-Lite SV adapter instance set differs')
     if not dual and re.search(r'\bu_data_AXI4Lite_to_Wishbone\s*\(', text):
         raise ValueError('Selected AXI4-Lite SV Single has a data adapter')
-    parameters, ports = _instance(text, expected_names[0])
+    parameters, ports = _instance(text, expected_names[0], single=not dual)
     expected_core = {
         'ACLK': 'clk_core', 'ARESETN': '~rst_core',
         **{name: name for name in _CHANNELS},

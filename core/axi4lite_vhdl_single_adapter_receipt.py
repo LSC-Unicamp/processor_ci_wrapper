@@ -52,7 +52,7 @@ def admit_named_axi4lite_vhdl_single_adapter(path: Path) -> None:
         r'\s*generic map \(\n(.*?)\n[ \t]*\)[ \t]*', before,
         re.IGNORECASE | re.DOTALL)
     if generic is None or _dual_associations(
-            generic[1], role='Single', kind='generic') != _DUAL_GENERICS:
+            generic[1], role='Single', kind='generic') != _SINGLE_GENERICS:
         raise OperationError('named AXI4-Lite VHDL Single generic values differ')
 
     actual: dict[str, str] = {}
@@ -80,6 +80,7 @@ _DUAL_GENERICS = {
     'addr_width': '32', 'data_width': '32',
     'decoupled_write_opt_in': 'true',
 }
+_SINGLE_GENERICS = {**_DUAL_GENERICS, 'single_aligned_addr_guard': 'true'}
 _DATA_WB_PORTS = {
     'wb_adr_o': 'data_mem_addr', 'wb_dat_o': 'data_mem_data_out',
     'wb_we_o': 'data_mem_we', 'wb_stb_o': 'data_mem_stb',

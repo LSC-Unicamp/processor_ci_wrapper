@@ -15,8 +15,8 @@ from core.axi4lite_single_staged_validation import validate_staged_axi4lite_sing
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'core/fixtures/axi4lite_single_core.sv'
 VHDL_SOURCE = ROOT / 'core/fixtures/axi4lite_single_core.vhd'
-EXPECTED = '7b8afa4492c5d8009864ef557e079b3a78b57baa1e3f1133e621fa4b6c0fec7c'
-VHDL_EXPECTED = '68490bd1f3ad7b4a547b5799a88a18ddd5b354d3b444a165359cf409f611d193'
+EXPECTED = 'c459118c48047c088f15505f98c86791454350e8844704e0fc43d94207447caf'
+VHDL_EXPECTED = 'c903f84e7825339a064591dbb92e410e229ba1a4885b573955903d11e4eeb908'
 CHANNELS = (
     'AWADDR', 'AWPROT', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
     'WVALID', 'WREADY', 'BRESP', 'BVALID', 'BREADY', 'ARADDR',

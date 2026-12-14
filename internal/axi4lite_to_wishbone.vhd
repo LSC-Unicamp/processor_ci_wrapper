@@ -6,7 +6,8 @@ entity AXI4Lite_to_Wishbone is
   generic (
     ADDR_WIDTH : natural := 32;
     DATA_WIDTH : natural := 32;
-    DECOUPLED_WRITE_OPT_IN : boolean := false
+    DECOUPLED_WRITE_OPT_IN : boolean := false;
+    SINGLE_ALIGNED_ADDR_GUARD : boolean := false
   );
   port (
     ACLK     : in  std_logic;
@@ -256,22 +257,33 @@ begin
         case opt_state is
           when OPT_IDLE =>
             if aw_pending = '1' and w_pending = '1' then
-              wb_adr_o <= saved_awaddr;
-              wb_dat_o <= saved_wdata;
-              wb_sel_o <= saved_wstrb;
-              wb_we_o <= '1';
-              wb_cyc_o <= '1';
-              wb_stb_o <= '1';
               aw_pending <= '0';
               w_pending <= '0';
-              opt_state <= OPT_WRITE;
+              if SINGLE_ALIGNED_ADDR_GUARD and saved_awaddr(1 downto 0) /= "00" then
+                BRESP <= "10";
+                opt_state <= OPT_WRITE_RESP;
+              else
+                wb_adr_o <= saved_awaddr;
+                wb_dat_o <= saved_wdata;
+                wb_sel_o <= saved_wstrb;
+                wb_we_o <= '1';
+                wb_cyc_o <= '1';
+                wb_stb_o <= '1';
+                opt_state <= OPT_WRITE;
+              end if;
             elsif ARVALID = '1' and ARREADY = '1' then
-              wb_adr_o <= ARADDR;
-              wb_sel_o <= (others => '1');
-              wb_we_o <= '0';
-              wb_cyc_o <= '1';
-              wb_stb_o <= '1';
-              opt_state <= OPT_READ;
+              if SINGLE_ALIGNED_ADDR_GUARD and ARADDR(1 downto 0) /= "00" then
+                RDATA <= (others => '0');
+                RRESP <= "10";
+                opt_state <= OPT_READ_RESP;
+              else
+                wb_adr_o <= ARADDR;
+                wb_sel_o <= (others => '1');
+                wb_we_o <= '0';
+                wb_cyc_o <= '1';
+                wb_stb_o <= '1';
+                opt_state <= OPT_READ;
+              end if;
             else
               if AWVALID = '1' and AWREADY = '1' then
                 saved_awaddr <= AWADDR;

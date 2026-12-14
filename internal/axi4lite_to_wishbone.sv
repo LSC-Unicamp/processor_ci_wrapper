@@ -1,7 +1,8 @@
 module AXI4Lite_to_Wishbone #(
     parameter ADDR_WIDTH = 32,
     parameter DATA_WIDTH = 32,
-    parameter DECOUPLED_WRITE_OPT_IN = 0
+    parameter DECOUPLED_WRITE_OPT_IN = 0,
+    parameter SINGLE_ALIGNED_ADDR_GUARD = 0
 )(
     input  logic                  ACLK,
     input  logic                  ARESETN,
@@ -175,27 +176,39 @@ module AXI4Lite_to_Wishbone #(
                             have_w <= 1;
                         end
                         if ((have_aw || take_aw) && (have_w || take_w)) begin
-                            wb_adr_o <= have_aw ? saved_awaddr : AWADDR;
-                            wb_dat_o <= have_w ? saved_wdata : WDATA;
-                            wb_sel_o <= have_w ? saved_wstrb : WSTRB;
-                            wb_we_o <= 1;
-                            wb_cyc_o <= 1;
-                            wb_stb_o <= 1;
                             have_aw <= 0;
                             have_w <= 0;
-                            state <= WRITE_WAIT_ACK;
+                            if (SINGLE_ALIGNED_ADDR_GUARD &&
+                                ((have_aw ? saved_awaddr : AWADDR) & 32'h3) != 0) begin
+                                BRESP <= 2'b10;
+                                BVALID <= 1;
+                                state <= WRITE_RESPONSE;
+                            end else begin
+                                wb_adr_o <= have_aw ? saved_awaddr : AWADDR;
+                                wb_dat_o <= have_w ? saved_wdata : WDATA;
+                                wb_sel_o <= have_w ? saved_wstrb : WSTRB;
+                                wb_we_o <= 1;
+                                wb_cyc_o <= 1;
+                                wb_stb_o <= 1;
+                                state <= WRITE_WAIT_ACK;
+                            end
                         end else if (take_aw || take_w || state == COLLECT_WRITE) begin
                             state <= COLLECT_WRITE;
                         end else if (ARVALID && ARREADY) begin
-                            wb_adr_o <= ARADDR;
-                            wb_we_o <= 0;
-                            // A read selects the full returned word. Retaining a
-                            // preceding write strobe would expose a partial read
-                            // to Wishbone sinks that honor SEL on reads.
-                            wb_sel_o <= '1;
-                            wb_cyc_o <= 1;
-                            wb_stb_o <= 1;
-                            state <= READ_WAIT_ACK;
+                            if (SINGLE_ALIGNED_ADDR_GUARD && (ARADDR & 32'h3) != 0) begin
+                                RDATA <= '0;
+                                RRESP <= 2'b10;
+                                RVALID <= 1;
+                                state <= READ_RESPONSE;
+                            end else begin
+                                wb_adr_o <= ARADDR;
+                                wb_we_o <= 0;
+                                // A read selects the full returned word.
+                                wb_sel_o <= '1;
+                                wb_cyc_o <= 1;
+                                wb_stb_o <= 1;
+                                state <= READ_WAIT_ACK;
+                            end
                         end
                     end
                     WRITE_WAIT_ACK: if (wb_ack_i) begin
