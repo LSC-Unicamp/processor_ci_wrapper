@@ -43,6 +43,6 @@ physical RAM count, arbitrary source revisions, or P2-A global closure.
 
 The one pure replay test passed and rejects a changed instance path or a
 missing report. Python syntax and the scoped code/document/JSON staged diff
-check passed. Full `git show 1e069b6 --check` reports trailing whitespace in
+check passed. Full commit diff checking reports trailing whitespace in
 the immutable raw observer diff and GHDL stdout; those exact bytes and their
 hashes were preserved. No second GHDL setup or simulation was run.
