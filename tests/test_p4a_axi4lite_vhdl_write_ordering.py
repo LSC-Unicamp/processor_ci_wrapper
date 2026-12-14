@@ -15,7 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4lite_to_wishbone.vhd"
-ADAPTER_SHA256 = "e78076a481522858fe9cb8524c9b986d5eb802754333dee0cf6c713512e99c69"
+ADAPTER_SHA256 = "ca5e2a21208703d514f8ac23d8475e7b977d6aa03dd6ea9fe4605c9a1db3a3e9"
 
 BENCH = r"""
 library ieee;
@@ -40,7 +40,8 @@ architecture sim of tb_order is
   signal aw_count, w_count, ack_count, b_count : integer := 0;
 begin
   dut : entity work.AXI4Lite_to_Wishbone
-    generic map (DECOUPLED_WRITE_OPT_IN => true)
+    generic map (DECOUPLED_WRITE_OPT_IN => true,
+                 SINGLE_ALIGNED_ADDR_GUARD => true)
     port map (
       ACLK => clk, ARESETN => resetn,
       AWADDR => awaddr, AWPROT => "000", AWVALID => awvalid, AWREADY => awready,
@@ -117,7 +118,7 @@ begin
       report "adapter not ready after reset" severity failure;
 
     if SCENARIO = 1 then
-      expected_addr := x"0000CAFE";
+      expected_addr := x"0000CAFC";
       expected_data := x"DEAD0001";
       expected_sel := "0011";
       awaddr <= expected_addr;
@@ -136,7 +137,7 @@ begin
       awaddr <= x"DEADBEEF";
       tick; -- request launched from captured fields
     else
-      expected_addr := x"0000BEEF";
+      expected_addr := x"0000BEEC";
       expected_data := x"12345678";
       expected_sel := "1110";
       awaddr <= expected_addr;

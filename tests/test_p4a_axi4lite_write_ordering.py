@@ -1,7 +1,8 @@
 """Bounded independent-channel ordering probe for the opted-in AXI4-Lite write path.
 
 One Verilator compile and two short runs of the same executable, with the DUT
-instantiated at DECOUPLED_WRITE_OPT_IN=1: run 1 accepts W before AW, run 2
+instantiated at DECOUPLED_WRITE_OPT_IN=1 and SINGLE_ALIGNED_ADDR_GUARD=1:
+run 1 accepts W before AW, run 2
 accepts AW and W in the same cycle. A synthetic AXI4-Lite master holds each
 channel past its handshake to probe double acceptance; an independent WB sink
 ACKs only after the request is visible and stable across two samples. The
@@ -19,7 +20,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "internal/axi4lite_to_wishbone.sv"
-PINNED_SHA256 = "0299553c5a0c6541094b4519e1a7b06b793638bf9e5af0c03500a74080a07238"
+PINNED_SHA256 = "f239f2b687ba6e43b3d58a0581521e62a6bef857c34bd8d9ba0ebd6fcc837cca"
 
 BENCH = r"""
 module tb;
@@ -46,7 +47,8 @@ module tb;
   int seen = 0, waits = 0, ack_count = 0, req_edges = 0, req_edge = 0;
   logic [68:0] held_req;
 
-  AXI4Lite_to_Wishbone #(.DECOUPLED_WRITE_OPT_IN(1)) dut (
+  AXI4Lite_to_Wishbone #(.DECOUPLED_WRITE_OPT_IN(1),
+                         .SINGLE_ALIGNED_ADDR_GUARD(1)) dut (
     .ACLK(ACLK), .ARESETN(ARESETN),
     .AWADDR(AWADDR), .AWPROT(AWPROT), .AWVALID(AWVALID), .AWREADY(AWREADY),
     .WDATA(WDATA), .WSTRB(WSTRB), .WVALID(WVALID), .WREADY(WREADY),
@@ -151,7 +153,7 @@ module tb;
 
     if (scenario == 1) begin
       // W accepted first with a payload that must be captured independently.
-      AWADDR = 32'h0000cafe;
+      AWADDR = 32'h0000cafc;
       WDATA  = 32'hdead0001;
       WSTRB  = 4'b0011;
       WVALID = 1;
@@ -171,8 +173,8 @@ module tb;
       if (!(wb_cyc_o && wb_stb_o && wb_we_o))
         $fatal(1, "REQ_MISSING edge_n=%d cyc=%b stb=%b we=%b",
                edge_n, wb_cyc_o, wb_stb_o, wb_we_o);
-      if (wb_adr_o !== 32'h0000cafe)
-        $fatal(1, "ADDR edge_n=%d expected=0000cafe actual=%h", edge_n, wb_adr_o);
+      if (wb_adr_o !== 32'h0000cafc)
+        $fatal(1, "ADDR edge_n=%d expected=0000cafc actual=%h", edge_n, wb_adr_o);
       if (wb_dat_o !== 32'hdead0001)
         $fatal(1, "DATA edge_n=%d expected=dead0001 actual=%h (W payload captured at the W handshake must win over the changed bus)",
                edge_n, wb_dat_o);
@@ -183,14 +185,14 @@ module tb;
         $fatal(1, "DOUBLE edge_n=%d aw_count=%d w_count=%d", edge_n, aw_count, w_count);
       if (BVALID !== 0)
         $fatal(1, "EARLY_BVALID edge_n=%d bvalid=%b", edge_n, BVALID);
-      if (!(wb_cyc_o && wb_stb_o && wb_we_o && wb_adr_o === 32'h0000cafe &&
+      if (!(wb_cyc_o && wb_stb_o && wb_we_o && wb_adr_o === 32'h0000cafc &&
             wb_dat_o === 32'hdead0001 && wb_sel_o === 4'b0011))
         $fatal(1, "REQ_CHANGED edge_n=%d adr=%h dat=%h sel=%b",
                edge_n, wb_adr_o, wb_dat_o, wb_sel_o);
       AWVALID = 0; WVALID = 0;
     end else begin
       // AW and W arrive in the same cycle.
-      AWADDR = 32'h0000beef;
+      AWADDR = 32'h0000beec;
       WDATA  = 32'h12345678;
       WSTRB  = 4'b1110;
       AWVALID = 1;
@@ -201,8 +203,8 @@ module tb;
       if (!(wb_cyc_o && wb_stb_o && wb_we_o))
         $fatal(1, "REQ_MISSING edge_n=%d cyc=%b stb=%b we=%b",
                edge_n, wb_cyc_o, wb_stb_o, wb_we_o);
-      if (wb_adr_o !== 32'h0000beef)
-        $fatal(1, "ADDR edge_n=%d expected=0000beef actual=%h", edge_n, wb_adr_o);
+      if (wb_adr_o !== 32'h0000beec)
+        $fatal(1, "ADDR edge_n=%d expected=0000beec actual=%h", edge_n, wb_adr_o);
       if (wb_dat_o !== 32'h12345678)
         $fatal(1, "DATA edge_n=%d expected=12345678 actual=%h", edge_n, wb_dat_o);
       if (wb_sel_o !== 4'b1110)
@@ -216,7 +218,7 @@ module tb;
         $fatal(1, "DOUBLE edge_n=%d aw_count=%d w_count=%d", edge_n, aw_count, w_count);
       if (BVALID !== 0)
         $fatal(1, "EARLY_BVALID edge_n=%d bvalid=%b", edge_n, BVALID);
-      if (!(wb_adr_o === 32'h0000beef && wb_dat_o === 32'h12345678 &&
+      if (!(wb_adr_o === 32'h0000beec && wb_dat_o === 32'h12345678 &&
             wb_sel_o === 4'b1110 && wb_cyc_o && wb_stb_o && wb_we_o))
         $fatal(1, "REQ_CHANGED edge_n=%d adr=%h dat=%h sel=%b",
                edge_n, wb_adr_o, wb_dat_o, wb_sel_o);

@@ -44,3 +44,14 @@ reset followed by a fresh read. Direct adapter reset and public Dual reset
 receipts cannot by themselves prove the Single generated binding. Keep its
 independent sink and no-stale-response oracle bounded. The frozen checklist,
 ledger and 13 gate IDs are unchanged.
+
+**Later selected-source ordering clarification, 2026-12-14.** The original
+"does not promise W-before-AW" statement above describes the evidence
+available when this profile was introduced. It is not a runtime exclusion:
+the selected SV/VHDL adapters accept W before AW. The
+[current-source P4-A review](p4a-eight-route-frozen-clause-review-2026-12-14.md)
+records focused W-first and simultaneous AW/W executions with the selected
+alignment guard enabled in both languages. The authored `w_before_aw` key
+remains rejected as an unadmitted metadata request; that preflight rule does
+not block legal live W-first traffic or assert that the selected adapter
+rejects it. No config schema or production preflight was changed.
