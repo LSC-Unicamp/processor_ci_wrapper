@@ -1119,6 +1119,7 @@ def build_wrapper(
                 sv_overlay is not None or ghdl_omit_verilator_latches or
                 ghdl_pipelined_wishbone_generic or f03x_checked_binding or
                 typed_vhdl_binding is not None or neutral_core_config is not None or
+                neutral_generation or
                 strict_bus_type or strict_mapping or expected_wrapper_sha256 is not None or
                 source_tree_integrity or t02x_bundled_sink_contract or
                 typed_sv_direct is not None or typed_sv_direct_validate or
@@ -1136,6 +1137,7 @@ def build_wrapper(
                 sv_overlay is not None or ghdl_omit_verilator_latches or
                 ghdl_pipelined_wishbone_generic or f03x_checked_binding or
                 typed_vhdl_binding is not None or neutral_core_config is not None or
+                neutral_generation or
                 strict_bus_type or strict_mapping or
                 expected_wrapper_sha256 is not None or source_tree_integrity or
                 t02x_bundled_sink_contract or require_selected_p2b_binding or
