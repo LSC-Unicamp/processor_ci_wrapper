@@ -1045,6 +1045,14 @@ def build_wrapper(
             if axi4lite_admission.status != 'admitted':
                 raise ValueError('AXI4-Lite Single selected-top admission failed: '
                                  + axi4lite_admission.reason)
+        if (selected_interface.get('memory_interface') == 'Dual' and
+                selected_interface.get('axi4lite_capability_profile') == 'lite32-serial-okay-cancel-v1'):
+            from core.axi4lite_dual_selected_observation import observe_selected_axi4lite_dual
+            dual_admission = observe_selected_axi4lite_dual(
+                config_data, Path(processor_path), is_vhdl=selected_is_vhdl)
+            if dual_admission.status != 'admitted':
+                raise ValueError('AXI4-Lite Dual selected-top admission failed: '
+                                 + dual_admission.reason)
     accepted_handshake_opt_in = _preflight_accepted_handshake_opt_in(
         config_data, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
