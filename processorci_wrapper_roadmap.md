@@ -444,14 +444,18 @@ Keep separate baselines for deterministic-only generation, previous one-shot Oll
 - [ ] Strict mode does not silently disable assertions or allow unreviewed mandatory signal defaults.
 - [ ] At least two known cases that formerly passed signature but fail RV32I tests are reproduced and rejected at an earlier stage.
 
-### M2 — Correct-by-construction generation
+### M2 — Correct-by-construction generation (closed for eight exact selected public routes)
 
-- [ ] `InterfaceSpec` and `ConnectionPlan` schemas in place.
-- [ ] Port direction/width/role checked before code generation.
-- [ ] Unsupported bus protocols and ambiguous reset/tie-offs reported explicitly.
-- [ ] Actual memory topology verified by Wrapper; preserves compatible config defaults.
-- [ ] Wrapper generation doesn't change canonical config/source files.
-- [ ] Known-good fixture wrappers generate and validate reproducibly.
+The [frozen finite-route decision](docs/m2-wrap01-eight-route-closure-2026-12-14.md)
+applies these unchanged bullets only to the eight certified public routes.
+Other callable routes retain their separate compatibility or unsupported status.
+
+- [x] `InterfaceSpec` and `ConnectionPlan` schemas in place.
+- [x] Port direction/width/role checked before code generation.
+- [x] Unsupported bus protocols and ambiguous reset/tie-offs reported explicitly.
+- [x] Actual memory topology verified by Wrapper; preserves compatible config defaults.
+- [x] Wrapper generation doesn't change canonical config/source files.
+- [x] Known-good fixture wrappers generate and validate reproducibly.
 
 ### M3 — Agent-assisted repair (independent harness)
 

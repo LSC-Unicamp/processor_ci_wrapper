@@ -105,7 +105,9 @@ Snapshot: 2026-12-10, accepted implementation baseline `cb68fa0`. Scope sources:
 
 - [x] Capture passive RVFI for the pinned CV32E40S A/B/C ACT variants. `1db9d9d`, [four-run retirement and final-state boundary](p0a-cv32e40s-passive-rvfi-2026-12-12.md). A first lacks reference store retirement 29 and B first lacks `fence.i` retirement 2546; C retires and stores tohost 1 only after the earlier request-level stop. A/B time out with terminal-bound tohost 0, so completed wrong final states and P0-A/P1-C closure remain open.
 
-## Phase 2 — deterministic interface extraction and generation (in progress; M2 open)
+## Phase 2 — deterministic interface extraction and generation (closed for eight exact selected routes; M2 closed for the same scope)
+
+The [finite M2 and WRAP-01 closure](m2-wrap01-eight-route-closure-2026-12-14.md) applies the frozen gate mapping. Earlier unchecked exploratory and compatibility rows below retain their historical scope.
 
 - [x] Preserve legacy configured source-list precedence/order and keep authored `source_files` separate from RTL closure during current candidate generation. `f6e949d`; this is input hygiene, not typed generation.
 - [ ] Extract top ports, hierarchy, resolved width/type, parameter/generic values, clocks/reset and bus role from HDL tooling rather than relying only on regex.
@@ -337,6 +339,6 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 ## Shared configuration migration gates (open)
 
 - [ ] `CFG-02`: compare final effective Wrapper source selection, flags, VHDL generics/library and wrapper argv against legacy behavior before a production consumer switch. T02x frozen/current historical `--latches` jobs are equal **failed** (`28e4e40`); the reviewed current flag-to-generic translation (`13b23b6`) deliberately differs, imports/elaborates, then times out without signature. F03x's pinned-overlay current job imports/elaborates and reaches signature smoke under the same typed translation; a frozen mapped main job remains unavailable. NOEL-V/ReonV explicit-overlay jobs differ intentionally from frozen 08/work and time out, while ibex succeeds as signature smoke with 58-base → 65-final Wrapper sources versus eight-file Discover lint; owner stage/flag disposition remains. T02x's generated `clock_en_i` binding conflicts with its authored constant and pinned overlay, neorv32 still lacks authored selections/library parity, generic GRLIB template mapping and other consumer receipts remain open. No global gate or DIS-04/5C-2 publication claim.
-- [ ] `WRAP-01`: separate memory organization from bus-interface count, retain explicit null bindings and validate typed topology/ports after CFG-01/02 contract decisions.
+- [x] `WRAP-01`: closed for the eight exact certified routes under the frozen P1-A/B/C/D and P2-A/B mapping. Bus-interface roles and physical memory organization remain distinct; explicit nulls are preserved. [Finite closure](m2-wrap01-eight-route-closure-2026-12-14.md). Historical Custom/native and legacy routes remain compatibility or unsupported.
 - [x] `WRAP-02`: move timeout/program/backend policy into a reproducible effective job while preserving legacy compatibility and nonintrusive integration. [Frozen-scope closure](wrap02-frozen-scope-closure-2026-12-14.md).
 - [ ] `WRAP-03`: publish the reviewed integration report and typed consumer reference only after behavioral/report acceptance. No Inspector edits in this phase.
