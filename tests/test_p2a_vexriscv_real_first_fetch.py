@@ -1,4 +1,4 @@
-"""One pinned VexRiscv fetch through two independently wired word30 endpoints."""
+"""One pinned VexRiscv cache-line fill through independent word30 endpoints."""
 
 import hashlib
 from pathlib import Path
@@ -58,9 +58,10 @@ module tb;
   int i_sink_requests = 0, i_sink_responses = 0;
   int d_sink_requests = 0, d_sink_responses = 0;
   int cpu_i_responses = 0;
-  logic [31:0] held_i_addr, held_d_addr, held_d_wdata;
-  logic [3:0] held_d_sel;
-  logic held_d_we;
+  int execution_markers = 0;
+  logic [31:0] held_i_addr, held_i_wdata, held_d_addr, held_d_wdata;
+  logic [3:0] held_i_sel, held_d_sel;
+  logic held_i_we, held_d_we;
 
   VexRiscv cpu (
     .timerInterrupt(1'b0), .externalInterrupt(1'b0),
@@ -127,13 +128,19 @@ module tb;
         if (i_wait == 0) begin
           i_sink_requests++;
           held_i_addr = core_addr;
-          if (i_sink_requests == 1 &&
-              !(core_addr == 32'h8000_0000 &&
-                iBusWishbone_ADR == 30'h2000_0000 &&
+          held_i_wdata = core_wdata;
+          held_i_sel = core_sel;
+          held_i_we = core_we;
+          if (i_sink_requests <= 8 &&
+              !(core_addr == (32'h8000_0000 + 4 * (i_sink_requests - 1)) &&
+                iBusWishbone_ADR == (30'h2000_0000 + (i_sink_requests - 1)) &&
                 !core_we && core_sel == 4'hf && core_wdata == 0 &&
-                iBusWishbone_CTI == 3'b010 && iBusWishbone_BTE == 0))
-            $fatal(1, "first instruction request shape/word address mismatch");
-        end else if (core_addr != held_i_addr)
+                iBusWishbone_CTI == (i_sink_requests == 8 ? 3'b111 : 3'b010) &&
+                iBusWishbone_BTE == 0))
+            $fatal(1, "instruction beat %0d shape/word/byte/CTI mismatch: word=%h byte=%h cti=%b",
+                   i_sink_requests, iBusWishbone_ADR, core_addr, iBusWishbone_CTI);
+        end else if ({core_addr, core_wdata, core_sel, core_we} !==
+                     {held_i_addr, held_i_wdata, held_i_sel, held_i_we})
           $fatal(1, "instruction request changed before response");
         i_wait++;
         if (i_wait == 3) begin
@@ -175,10 +182,17 @@ module tb;
   always @(posedge clk) if (!reset) begin
     if (iBusWishbone_CYC && iBusWishbone_STB && iBusWishbone_ACK) begin
       if (iBusWishbone_ERR || iBusWishbone_DAT_MISO !== 32'h0000_0013 ||
-          iBusWishbone_ADR != 30'h2000_0000)
-        $fatal(1, "first CPU instruction response mismatch");
+          (cpu_i_responses < 8 &&
+           (iBusWishbone_ADR != (30'h2000_0000 + cpu_i_responses) ||
+            iBusWishbone_CTI != (cpu_i_responses == 7 ? 3'b111 : 3'b010))))
+        $fatal(1, "CPU instruction response %0d mismatch: word=%h cti=%b err=%b",
+               cpu_i_responses + 1, iBusWishbone_ADR, iBusWishbone_CTI,
+               iBusWishbone_ERR);
       cpu_i_responses++;
     end
+    if (cpu.lastStageIsFiring && cpu.lastStagePc == 32'h8000_0000 &&
+        cpu.lastStageInstruction == 32'h0000_0013)
+      execution_markers++;
   end
 
   task automatic tick;
@@ -190,26 +204,27 @@ module tb;
   initial begin
     repeat (8) tick();
     reset = 0;
-    repeat (300) begin
+    repeat (500) begin
       tick();
-      if (cpu_i_responses >= 1) begin
-        if (i_sink_requests != 1 || i_sink_responses != 1 ||
-            cpu_i_responses != 1)
-          $fatal(1, "first fetch request/response counts mismatch");
-        $display("VEX_FIRST_FETCH_PASS i_req=%0d i_sink_ack=%0d cpu_ack=%0d d_req=%0d d_ack=%0d",
+      if (execution_markers >= 1 && cpu_i_responses >= 8) begin
+        if (i_sink_requests < 8 || i_sink_responses < 8 ||
+            cpu_i_responses < 8 || core_err || data_mem_err)
+          $fatal(1, "cache-line request/response counts mismatch");
+        $display("VEX_CACHE_LINE_PASS i_req=%0d i_sink_ack=%0d cpu_ack=%0d execute=%0d d_req=%0d d_ack=%0d",
                  i_sink_requests, i_sink_responses, cpu_i_responses,
-                 d_sink_requests, d_sink_responses);
+                 execution_markers, d_sink_requests, d_sink_responses);
         $finish;
       end
     end
-    $fatal(1, "first instruction fetch did not complete within 300 cycles; i_req=%0d i_ack=%0d cpu_ack=%0d d_req=%0d",
-           i_sink_requests, i_sink_responses, cpu_i_responses, d_sink_requests);
+    $fatal(1, "cache-line/execute incomplete within 500 cycles; i_req=%0d i_ack=%0d cpu_ack=%0d execute=%0d d_req=%0d",
+           i_sink_requests, i_sink_responses, cpu_i_responses,
+           execution_markers, d_sink_requests);
   end
 endmodule
 """
 
 
-def test_vexriscv_pinned_first_fetch(tmp_path):
+def test_vexriscv_pinned_cache_line(tmp_path):
     for path, expected in PINS.items():
         assert path.is_file() and not path.is_symlink()
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected, path
@@ -276,6 +291,6 @@ def test_vexriscv_pinned_first_fetch(tmp_path):
     run = subprocess.run([str(obj / 'Vtb')], capture_output=True, text=True,
                          timeout=15, check=False)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert 'VEX_FIRST_FETCH_PASS i_req=1 i_sink_ack=1 cpu_ack=1' in run.stdout
+    assert 'VEX_CACHE_LINE_PASS' in run.stdout
     for path, expected in PINS.items():
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected, path
