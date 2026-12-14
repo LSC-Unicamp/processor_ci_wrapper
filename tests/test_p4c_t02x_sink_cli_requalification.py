@@ -23,10 +23,17 @@ TRACE_SHA = "4f28b9ee03cb6bb77f32afa53bf4d0ad2c336670e3442031672ea731fb1d4e58"
 RAW_VCD_SHA = "e7a4aa419ff3c6adc447b5a8bb7726555e40c68043350441a9844b6353a4f379"
 WRAPPER_GZIP_SHA = "dc458ba2c3637f3469c3fcfb9557bb7fd620fd622dc55beccbdab88a9528fdd7"
 WRAPPER_SHA = "1928fdbc6000c1b26b7be9d1b4ff4f544416bac354064c799d6e983c29bda894"
+ARCHIVED_SOURCE_COMMIT = "caea461508d311de51015df3ac44439878065525"
 
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _archived_sha(relative: str) -> str:
+    data = subprocess.check_output(
+        ["git", "show", f"{ARCHIVED_SOURCE_COMMIT}:{relative}"], cwd=ROOT)
+    return hashlib.sha256(data).hexdigest()
 
 
 def _first_ack_edges(vcd: str) -> dict[str, dict[str, object]]:
@@ -87,8 +94,8 @@ def test_saved_public_job_receipt_and_first_ack_edges():
     assert _sha(WRAPPER) == WRAPPER_GZIP_SHA
     assert hashlib.sha256(gzip.decompress(WRAPPER.read_bytes())).hexdigest() == WRAPPER_SHA
     receipt = json.loads(RECEIPT.read_text())
-    assert receipt["memory_sha256"] == _sha(ROOT / "internal/memory.vhd")
-    assert receipt["top_template_sha256"] == _sha(ROOT / "internal/verification_top.vhd")
+    assert receipt["memory_sha256"] == _archived_sha("internal/memory.vhd")
+    assert receipt["top_template_sha256"] == _archived_sha("internal/verification_top.vhd")
     assert receipt["rendered_top_sha256"] == TOP_SHA
     assert receipt["scope"] == "selected T02x bundled VHDL verification memory only"
     assert receipt["compile_argv"].count(receipt["compiled_memory_path"]) == 1

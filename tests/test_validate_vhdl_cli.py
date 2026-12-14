@@ -136,9 +136,14 @@ class ValidateVhdlCliTests(unittest.TestCase):
                 self.assertFalse(Path(kwargs['build_dir']).exists())
                 generation.assert_not_called()
 
+                validator.reset_mock()
+                code, stdout, stderr = invoke('--simulation-mode', 'strict')
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(json.loads(stdout)['status'], 'pass')
+                self.assertEqual(validator.call_args.kwargs['simulation_mode'], 'strict')
+
                 for args, phrase in (
                     (('--rtl-file', str(sv)), 'VHDL .vhd/.vhdl'),
-                    (('--simulation-mode', 'strict'), 'not supported for VHDL'),
                     (('--data-memory-file', str(data)), 'requires --second-memory'),
                 ):
                     with self.subTest(args=args):

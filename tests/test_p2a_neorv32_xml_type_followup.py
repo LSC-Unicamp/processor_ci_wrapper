@@ -19,7 +19,12 @@ def fixtures():
     case = baseline['configs']['neorv32']
     source_root = Path(case['source_root'])
     source_bytes = [(source_root / rel).read_bytes() for rel in case['wrapper_selected_rtl']]
-    config_bytes = Path(case['config_path']).read_bytes()
+    # The comparator exercises the saved receipt against its original config.
+    # The current config is independently tested by current-route checks.
+    config_bytes = followup.git(
+        source_root.parents[1], 'show',
+        f'{followup.PREPARED_REV}:config/cores/neorv32.json',
+    )
     return saved, baseline, drift, source_bytes, config_bytes
 
 

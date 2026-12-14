@@ -1,6 +1,7 @@
 """Saved two-job evidence checks; these tests do not launch GHDL."""
 import hashlib
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -24,7 +25,9 @@ class F03xTypedRouteCompareTests(unittest.TestCase):
         pins = report['pins']
         self.assertEqual(pins['wrapper_base'], '4c3cb7fc9fa88a7cdbe8c33d166f0449c2430640')
         self.assertEqual(pins['revision'], 'c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81')
-        self.assertEqual(pins['main_py'], digest(ROOT / 'main.py'))
+        archived_main = subprocess.check_output(
+            ['git', 'show', f"{pins['wrapper_base']}:main.py"], cwd=ROOT)
+        self.assertEqual(pins['main_py'], hashlib.sha256(archived_main).hexdigest())
         for key in ('config', 'patch', 'overlay'):
             self.assertEqual(pins[key], digest(pins[key + '_path']))
         self.assertEqual(pins['manifest'], digest(ROOT / 'tests/fixtures/f03x_typed_vhdl_binding.json'))
