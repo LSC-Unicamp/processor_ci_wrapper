@@ -11,9 +11,9 @@ their separate open contracts.
 | Certified public selection | P2-A observation and P2-B binding | P2-C validated public promotion |
 | --- | --- | --- |
 | PicoRV32 SV Wishbone Single | [Pinned top and resolved parameter evidence](p2-frozen-finite-profile-closure-2026-12-14.md) and checked direct endpoint plan. The source is one selected file with no consumed includes. | [Two staged public jobs](p2c-pico-staged-repeat-2026-12-14.md), candidate and input digests, smoke verdict and failure preservation. A current-tip rerun passed with two identical candidate digests `ca6e1c13c2d981184f3708aaa09d7ccac533aec52c53c8b2621a212da86942b7`. This verdict is signature smoke; the separate generated-wrapper delayed-response check has its own bounded receipt. |
-| VexRiscv SV Wishbone Dual, SIMULATION | [Original-top source roles](p2a-vexriscv-finite-observation-decision-2026-12-14.md), checked 27-port CPU/two-endpoint plan and [strict selected binding](p2b-vexriscv-strict-selected-binding-2026-12-14.md). Requires the pinned generated source, explicit error-free independent sinks and named quiescence inputs. | [Two public response-aware staged jobs](p2c-vex-validated-public-promotion-2026-12-14.md) produced identical candidate/verdict, and a rejected verdict preserved known-good output. A separately run exact CLI route produced the same candidate digest. |
-| AHB-Lite Single, SV and VHDL | [Selected top/role observation](p2a-public-ahb-selected-observation-checkpoint-2026-12-14.md), [SV/VHDL generated binding](p2b-ahb-single-selected-binding-2026-12-14.md), exact `ahb32-nonseq-single-okay-v1` capability. | [Two public staged jobs per language](p2c-ahb-single-public-promotion-2026-12-14.md) with delayed response verdict and selected-source mutation preservation. |
-| AXI4-Lite Single, SV and VHDL | [Fresh 21-port observation](p2a-axi4lite-selected-single-observation-2026-12-14.md), checked CPU/adapter receipts, exact `lite32-serial-okay-cancel-v1` capability and true opt-in. | [Two public staged jobs per language](p2c-axi4lite-single-public-promotion-2026-12-14.md) with delayed write/read verdict and selected-source mutation preservation. |
+| VexRiscv SV Wishbone Dual, SIMULATION | [Original-top source roles](p2a-vexriscv-finite-observation-decision-2026-12-14.md), checked 27-port CPU/two-endpoint plan and [strict selected binding](p2b-vexriscv-strict-selected-binding-2026-12-14.md). Requires the pinned generated source, explicit error-free independent sinks and named quiescence inputs. | [Current split-image two-promotion requalification](p4b-vex-selected-split-image-requalification-2026-12-14.md) keeps the source/candidate identity and requalifies the changed fixed program and endpoint. The [earlier public repeat](p2c-vex-validated-public-promotion-2026-12-14.md) is historical for its prior program. |
+| AHB-Lite Single, SV and VHDL | [Selected top/role observation](p2a-public-ahb-selected-observation-checkpoint-2026-12-14.md), [SV/VHDL generated binding](p2b-ahb-single-selected-binding-2026-12-14.md), exact `ahb32-nonseq-single-okay-v1` capability. | [Current masked write/readback public repeat](p4a-ahb-selected-one-store-public-requalification-2026-12-14.md) ran two promotions per language and selected-source mutation preservation. The [earlier read-only repeat](p2c-ahb-single-public-promotion-2026-12-14.md) is historical for its source/bench bytes. |
+| AXI4-Lite Single, SV and VHDL | [Fresh 21-port observation](p2a-axi4lite-selected-single-observation-2026-12-14.md), checked CPU/adapter receipts, exact `lite32-serial-okay-cancel-v1` capability and true opt-in. | [Current stateful two-promotion requalification](p4b-axi4lite-single-selected-backed-readback-2026-12-14.md) covers same-address masked readback and the corrected VHDL bench. The [earlier distinct-address repeat](p2c-axi4lite-single-public-promotion-2026-12-14.md) is historical for its source/bench bytes. |
 | Simple AXI4 Single, SV and VHDL | [Current-source requalification](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md) preserves the selected 23-port observation and checked CPU/adapter bindings, exact `simple32-id4-onebeat-okay-v1` capability and true opt-in. The capability is a one-beat subset. | [Two new public staged jobs per language](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md) with masked same-address readback through explicit byte backing, independent delayed response verdict and selected-source mutation preservation. The [earlier repeat](p2c-simple-axi4-single-public-promotion-2026-12-14.md) covers the prior distinct-address source. |
 
 The [six Single-profile decision](p2c-three-single-public-closure-2026-12-14.md)
@@ -21,7 +21,10 @@ records each language's candidate SHA-256 and the unchanged P2-C clause
 mapping. The [earlier Pico/Vex decision](p2-frozen-finite-profile-closure-2026-12-14.md)
 records their exact parameter, role, endpoint and promotion boundaries.
 Those historical documents retain their earlier open-parent wording as a
-record of the state before this full route review.
+record of the state before this full route review. The [eight-route
+current-pin audit](p2-eight-route-current-pin-audit-2026-12-14.md) checks
+today's selected source, sink and adapter bytes against the staged pins and
+maps each current candidate to its qualifying public repeat.
 
 ## Remaining public routes
 
@@ -46,13 +49,14 @@ on a P4 behavior even when its selected P2 interface and promotion pass.
 
 ## Review check
 
-At Wrapper `eb61996`, the resource-gated Pico public repeat passed `1/1`
+The original review at Wrapper `eb61996` observed the resource-gated Pico public repeat passing `1/1`
 focused pytest case, containing two serial staged jobs; the saved local
 report recorded identical source, config, plan, candidate, verdict and
 normalized tool commands. The current-tip Vex repeat passed `1/1` focused
 case. The six Single public repeat receipts were already accepted and were
-reviewed from their pinned records; this source-only closure review did not
-repeat those HDL builds. The working tree was clean before the decision.
+reviewed from their pinned records; that original source-only closure review did not
+repeat those HDL builds. Later fixture replacements and current public repeats
+are classified in the audit linked above.
 
 ## Selected AXI4-Lite source requalification
 
