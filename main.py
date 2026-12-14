@@ -81,6 +81,16 @@ class TypedSVDirectSelection:
     endpoint_policy: EndpointPolicy | None = None
 
 
+@dataclass(frozen=True)
+class VexRiscvDualSimulationSelection:
+    """Explicit simulation-only inputs for one pinned VexRiscv Dual route."""
+
+    stage: str
+    sink_policy: str
+    core_quiescence_input: str
+    data_quiescence_input: str
+
+
 _TYPED_SV_SINGLE_WRAPPER_SPEC = InterfaceSpec(
     'interface-spec/v1', 'wishbone-classic', (
         PortSpec('clk_core', 'input', 1, 'clock'),
@@ -937,6 +947,59 @@ def _build_typed_sv_direct_wrapper(
         os.replace(candidate, output_dir / candidate.name)
 
 
+def _build_vexriscv_dual_simulation_wrapper(
+    config: str, processor: str, processor_path: str, output: str,
+    selection: VexRiscvDualSimulationSelection,
+) -> None:
+    """Select only the exact pinned simulation candidate, without preparation."""
+    from core import vexriscv_dual_admission as vex_pin
+    from core.vexriscv_dual_protocol import classify_pinned_vexriscv_dual
+    from core.vexriscv_dual_direct_plan import build_pinned_vexriscv_dual_direct_plan
+    from core.vexriscv_dual_selected_renderer import render_selected_vexriscv_dual_simulation
+
+    if (type(selection) is not VexRiscvDualSimulationSelection or
+            selection.stage != 'SIMULATION' or
+            selection.sink_policy != 'error-free-sink-v1' or
+            selection.core_quiescence_input != 'core_sink_quiesced_i' or
+            selection.data_quiescence_input != 'data_mem_sink_quiesced_i'):
+        raise ValueError('VexRiscv Dual requires SIMULATION, exact error-free sink policy '
+                         'and both explicit quiescence input names')
+    if (processor != 'VexRiscv' or
+            Path(config).resolve() / 'VexRiscv.json' != vex_pin._CONFIG or
+            Path(processor_path).resolve() != vex_pin._CHECKOUT):
+        raise ValueError('VexRiscv Dual requires the pinned config, top and source checkout')
+    if hashlib.sha256(vex_pin._CONFIG.read_bytes()).hexdigest() != vex_pin._CONFIG_SHA256:
+        raise ValueError('VexRiscv Dual config or selected top differs')
+
+    saved = Path(__file__).resolve().parent / 'docs/p2a-vex-top-observation-2026-12-14.json'
+    def checked_text() -> str:
+        top = vex_pin.admit_pinned_vexriscv_dual(
+            vex_pin._CONFIG, vex_pin._CHECKOUT, saved, vex_pin.pinned_vexriscv_roles())
+        protocol = classify_pinned_vexriscv_dual(
+            vex_pin._CONFIG, vex_pin._CHECKOUT, saved)
+        plan = build_pinned_vexriscv_dual_direct_plan(
+            top, protocol, interrupt_policy='interrupts-low-v1',
+            error_policy=selection.sink_policy,
+            burst_policy='linear-cti-bte-per-beat-v1')
+        return render_selected_vexriscv_dual_simulation(
+            plan, sink_policy=selection.sink_policy)
+
+    text = checked_text()  # All source, tool, plan and endpoint pins precede staging.
+    output_dir = Path(output).resolve()
+    if output_dir.is_relative_to(vex_pin._CHECKOUT):
+        raise ValueError('VexRiscv Dual output must be outside the pinned source checkout')
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.wrapper-vex-simulation-',
+                                     dir=output_dir.parent) as staging:
+        candidate = Path(staging) / 'VexRiscv.sv'
+        candidate.write_text(text)
+        digest = _regular_candidate_digest(candidate)
+        if checked_text() != text or _regular_candidate_digest(candidate) != digest:
+            raise RuntimeError('VexRiscv Dual selected source or candidate changed before promotion')
+        output_dir.mkdir(parents=True, exist_ok=True)
+        os.replace(candidate, output_dir / candidate.name)
+
+
 def build_wrapper(
     config: str,
     processor: str,
@@ -962,7 +1025,21 @@ def build_wrapper(
     typed_sv_direct: TypedSVDirectSelection | None = None,
     typed_sv_direct_validate: bool = False,
     require_selected_p2b_binding: bool = False,
+    vexriscv_dual_simulation: VexRiscvDualSimulationSelection | None = None,
 ) -> None:
+    if vexriscv_dual_simulation is not None:
+        if (convert or format or override_hdl_type or vhdl_overlay is not None or
+                sv_overlay is not None or ghdl_omit_verilator_latches or
+                ghdl_pipelined_wishbone_generic or f03x_checked_binding or
+                typed_vhdl_binding is not None or neutral_core_config is not None or
+                strict_bus_type or strict_mapping or expected_wrapper_sha256 is not None or
+                source_tree_integrity or t02x_bundled_sink_contract or
+                typed_sv_direct is not None or typed_sv_direct_validate or
+                require_selected_p2b_binding):
+            raise ValueError('VexRiscv Dual simulation conflicts with other generation selections')
+        _build_vexriscv_dual_simulation_wrapper(
+            config, processor, processor_path, output, vexriscv_dual_simulation)
+        return
     if type(require_selected_p2b_binding) is not bool:
         raise ValueError('require_selected_p2b_binding must be a Boolean')
     if type(typed_sv_direct_validate) is not bool:
@@ -2284,6 +2361,15 @@ def main() -> None:
              'simple AXI4 selected binding and its existing generated receipts; '
              'does not qualify adapter protocol timing',
     )
+    parser.add_argument('--vexriscv-dual-stage', type=str, default=None,
+                        help='Select the exact pinned VexRiscv Dual simulation renderer; '
+                             'only SIMULATION is supported')
+    parser.add_argument('--vexriscv-sink-policy', type=str, default=None,
+                        help='Explicit VexRiscv sink contract: error-free-sink-v1')
+    parser.add_argument('--vexriscv-core-sink-quiescence-input', type=str, default=None,
+                        help='Explicit instruction sink attestation input: core_sink_quiesced_i')
+    parser.add_argument('--vexriscv-data-sink-quiescence-input', type=str, default=None,
+                        help='Explicit data sink attestation input: data_mem_sink_quiesced_i')
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -2458,6 +2544,11 @@ def main() -> None:
             parser.error('--strict-mapping applies to generation, not --validate')
         if args.require_selected_p2b_binding:
             parser.error('--require-selected-p2b-binding applies to generation, not --validate')
+        if any(value is not None for value in (
+                args.vexriscv_dual_stage, args.vexriscv_sink_policy,
+                args.vexriscv_core_sink_quiescence_input,
+                args.vexriscv_data_sink_quiescence_input)):
+            parser.error('VexRiscv Dual simulation selection applies to generation, not --validate')
         if args.expected_wrapper_sha256 is not None:
             parser.error('--expected-wrapper-sha256 applies to generation, not --validate')
         if args.source_tree_integrity:
@@ -2499,6 +2590,16 @@ def main() -> None:
             'the following arguments are required: -P/--processor-path'
         )
 
+    vex_selection = None
+    if any(value is not None for value in (
+            args.vexriscv_dual_stage, args.vexriscv_sink_policy,
+            args.vexriscv_core_sink_quiescence_input,
+            args.vexriscv_data_sink_quiescence_input)):
+        vex_selection = VexRiscvDualSimulationSelection(
+            args.vexriscv_dual_stage, args.vexriscv_sink_policy,
+            args.vexriscv_core_sink_quiescence_input,
+            args.vexriscv_data_sink_quiescence_input)
+
     build_wrapper(
         config=args.config,
         processor=args.processor,
@@ -2519,6 +2620,7 @@ def main() -> None:
         strict_bus_type=args.strict_bus_type,
         strict_mapping=args.strict_mapping,
         require_selected_p2b_binding=args.require_selected_p2b_binding,
+        vexriscv_dual_simulation=vex_selection,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
         source_tree_integrity=args.source_tree_integrity,
         t02x_bundled_sink_contract=args.t02x_bundled_sink_contract,
