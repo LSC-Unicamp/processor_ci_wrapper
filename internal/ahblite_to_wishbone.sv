@@ -41,6 +41,7 @@ module ahb_to_wishbone #(
     logic [2:0] beat_size;
     logic reject_response;
     logic reject_wait_idle;
+    logic invalid_size_or_alignment;
 
     // AHB access condition
     logic ahb_access;
@@ -57,6 +58,8 @@ module ahb_to_wishbone #(
     // Burst type check
     logic is_burst;
     assign is_burst = |HBURST; // Not SINGLE
+    assign invalid_size_or_alignment = (wstrb == 4'b0000) ||
+        (HSIZE == 3'b010 && HADDR[1:0] != 2'b00);
 
     always_ff @(posedge HCLK or negedge HRESETn) begin
         if (!HRESETn) begin
@@ -92,7 +95,8 @@ module ahb_to_wishbone #(
             if (ahb_access && !ahb_active
                 && !(SINGLE_ONLY_RUNTIME_GUARD && reject_wait_idle)) begin
                 if (SINGLE_ONLY_RUNTIME_GUARD &&
-                    (HBURST != 3'b000 || HTRANS != 2'b10)) begin
+                    (HBURST != 3'b000 || HTRANS != 2'b10 ||
+                     invalid_size_or_alignment)) begin
                     // Selected NONSEQ SINGLE profile: two-cycle visible error,
                     // no WB request and no dependence on an unrelated WB ACK.
                     wb_cyc <= 0;

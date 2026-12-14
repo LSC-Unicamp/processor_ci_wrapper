@@ -57,6 +57,7 @@ architecture rtl of ahb_to_wishbone is
 
   -- Burst type check
   signal is_burst : std_logic;
+  signal invalid_size_or_alignment : boolean;
 
   -- Write strobe
   signal wstrb : std_logic_vector(3 downto 0);
@@ -99,6 +100,8 @@ begin
                 ((HTRANS(1) or HWRITE) and HREADY);
 
   is_burst <= '1' when HBURST /= "000" else '0';
+  invalid_size_or_alignment <= wstrb = "0000" or
+    (HSIZE = "010" and HADDR(1 downto 0) /= "00");
 
   HRESP <= "01" when SINGLE_ONLY_RUNTIME_GUARD and reject_response = '1'
            else "00";
@@ -154,7 +157,8 @@ begin
       if (ahb_access = '1') and (ahb_active = '0') and
          not (SINGLE_ONLY_RUNTIME_GUARD and reject_wait_idle = '1') then
 
-        if SINGLE_ONLY_RUNTIME_GUARD and (HBURST /= "000" or HTRANS /= "10") then
+        if SINGLE_ONLY_RUNTIME_GUARD and (HBURST /= "000" or HTRANS /= "10" or
+                                          invalid_size_or_alignment) then
           -- Selected NONSEQ SINGLE profile: visible error and no WB request.
           wb_cyc <= '0';
           wb_stb <= '0';
