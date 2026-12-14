@@ -54,12 +54,22 @@ module p2a_aquila_native_load_store_tb;
     cycle = cycle + 1;
     if (cycle == 5) rst_i <= 1'b0;
     if (!rst_i) begin
+      if (cycle >= 9 && cycle <= 18)
+        $display("AQUILA_STORE_TRACE cycle=%0d imem_strobe=%0d imem_addr=%08x imem_done=%0d pc=%08x iS=%0d dS=%0d stall_instr=%0d stall_data=%0d exe_re=%0d exe_we=%0d data_ready=%0d dmem_strobe=%0d dmem_addr=%08x dmem_rw=%0d dmem_sel=%x dmem_data=%08x dmem_done=%0d",
+                 cycle, M_IMEM_strobe_o, M_IMEM_addr_o, M_IMEM_done_i,
+                 dut.RISCV_CORE0.pcu_pc, dut.RISCV_CORE0.iS,
+                 dut.RISCV_CORE0.dS, dut.RISCV_CORE0.stall_instr_fetch,
+                 dut.RISCV_CORE0.stall_data_fetch,
+                 dut.RISCV_CORE0.exe_re, dut.RISCV_CORE0.exe_we,
+                 dut.RISCV_CORE0.data_ready_i, M_DMEM_strobe_o,
+                 M_DMEM_addr_o, M_DMEM_rw_o, sim_data_sel_o,
+                 M_DMEM_data_o[31:0], M_DMEM_done_i);
       if (M_IMEM_done_i) begin
         imem_responses = imem_responses + 1;
         M_IMEM_done_i <= 1'b0;
         if (imem_responses <= 3)
           $display("AQUILA_STORE_IMEM_RESPONSE cycle=%0d address=%08x", cycle, last_imem_addr);
-      end else if (M_IMEM_strobe_o && M_IMEM_addr_o != last_imem_addr) begin
+      end else if (M_IMEM_strobe_o) begin
         last_imem_addr = M_IMEM_addr_o;
         if (M_IMEM_addr_o > max_imem_addr) max_imem_addr = M_IMEM_addr_o;
         imem_requests = imem_requests + 1;
