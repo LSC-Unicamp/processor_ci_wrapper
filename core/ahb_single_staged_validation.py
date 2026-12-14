@@ -19,14 +19,14 @@ _PINS = {
         'source': 'ec6fb8957282c5b27a42a0827173398f6043ef32861833e2deb3467090b29d33',
         'bench': '486a5f895dd35eeeb6b7cc11542b340b1f8d16690f71f6101da9268d8c7ad8a0',
         'candidate': '97659c1090ea307a65ad613055aaf573b1a7a409f2a49ed9e47902a955c4e1cb',
-        'adapter': 'a8c0e2308336f5f7ac20c5b1ebe3e3f4c44c050155e38dcbc9bf56da13d6f9ef',
+        'adapter': 'cb61c70981aa05079bb05e0cf160a4ccbb244b5dfbd413ebe9f95b0f18b4a279',
         'marker': 'AHB_PUBLIC_SV_SINGLE_PASS samples=3 ack=1 completed=1',
     },
     True: {
         'source': '5e4ec8234edb1cd2eb46644ed509bbcaf209705847b30672766acc70e8a83c3f',
         'bench': '1b4f939caa993115fb572e56ce5f5ce1dfb5c071cfd191ba7e68bee82faba9c8',
         'candidate': '7463735b0d01269fe1ad9bc1a969002e94f902d2d70f87b31db50f882351f449',
-        'adapter': '4d95535fa143ac93366ae53dfe69f6bc71f72c1b8ae418f4f8a02b6652b6d0d7',
+        'adapter': '91e194e4c7f166aff1fa9d6a0422869320870f270de2d13500a3568067a27443',
         'marker': 'AHB_PUBLIC_VHDL_SINGLE_PASS samples=3 ack=1',
     },
 }

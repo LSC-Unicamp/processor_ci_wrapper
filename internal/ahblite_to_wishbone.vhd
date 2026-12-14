@@ -154,8 +154,8 @@ begin
       if (ahb_access = '1') and (ahb_active = '0') and
          not (SINGLE_ONLY_RUNTIME_GUARD and reject_wait_idle = '1') then
 
-        if SINGLE_ONLY_RUNTIME_GUARD and HBURST /= "000" then
-          -- Selected SINGLE profile: visible two-cycle error and no WB request.
+        if SINGLE_ONLY_RUNTIME_GUARD and (HBURST /= "000" or HTRANS /= "10") then
+          -- Selected NONSEQ SINGLE profile: visible error and no WB request.
           wb_cyc <= '0';
           wb_stb <= '0';
           ahb_active <= '1';

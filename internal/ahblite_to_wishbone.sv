@@ -91,9 +91,10 @@ module ahb_to_wishbone #(
 
             if (ahb_access && !ahb_active
                 && !(SINGLE_ONLY_RUNTIME_GUARD && reject_wait_idle)) begin
-                if (SINGLE_ONLY_RUNTIME_GUARD && HBURST != 3'b000) begin
-                    // Selected SINGLE profile: two-cycle visible error, no WB
-                    // request and no dependence on an unrelated WB ACK.
+                if (SINGLE_ONLY_RUNTIME_GUARD &&
+                    (HBURST != 3'b000 || HTRANS != 2'b10)) begin
+                    // Selected NONSEQ SINGLE profile: two-cycle visible error,
+                    // no WB request and no dependence on an unrelated WB ACK.
                     wb_cyc <= 0;
                     wb_stb <= 0;
                     ahb_active <= 1;
