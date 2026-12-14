@@ -7,6 +7,11 @@ in SV/VHDL, plus pinned PicoRV32 SV Wishbone Single and VexRiscv SV
 Wishbone Dual SIMULATION. Named AXI Dual and other callable
 legacy/default/custom/model paths remain compatibility or unsupported.
 This review changes neither that decision nor the frozen P4-A clauses.
+This is a historical verdict at `e06f9c7`: the selected AXI4-Lite live
+alignment defect in clause 3 was later corrected and requalified in the
+[named Single guard checkpoint](p4a-axi4lite-single-alignment-guard-2026-12-14.md).
+The [later frozen-gate audit](p4-frozen-gate-assumption-audit-2026-12-14.md)
+governs how remaining evidence is judged; P4-A is still Open.
 The [runtime range](p4a-eight-route-runtime-range-after-ahb-guards-2026-12-14.md)
 is updated for the integrated AHB, AXI4-Lite, simple AXI4 and Vex
 program replacements. Their earlier source-pinned receipts remain

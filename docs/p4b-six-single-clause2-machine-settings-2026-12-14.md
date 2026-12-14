@@ -9,6 +9,13 @@ family's staged validator; it does not embed a copy of their candidate
 hashes. That matters because the parallel P4-A AXI4-Lite guard may change
 selected adapter and candidate pins before integration.
 
+The initial unknown-field verdict below is historical at this foundation;
+the Pico, Vex and six Single addenda at the end record later source-backed
+initial startup evidence. The [frozen-gate audit](p4-frozen-gate-assumption-audit-2026-12-14.md)
+clarifies that CPU internal backing, an absent clock-enable variant and
+arbitrary startup schedules are not separate closure requirements. P4-B
+remains Open for the supported external machine behavior still unproved.
+
 | Selected routes | Checked address and mask transaction | Harness state and clock | Reset and enable fact |
 | --- | --- | --- | --- |
 | AHB-Lite Single SV/VHDL | The selected CPU issues AHB byte address `0x1041`; the adapter presents 32-bit Wishbone byte address `0x1040`, select `2`. The seeded `0x11223344` one-word backing becomes `0x1122AA44`, then supplies the same-address readback. This is a selected byte access at offset 1, not a general alignment range. | One 32-bit harness word at selected base `0x1040`; byte lane 1 updates on the rising edge of the bench clock. | The checked generated wrapper maps active-low `rst_n` to CPU `rst_ni` through `rst_core`. The seeded harness word has no reset-clear assignment. `clk_core` is assigned directly from `sys_clk`; there is no separate clock-enable on this selected wrapper. |
