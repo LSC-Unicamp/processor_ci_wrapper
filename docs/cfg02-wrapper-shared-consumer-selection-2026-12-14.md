@@ -41,6 +41,13 @@ against that reviewed digest, and records the prepared files and implicit
 root include in its consumer receipt separately from the authored
 `EffectiveJob` digest. The former explicit 65-file fixture remains supported.
 
+The dependency scan now lives in Discover's
+`processor_discover.sources.verilog_dependencies` package (commit
+`9747052b2ea1ad9c508aaf819f91f2de788c551f` on Discover `main`).
+Wrapper's `process_verilog` imports that function after its Verilator
+preprocessing pass; the old scanner and module search were removed from
+Wrapper. Wrapper pins the Discover package revision in `requirements.txt`.
+
 The producer therefore needs a reviewed 1.1 `wrapper_validation` stage with
 the 58 base files, five authored include directories, the selected
 `PIPELINED_WISHBONE` define and Wrapper execution policy; it does not need
