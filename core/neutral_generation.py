@@ -15,7 +15,7 @@ def admit_neutral_sv_generation(job: EffectiveJob, projection: dict,
     production slice does not infer those associations from a neutral config.
     """
     raw = job.raw
-    if (raw.get('consumer') != 'wrapper' or raw.get('stage') != 'validation'
+    if (raw.get('consumer') != 'wrapper' or raw.get('stage') not in {'validation', 'wrapper_validation'}
             or raw.get('frontend') != 'verilator' or raw.get('config_key') != processor):
         raise ValueError('neutral generation requires a matching Wrapper Verilator validation job')
     if any((flat.get('patch'), flat.get('pre_script'), flat.get('sim_files'),
@@ -48,7 +48,7 @@ def admit_neutral_ibex_overlay(job: EffectiveJob, projection: dict,
                                flat: dict, authored: Mapping) -> None:
     """Admit the selected 58-base/65-final Ibex overlay source transition."""
     raw = job.raw
-    if (raw.get('consumer') != 'wrapper' or raw.get('stage') != 'validation' or
+    if (raw.get('consumer') != 'wrapper' or raw.get('stage') not in {'validation', 'wrapper_validation'} or
             raw.get('frontend') != 'verilator' or raw.get('config_key') != 'ibex' or
             projection['top_module'] != flat.get('top_module') != 'ibex_top' or
             flat.get('patch') or flat.get('pre_script')):
@@ -73,7 +73,7 @@ def admit_neutral_neorv32_generation(job: EffectiveJob, projection: dict,
     """Match the selected generated NEORV32 record-binding input job."""
     raw = job.raw
     files = flat.get('files')
-    if (raw.get('consumer') != 'wrapper' or raw.get('stage') != 'validation' or
+    if (raw.get('consumer') != 'wrapper' or raw.get('stage') not in {'validation', 'wrapper_validation'} or
             raw.get('frontend') != 'ghdl' or raw.get('config_key') != 'neorv32' or
             projection['top_module'] != flat.get('top_module') != 'neorv32_cpu' or
             flat.get('patch') or flat.get('pre_script') or flat.get('sim_files') or

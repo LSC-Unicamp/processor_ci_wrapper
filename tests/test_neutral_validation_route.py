@@ -60,9 +60,10 @@ def _fixture(root: Path, *, backend: str = "ghdl", real_vhdl: bool = False,
     return checkout, config, wrapper
 
 
-def _invoke(checkout: Path, config: Path, wrapper: Path, *extra: str) -> tuple[int, str, str]:
+def _invoke(checkout: Path, config: Path, wrapper: Path, *extra: str,
+            explicit_neutral_flag: bool = True) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    argv = ["main.py", "--validate", "--neutral-validation", "-p", "chip",
+    argv = ["main.py", "--validate", *(["--neutral-validation"] if explicit_neutral_flag else []), "-p", "chip",
             "--wrapper-path", str(wrapper), "--neutral-core-config", str(config),
             "--processor-path", str(checkout), *extra]
     with mock.patch.object(sys, "argv", argv), redirect_stdout(out), redirect_stderr(err):
@@ -71,7 +72,53 @@ def _invoke(checkout: Path, config: Path, wrapper: Path, *extra: str) -> tuple[i
     return exited.exception.code, out.getvalue(), err.getvalue()
 
 
+def _select_wrapper_stage(config: Path) -> None:
+    document = json.loads(config.read_text())
+    document["source_sets"]["stages"] = {"wrapper_validation": {}}
+    document["execution"]["wrapper_validation"] = document["execution"]["validation"]
+    config.write_text(json.dumps(document), encoding="utf-8")
+
+
 class NeutralValidationRouteTests(unittest.TestCase):
+    def test_neutral_config_selects_resolver_without_extra_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout, config, wrapper = _fixture(Path(directory))
+            extra = checkout / "extra.vhd"
+            extra.write_text("-- second Wrapper-only source\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(checkout), "add", "extra.vhd"], check=True)
+            subprocess.run(["git", "-C", str(checkout), "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.invalid", "commit", "-qm",
+                            "wrapper source"], check=True)
+            document = json.loads(config.read_text())
+            document["source_revision"] = subprocess.check_output(
+                ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
+            document["source_sets"]["stages"] = {
+                "wrapper_validation": {"include": ["extra.vhd"]}}
+            document["execution"]["wrapper_validation"] = (
+                document["execution"]["validation"] | {"timeout_seconds": 31})
+            config.write_text(json.dumps(document), encoding="utf-8")
+            with mock.patch.object(main, "validate_wrapper_simulation", return_value={
+                "status": "pass", "stage": "signature", "signature_found": True,
+            }) as validate:
+                code, output, error = _invoke(
+                    checkout, config, wrapper, explicit_neutral_flag=False)
+            self.assertEqual(code, 0, error)
+            self.assertEqual(validate.call_count, 1)
+            result = json.loads(output)
+            self.assertEqual(result["neutral_job"]["schema"], "wrapper-neutral-validation/v1")
+            self.assertEqual(result["neutral_job"]["stage"], "wrapper_validation")
+            self.assertEqual(validate.call_args.kwargs["files_list"],
+                             [str(checkout / "source.vhd"), str(extra)])
+            self.assertEqual(validate.call_args.kwargs["timeout"], 31)
+            del document["execution"]["wrapper_validation"]
+            config.write_text(json.dumps(document), encoding="utf-8")
+            with mock.patch.object(main, "validate_wrapper_simulation") as validation:
+                code, output, error = _invoke(
+                    checkout, config, wrapper, explicit_neutral_flag=False)
+            self.assertEqual((code, output), (2, ""))
+            self.assertIn("neutral backend must match", error)
+            validation.assert_not_called()
+
     def test_portable_wrapper_program_image(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             checkout, config, wrapper = _fixture(Path(directory))
@@ -97,17 +144,20 @@ class NeutralValidationRouteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             checkout, config, wrapper = _fixture(Path(directory), real_vhdl=True,
                                                   source_library="neorv32")
+            _select_wrapper_stage(config)
             code, output, error = _invoke(checkout, config, wrapper)
             self.assertEqual(code, 0, error + output)
             result = json.loads(output)
             self.assertEqual(result["status"], "pass", result.get("reason"))
             self.assertEqual(result["neutral_job"]["frontend"], "ghdl")
+            self.assertEqual(result["neutral_job"]["stage"], "wrapper_validation")
             self.assertIn("--work=neorv32", result["neutral_job"]["commands"][0]["argv"])
             self.assertIn("--work=work", result["neutral_job"]["commands"][1]["argv"])
 
     def test_real_verilator_neutral_job(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             checkout, config, wrapper = _fixture(Path(directory), backend="verilator")
+            _select_wrapper_stage(config)
             wrapper.write_bytes((ROOT / "tests" / "fixtures" / "known_good" /
                                  "processorci_top.sv").read_bytes())
             code, output, error = _invoke(checkout, config, wrapper)
@@ -117,6 +167,7 @@ class NeutralValidationRouteTests(unittest.TestCase):
             self.assertEqual(result["stage"], "runtime")
             self.assertTrue(result["smoke_only"])
             self.assertEqual(result["neutral_job"]["frontend"], "verilator")
+            self.assertEqual(result["neutral_job"]["stage"], "wrapper_validation")
             self.assertEqual([item["returncode"] for item in result["neutral_job"]["commands"]], [0, 0])
             self.assertIn("--cc", result["neutral_job"]["commands"][0]["argv"])
 

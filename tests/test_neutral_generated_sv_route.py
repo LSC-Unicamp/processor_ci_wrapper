@@ -90,6 +90,11 @@ def test_neutral_generation_keeps_rendered_bytes_and_uses_job_policy():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         source, config, neutral, _ = _fixture(root)
+        document = json.loads(neutral.read_text())
+        document['source_sets']['stages'] = {'wrapper_validation': {}}
+        document['execution']['wrapper_validation'] = (
+            document['execution']['validation'] | {'timeout_seconds': 41})
+        neutral.write_text(json.dumps(document))
         with mock.patch.object(main, 'process_verilog',
                                return_value=(SOURCE, [], [], [str(source / 'chip.sv')])), \
              mock.patch.object(main, 'simulate_to_check') as legacy:
@@ -102,10 +107,11 @@ def test_neutral_generation_keeps_rendered_bytes_and_uses_job_policy():
             receipt, new_output = _build(root, source, config, neutral)
         assert (old_output / 'chip.sv').read_bytes() == (new_output / 'chip.sv').read_bytes()
         assert receipt['schema'] == 'wrapper-neutral-generation/v1'
+        assert receipt['stage'] == 'wrapper_validation'
         assert receipt['promoted_wrapper']['path'] == str(new_output / 'chip.sv')
         assert receipt['validation']['status'] == 'pass'
         call = validation.call_args.kwargs
-        assert call['timeout'] == 29 and call['simulation_cycles'] == 37
+        assert call['timeout'] == 41 and call['simulation_cycles'] == 37
         assert call['memory_file'] == str(ROOT / 'internal/memory.hex')
         assert call['files_list'] == [str(source / 'chip.sv')]
         assert call['build_dir'].parent != old_output

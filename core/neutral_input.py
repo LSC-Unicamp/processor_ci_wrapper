@@ -26,6 +26,20 @@ from processor_ci_configuration_contracts import (
 )
 
 
+def wrapper_validation_stage(config_path: Path) -> str:
+    """Prefer the authored Wrapper stage without changing older neutral jobs."""
+    document = json.loads(config_path.read_bytes())
+    if not isinstance(document, dict):
+        raise ContractError("type", "$", "expected a JSON object")
+    source_sets = document.get("source_sets")
+    if not isinstance(source_sets, dict):
+        raise ContractError("type", "$.source_sets", "expected a JSON object")
+    stages = source_sets.get("stages", {})
+    if not isinstance(stages, dict):
+        raise ContractError("type", "$.source_sets.stages", "expected a JSON object")
+    return "wrapper_validation" if "wrapper_validation" in stages else "validation"
+
+
 def resolve_wrapper_inputs(
     config_path: Path,
     *,

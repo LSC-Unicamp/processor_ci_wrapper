@@ -42,7 +42,7 @@ from core.preparation_isolation import (
     run_isolated_script, selected_input_hashes, selected_input_path_identities,
 )
 from core.f03x_checked_binding import check_identity as check_f03x_identity, check_binding as check_f03x_binding
-from core.neutral_input import resolve_wrapper_inputs
+from core.neutral_input import resolve_wrapper_inputs, wrapper_validation_stage
 from core.typed_vhdl_binding_manifest import load_typed_vhdl_binding_manifest
 from core.typed_vhdl_binding_consumer import consume_typed_vhdl_binding, TypedBindingReceipt
 from core.cv32e40s_overlay_profile import check_cv32e40s_overlay_profile
@@ -1275,7 +1275,7 @@ def build_wrapper(
         frontend_path = Path(frontend_name).resolve(strict=True)
         frontend_sha = _regular_validation_input_digest(frontend_path, 'Neutral generation frontend')
         neutral_generation_job, neutral_generation_projection = resolve_wrapper_inputs(
-            neutral_path, stage='validation', source_root=selected_root,
+            neutral_path, stage=wrapper_validation_stage(neutral_path), source_root=selected_root,
             source_revision=revision, catalog=None, defaults={},
             frontend=frontend, frontend_version=version_match.group(),
         )
@@ -2386,7 +2386,7 @@ def _prepare_neutral_validate_route(
     parser: argparse.ArgumentParser, args: argparse.Namespace,
 ) -> None:
     """Resolve an opt-in neutral job into the existing model-free route."""
-    from core.neutral_input import resolve_wrapper_inputs
+    from core.neutral_input import resolve_wrapper_inputs, wrapper_validation_stage
     from core.neutral_validation import plan_neutral_validation
 
     if not args.neutral_core_config or not args.processor_path:
@@ -2456,7 +2456,7 @@ def _prepare_neutral_validate_route(
                 raise ValueError('neutral execution defaults must be a JSON object')
             defaults_snapshot = (defaults_path, defaults_sha)
         job, _ = resolve_wrapper_inputs(
-            config, stage='validation', source_root=source_root,
+            config, stage=wrapper_validation_stage(config), source_root=source_root,
             source_revision=revision, catalog=None, defaults=defaults,
             frontend=frontend, frontend_version=match.group(),
         )
@@ -2913,14 +2913,15 @@ def main() -> None:
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
                         help='Authored core-config/v1 config for selected neutral generation, '
-                             'typed VHDL generation or --neutral-validation')
+                             'typed VHDL generation or neutral --validate')
     parser.add_argument('--neutral-validation', action='store_true',
-                        help='(--validate only) Resolve sources and execution policy from one neutral EffectiveJob')
+                        help='(--validate only) Explicit spelling for resolving sources and execution '
+                             'policy from one neutral EffectiveJob')
     parser.add_argument('--neutral-generation', action='store_true',
                         help='(generation only) Use a matched neutral job for selected '
                              'generated SV, Ibex overlay, F03x typed VHDL or NEORV32 record routes')
     parser.add_argument('--neutral-execution-defaults', type=str,
-                        help='(--neutral-validation only) Versioned JSON execution-policy defaults')
+                        help='(neutral --validate only) Versioned JSON execution-policy defaults')
     parser.add_argument('--expected-wrapper-sha256', type=_lower_sha256_arg,
                         help='(generation only) Require exact staged wrapper SHA-256 before promotion; '
                              'legacy generated candidates only')
@@ -3111,10 +3112,10 @@ def main() -> None:
                 'the following arguments are required for --validate: '
                 '--wrapper-path'
             )
-        if args.neutral_validation:
+        if args.neutral_validation or args.neutral_core_config is not None:
             _prepare_neutral_validate_route(parser, args)
-        elif args.neutral_execution_defaults is not None or args.neutral_core_config is not None:
-            parser.error('--neutral-core-config on --validate requires --neutral-validation')
+        elif args.neutral_execution_defaults is not None:
+            parser.error('--neutral-execution-defaults requires --neutral-core-config')
         _run_validate_route(parser, args)
         return
 

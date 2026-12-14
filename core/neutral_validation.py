@@ -57,7 +57,7 @@ def plan_neutral_validation(
     if not isinstance(job, EffectiveJob):
         raise TypeError("neutral validation requires an EffectiveJob")
     raw = job.raw
-    if raw.get("consumer") != "wrapper" or raw.get("stage") != "validation":
+    if raw.get("consumer") != "wrapper" or raw.get("stage") not in {"validation", "wrapper_validation"}:
         raise ValueError("neutral validation requires a Wrapper validation-stage job")
     suffix = wrapper.suffix.lower()
     backend = "ghdl" if suffix in {".vhd", ".vhdl"} else "verilator" if suffix == ".sv" else None
@@ -168,6 +168,7 @@ def plan_neutral_validation(
         "core_digest": raw["core_digest"],
         "source_list_digest": raw["source_list_digest"],
         "source_revision": raw["source_revision"],
+        "stage": raw["stage"],
         "frontend": backend,
         "frontend_version": raw["frontend_version"],
         "wrapper": {"path": wrapper_path, "sha256": wrapper_sha},
