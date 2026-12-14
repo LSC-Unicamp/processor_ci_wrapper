@@ -1548,6 +1548,12 @@ def generate_instance_vhdl(
         )
         admit_selected_simple_axi4_vhdl_single_operations(
             instance_code, AXI4_VHDL_SIMPLE_FORWARD_WIDTHS, AXI4_CORE_FEEDBACK_WIDTHS)
+    if simple_axi4_dual_complete:
+        from core.simple_axi4_vhdl_dual_operations import (
+            admit_selected_simple_axi4_vhdl_dual_operations,
+        )
+        admit_selected_simple_axi4_vhdl_dual_operations(
+            instance_code, AXI4_VHDL_SIMPLE_FORWARD_WIDTHS, AXI4_CORE_FEEDBACK_WIDTHS)
     if axi4lite_core_feedback and not second_memory:
         from core.axi4lite_vhdl_core_operations import admit_selected_axi4lite_vhdl_core_operations
         admit_selected_axi4lite_vhdl_core_operations(
