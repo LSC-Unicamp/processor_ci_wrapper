@@ -1814,6 +1814,10 @@ def _build_wrapper(
         from core.axi4lite_sv_adapter_receipt import admit_named_axi4lite_sv_adapter
         admit_named_axi4lite_sv_adapter(Path(output) / f'{processor}.sv',
                                         dual=axi4lite_named_dual)
+    if (simple_axi4_named_single or simple_axi4_named_dual) and not is_vhdl:
+        from core.simple_axi4_sv_adapter_receipt import admit_named_simple_axi4_sv_adapter
+        admit_named_simple_axi4_sv_adapter(Path(output) / f'{processor}.sv',
+                                           dual=simple_axi4_named_dual)
     if selected_vhdl_generics:
         _require_pipelined_vhdl_generic(Path(output) / f'{processor}.vhd')
 
