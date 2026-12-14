@@ -2,7 +2,8 @@ module ahb_to_wishbone #(
     parameter ADDR_WIDTH = 32,
     parameter DATA_WIDTH = 32,
     parameter bit HOLD_SINGLE_REQUEST = 1'b0,
-    parameter bit REQUIRE_VALID_HTRANS = 1'b0
+    parameter bit REQUIRE_VALID_HTRANS = 1'b0,
+    parameter bit SINGLE_ONLY_RUNTIME_GUARD = 1'b0
 )(
     input logic                   HCLK,
     input logic                   HRESETn,
@@ -38,6 +39,8 @@ module ahb_to_wishbone #(
     logic burst_en;
     logic [ADDR_WIDTH-1:0] base_addr;
     logic [2:0] beat_size;
+    logic reject_response;
+    logic reject_wait_idle;
 
     // AHB access condition
     logic ahb_access;
@@ -46,7 +49,8 @@ module ahb_to_wishbone #(
 
     // Response and read data
     //assign HRDATA    = wb_dat_r;
-    assign HRESP     = 2'b00; // OKAY
+    assign HRESP     = (SINGLE_ONLY_RUNTIME_GUARD && reject_response)
+                     ? 2'b01 : 2'b00;
     assign HREADYOUT = ((!ahb_active) || ready) && HRESETn;
     assign wb_dat_w  = HWDATA;
 
@@ -67,13 +71,35 @@ module ahb_to_wishbone #(
             base_addr   <= 0;
             beat_size   <= 0;
             ready       <= 0;
+            reject_response <= 0;
+            reject_wait_idle <= 0;
         end else begin
             // Default deassertions
             ready  <= 0;
-            wb_cyc <= HOLD_SINGLE_REQUEST && ahb_active && !burst_en && !wb_ack;
-            wb_stb <= HOLD_SINGLE_REQUEST && ahb_active && !burst_en && !wb_ack;
+            wb_cyc <= HOLD_SINGLE_REQUEST && ahb_active && !burst_en && !wb_ack
+                      && !reject_response;
+            wb_stb <= HOLD_SINGLE_REQUEST && ahb_active && !burst_en && !wb_ack
+                      && !reject_response;
 
-            if (ahb_access && !ahb_active) begin
+            // The error completes with READY high for one cycle. Require a
+            // sampled IDLE before accepting another selected transaction.
+            if (SINGLE_ONLY_RUNTIME_GUARD && reject_response && !ahb_active)
+                reject_response <= 0;
+            if (SINGLE_ONLY_RUNTIME_GUARD && reject_wait_idle && !ahb_active
+                && HTRANS == 2'b00)
+                reject_wait_idle <= 0;
+
+            if (ahb_access && !ahb_active
+                && !(SINGLE_ONLY_RUNTIME_GUARD && reject_wait_idle)) begin
+                if (SINGLE_ONLY_RUNTIME_GUARD && HBURST != 3'b000) begin
+                    // Selected SINGLE profile: two-cycle visible error, no WB
+                    // request and no dependence on an unrelated WB ACK.
+                    wb_cyc <= 0;
+                    wb_stb <= 0;
+                    ahb_active <= 1;
+                    reject_response <= 1;
+                    reject_wait_idle <= 1;
+                end else begin
                 // Start transaction
                 wb_adr     <= HADDR  & ~32'd3; // Align address to 4 bytes
                 wb_we      <= HWRITE;
@@ -88,6 +114,11 @@ module ahb_to_wishbone #(
                 beat_size  <= HSIZE;
                 burst_cnt  <= get_burst_len(HBURST); // Number of beats
                 burst_en   <= is_burst;
+                end
+            end else if (ahb_active && SINGLE_ONLY_RUNTIME_GUARD
+                         && reject_response) begin
+                ahb_active <= 0;
+                ready <= 1;
             end else if (ahb_active && wb_ack) begin
                 // On ACK: if burst, prepare next beat
                 if (burst_en && burst_cnt > 1) begin

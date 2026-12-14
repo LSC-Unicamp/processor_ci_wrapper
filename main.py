@@ -1904,7 +1904,8 @@ def _build_wrapper(
                        if decoupled_write_opt_in else
                        {'accepted_handshake_opt_in': True}
                        if accepted_handshake_opt_in else
-                       {'ahb_single_opt_in': True}
+                       {'ahb_single_opt_in': True,
+                        'ahb_single_only_runtime_guard': True}
                        if ahb_single_opt_in else {})
     generate_wrapper(
         processor,

@@ -66,11 +66,12 @@ def render(root: Path, *, vhdl: bool, selected: bool = True,
     return core, cfg, output / ('fixture.vhd' if vhdl else 'fixture.sv')
 
 @pytest.mark.parametrize('vhdl', [False, True])
-def test_selected_ahb_profile_forwards_both_guards(tmp_path, vhdl):
+def test_selected_ahb_profile_forwards_runtime_guard(tmp_path, vhdl):
     _, _, wrapper = render(tmp_path, vhdl=vhdl)
     text = wrapper.read_text()
     assert text.count('HOLD_SINGLE_REQUEST') == 1
     assert text.count('REQUIRE_VALID_HTRANS') == 1
+    assert text.count('SINGLE_ONLY_RUNTIME_GUARD') == 1
     assert ('true' if vhdl else "1'b1") in text
     if vhdl:
         declaration, concurrent = text.split('\nbegin\n', 1)
@@ -81,6 +82,7 @@ def test_selected_ahb_profile_forwards_both_guards(tmp_path, vhdl):
 def test_omitted_profile_preserves_legacy_output(tmp_path, vhdl):
     _, _, wrapper = render(tmp_path, vhdl=vhdl, selected=False)
     assert 'HOLD_SINGLE_REQUEST' not in wrapper.read_text()
+    assert 'SINGLE_ONLY_RUNTIME_GUARD' not in wrapper.read_text()
 
 
 @pytest.mark.parametrize('vhdl', [False, True])

@@ -80,6 +80,7 @@ def admit_rendered_ahb_single(path: Path, *, is_vhdl: bool) -> AhbRenderedBindin
         'ADDR_WIDTH': '32', 'DATA_WIDTH': '32',
         'HOLD_SINGLE_REQUEST': 'true' if is_vhdl else "1'b1",
         'REQUIRE_VALID_HTRANS': 'true' if is_vhdl else "1'b1",
+        'SINGLE_ONLY_RUNTIME_GUARD': 'true' if is_vhdl else "1'b1",
     }
     if is_vhdl:
         processor = _block(text, r'\bu_processor\s*:\s*(?:entity\s+\w+\.)?\w+\s+port\s+map\s*\(')

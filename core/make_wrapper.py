@@ -1671,6 +1671,7 @@ def generate_wrapper(
     decoupled_write_opt_in: bool = False,
     accepted_handshake_opt_in: bool = False,
     ahb_single_opt_in: bool = False,
+    ahb_single_only_runtime_guard: bool = False,
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
@@ -1683,6 +1684,9 @@ def generate_wrapper(
     if type(ahb_single_opt_in) is not bool or (ahb_single_opt_in and
             (bus_type != 'AHB' or second_memory)):
         raise ValueError('ahb_single_opt_in requires AHB Single')
+    if type(ahb_single_only_runtime_guard) is not bool or (
+            ahb_single_only_runtime_guard and not ahb_single_opt_in):
+        raise ValueError('ahb_single_only_runtime_guard requires selected AHB Single')
     env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
     
     # Choose template based on HDL type
@@ -1704,7 +1708,9 @@ def generate_wrapper(
                 old = '    DATA_WIDTH => 32\n  )\n  port map ('
                 new = ('    DATA_WIDTH => 32,\n'
                        '    HOLD_SINGLE_REQUEST => true,\n'
-                       '    REQUIRE_VALID_HTRANS => true\n'
+                       '    REQUIRE_VALID_HTRANS => true'
+                       + (',\n    SINGLE_ONLY_RUNTIME_GUARD => true'
+                          if ahb_single_only_runtime_guard else '') + '\n'
                        '  )\n  port map (')
                 if adapter.count(old) != 1:
                     raise ValueError('VHDL AHB Single generic boundary changed')
@@ -1821,7 +1827,9 @@ def generate_wrapper(
                 old = '    .DATA_WIDTH(32)\n) ahb2wb_inst ('
                 new = ('    .DATA_WIDTH(32),\n'
                        "    .HOLD_SINGLE_REQUEST(1'b1),\n"
-                       "    .REQUIRE_VALID_HTRANS(1'b1)\n"
+                       "    .REQUIRE_VALID_HTRANS(1'b1)"
+                       + (",\n    .SINGLE_ONLY_RUNTIME_GUARD(1'b1)"
+                          if ahb_single_only_runtime_guard else '') + '\n'
                        ') ahb2wb_inst (')
                 if adapter.count(old) != 1:
                     raise ValueError('SV AHB Single parameter boundary changed')
