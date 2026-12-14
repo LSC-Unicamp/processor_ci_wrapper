@@ -101,10 +101,11 @@ def test_neutral_generation_keeps_rendered_bytes_and_uses_job_policy():
             _, old_output = _build(root, source, config, None)
         legacy.assert_called_once()
         with mock.patch.object(main, 'process_verilog',
-                               return_value=(SOURCE, [], [], [str(source / 'chip.sv')])), \
+                               return_value=(SOURCE, [], [], [str(source / 'chip.sv')])) as prepare, \
              mock.patch.object(main, 'validate_wrapper_simulation',
                                return_value={'status': 'pass', 'stage': 'runtime'}) as validation:
             receipt, new_output = _build(root, source, config, neutral)
+        assert prepare.call_args.kwargs['get_files_in_project'] is False
         assert (old_output / 'chip.sv').read_bytes() == (new_output / 'chip.sv').read_bytes()
         assert receipt['schema'] == 'wrapper-neutral-generation/v1'
         assert receipt['stage'] == 'wrapper_validation'

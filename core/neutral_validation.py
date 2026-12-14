@@ -46,7 +46,6 @@ def snapshot_include_dirs(directories: list[str]) -> dict[str, int | str]:
 
 def plan_neutral_validation(
     job: EffectiveJob, *, source_root: Path, wrapper: Path,
-    prepared_ibex_files: list[str] | None = None,
 ) -> tuple[dict, dict]:
     """Return existing --validate inputs and a source-bound neutral receipt.
 
@@ -112,21 +111,9 @@ def plan_neutral_validation(
             candidate = relative if relative.is_absolute() else root / relative
         return _regular_file(candidate, label)
 
-    rtl_files = raw["rtl_files"]
-    if prepared_ibex_files is not None:
-        from core.neutral_generation import check_neutral_ibex_prepared_sources
-        check_neutral_ibex_prepared_sources(job, prepared_ibex_files)
-        rtl_files = prepared_ibex_files
-    rtl = [selected(path, "neutral RTL") for path in rtl_files]
+    rtl = [selected(path, "neutral RTL") for path in raw["rtl_files"]]
     include_dirs: list[str] = []
-    selected_includes = list(raw["include_dirs"])
-    if prepared_ibex_files is not None:
-        # process_verilog always appends the checkout root to its -I argv.
-        # The consumer receipt must pin that effective include tree too.
-        if '.' in selected_includes:
-            raise ValueError('prepared Ibex base job must not duplicate root include')
-        selected_includes.append('.')
-    for path in selected_includes:
+    for path in raw["include_dirs"]:
         candidate = Path(path)
         candidate = candidate if candidate.is_absolute() else root / candidate
         if candidate.is_symlink() or not candidate.is_dir():
@@ -193,8 +180,4 @@ def plan_neutral_validation(
         "execution": declared_policy,
         "applied_execution": policy,
     }
-    if prepared_ibex_files is not None:
-        receipt["prepared_source_list_digest"] = hashlib.sha256(
-            json.dumps(rtl_files, separators=(",", ":")).encode()
-        ).hexdigest()
     return inputs, receipt

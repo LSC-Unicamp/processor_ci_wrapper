@@ -35,25 +35,33 @@ and calls `discover_verilog_dependencies` to find instantiated modules across
 the checkout;
 `main.py:_build_wrapper` merges and orders the resulting files. On the pinned
 Ibex source, this expands the 58 base files to the same ordered 65 files as
-the accepted build (ordered-list SHA-256 `c4582dee…`). The neutral generated
-Ibex route now admits this exact base selection, checks the derived list
-against that reviewed digest, and records the prepared files and implicit
-root include in its consumer receipt separately from the authored
-`EffectiveJob` digest. The former explicit 65-file fixture remains supported.
+the accepted build (ordered-list SHA-256 `c4582dee…`). This was the evidence
+used to prepare Discover's complete Wrapper publication. The temporary
+58-file neutral consumer path was removed when that publication became
+available; the prior explicit 65-file fixture remains supported.
 
 The dependency scan now lives in Discover's
 `processor_discover.sources.verilog_dependencies` package (commit
 `9747052b2ea1ad9c508aaf819f91f2de788c551f` on Discover `main`).
 Wrapper's `process_verilog` imports that function after its Verilator
-preprocessing pass; the old scanner and module search were removed from
+preprocessing pass for flat compatibility commands; the old scanner and module search were removed from
 Wrapper. Wrapper pins the Discover package revision in `requirements.txt`.
 
-The producer therefore needs a reviewed 1.1 `wrapper_validation` stage with
-the 58 base files, five authored include directories, the selected
-`PIPELINED_WISHBONE` define and Wrapper execution policy; it does not need
-to author the 65-file closure or the implicit root include. The published
-document also retains `design.family=ibex` where the Wrapper fixture omits it,
-without a selected parameter value. The saved
+Discover now publishes a separate 1.1
+`published/core-config/wrapper/v1/ibex.json` with the full 65-file
+`wrapper_validation` stage, six effective include directories, the selected
+`PIPELINED_WISHBONE` define and Wrapper execution policy. The original
+1.0 lint publication remains pinned and unchanged. Wrapper neutral generation
+uses the published stage order directly and disables dependency expansion
+during generation. An incomplete 58-file Wrapper stage fails admission.
+Discover commit `25e03ea4a92d663c144b8074e549566544b7689f` publishes
+the 65-file config at SHA-256
+`abf1559d35ea892f6723ffc17fb4e58df56b5cc8f2e5e32674503d0281254a85`.
+One selected Ibex generation passed the Verilator compile and runtime
+signature stages while a guard made any dependency-scan call fail. It
+promoted the pinned wrapper SHA-256 `7b2949d9…`.
+The published document retains `design.family=ibex` without a selected
+parameter value. The saved
 NOEL-V/ReonV, T02x, F03x and NEORV32
 comparison limits remain as recorded in the [frozen checklist](project-progress-checklist.md);
 this increment does not relabel unavailable historical final-job equality as
@@ -80,4 +88,5 @@ Verilator compile and runtime signature stages with the prepared-list digest
 and the pinned promoted wrapper SHA-256
 `7b2949d92a9ac19205d7c7cdadfd95b787eca1ed9796a3c0d447378661194627`.
 The temporary job was local validation evidence; Discover's published file
-was not changed.
+was not changed at that point. The subsequent Discover publication above
+supersedes this temporary 58-file consumer path.

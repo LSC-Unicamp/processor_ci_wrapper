@@ -502,17 +502,10 @@ def _validate_neutral_generated_candidate(job, *, candidate: Path,
                                           snapshots: dict[Path, str] | None) -> dict:
     """Execute one staged candidate under its resolved validation job."""
     from core.neutral_validation import plan_neutral_validation, snapshot_include_dirs
-    from core.neutral_generation import is_neutral_ibex_base_job
     from core.hdl_process import capture_validation_commands
 
-    prepared_ibex_files = None
-    if is_neutral_ibex_base_job(job):
-        prepared_ibex_files = [
-            Path(path).relative_to(source_root).as_posix() for path in simulation_files
-        ]
-    inputs, receipt = plan_neutral_validation(
-        job, source_root=source_root, wrapper=candidate,
-        prepared_ibex_files=prepared_ibex_files)
+    inputs, receipt = plan_neutral_validation(job, source_root=source_root,
+                                              wrapper=candidate)
     if (inputs['rtl_file'] != simulation_files or
             inputs['second_memory'] != second_memory):
         raise ValueError('neutral generation source or memory topology differs from rendered wrapper')
@@ -1315,9 +1308,6 @@ def build_wrapper(
                 selected_overlay, 'Neutral generation overlay')
         neutral_include_paths = [
             str(selected_root / item) for item in neutral_generation_projection['include_dirs']]
-        from core.neutral_generation import is_neutral_ibex_base_job
-        if sv_overlay is not None and is_neutral_ibex_base_job(neutral_generation_job):
-            neutral_include_paths.append(str(selected_root))
         neutral_include_tree = snapshot_include_dirs(neutral_include_paths)
         assert_input_hashes(neutral_generation_pins)
 
@@ -1917,7 +1907,7 @@ def _build_wrapper(
             extra_flags,
             processor_path,
             context=context,
-            get_files_in_project=True,
+            get_files_in_project=neutral_generation_job is None,
         )
         if selected_overlay is not None and not re.search(
             rf'\bentity\s+{re.escape(top_module)}\b', header, re.IGNORECASE
@@ -1934,7 +1924,7 @@ def _build_wrapper(
             context=context,
             convert_to_verilog2005=convert,
             format_code=format,
-            get_files_in_project=True,
+            get_files_in_project=neutral_generation_job is None,
         )
 
     files = [os.path.relpath(f, start=processor_path) for f in files]
@@ -1968,17 +1958,12 @@ def _build_wrapper(
             files = _order_vhdl_files(files, repo_root=processor_path)
     else:
         files = [f for f in files if f.endswith('.sv') or f.endswith('.v')]
-        files = _order_sv_files(files, repo_root=processor_path)
+        if neutral_generation_job is None:
+            files = _order_sv_files(files, repo_root=processor_path)
     if neutral_generation_job is not None and selected_sv_overlay is not None:
-        from core.neutral_generation import (check_neutral_ibex_prepared_sources,
-                                             is_neutral_ibex_base_job)
-        if is_neutral_ibex_base_job(neutral_generation_job):
-            check_neutral_ibex_prepared_sources(neutral_generation_job, files)
-        else:
-            selected_order = list(neutral_generation_job.raw['rtl_files'])
-            if len(files) != len(selected_order) or set(files) != set(selected_order):
-                raise ValueError('neutral overlay source closure differs from effective job')
-            files = selected_order
+        selected_order = list(neutral_generation_job.raw['rtl_files'])
+        if files != selected_order:
+            raise ValueError('neutral overlay source closure differs from effective job')
     if neutral_generation_job is not None and processor == 'neorv32':
         selected_order = list(neutral_generation_job.raw['rtl_files'])
         if len(files) != len(selected_order) or set(files) != set(selected_order):
@@ -1994,13 +1979,10 @@ def _build_wrapper(
         for path in files
     ]
     if neutral_generation_job is not None:
-        from core.neutral_generation import is_neutral_ibex_base_job
-        if not (selected_sv_overlay is not None and
-                is_neutral_ibex_base_job(neutral_generation_job)):
-            selected_neutral_files = [str(Path(processor_path) / path)
-                                      for path in neutral_generation_job.raw['rtl_files']]
-            if simulation_files != selected_neutral_files:
-                raise ValueError('neutral generation resolved source set changed during preparation')
+        selected_neutral_files = [str(Path(processor_path) / path)
+                                  for path in neutral_generation_job.raw['rtl_files']]
+        if simulation_files != selected_neutral_files:
+            raise ValueError('neutral generation resolved source set changed during preparation')
     vhdl_source_libraries = None
     preprocessed_validation_source = None
     if is_vhdl and has_library_entries:
