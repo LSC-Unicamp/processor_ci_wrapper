@@ -5,10 +5,9 @@ core document, resolve it through the shared neutral resolver, and return the
 immutable ``EffectiveJob`` plus a detached Wrapper-facing projection. The
 projection carries the resolved execution policy with its job digest so a
 future consumer can bind timeout, program and backend choices to the same
-source selection.
-legacy flat ``files``/``sim_files`` shape is rejected by ``load_core`` rather
-than fallen back to; ``main.py`` still reads the flat shape until a separate
-production switch. Nothing here invents legacy ``work_library`` or
+source selection. The legacy flat ``files``/``sim_files`` shape is rejected by ``load_core`` rather
+than fallen back to. Generation still reads the flat shape; the opt-in
+existing-wrapper validation route consumes the neutral job. Nothing here invents legacy ``work_library`` or
 interface/connections fields, and defines stay distinct from flags until the
 final frontend argv capture.
 """

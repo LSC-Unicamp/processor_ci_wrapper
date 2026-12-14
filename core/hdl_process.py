@@ -6,6 +6,8 @@ import shutil
 import stat
 import subprocess
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -26,6 +28,20 @@ except ModuleNotFoundError:
 
 
 logger = logging.getLogger(__name__)
+
+_validation_command_log: ContextVar[list[dict] | None] = ContextVar(
+    "validation_command_log", default=None)
+
+
+@contextmanager
+def capture_validation_commands():
+    """Capture exact subprocess argv only for an explicitly selected job."""
+    commands: list[dict] = []
+    token = _validation_command_log.set(commands)
+    try:
+        yield commands
+    finally:
+        _validation_command_log.reset(token)
 
 
 EXPECTED_SIGNATURE = (0x3C, 0x5)
@@ -238,8 +254,18 @@ def _result(
 
 def _run_capture(cmd: list[str], cwd, env=None, timeout: int | None = None):
     logger.debug(f"[CMD] {' '.join(map(str, cmd))}")
+    command_log = _validation_command_log.get()
+    input_files = []
+    if command_log is not None:
+        for item in cmd:
+            path = Path(item)
+            if path.suffix.lower() in {'.sv', '.v', '.vh', '.vhd', '.vhdl', '.cpp', '.cc'} and path.is_file():
+                input_files.append({
+                    'path': str(path.resolve()),
+                    'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                })
     try:
-        return subprocess.run(
+        result = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd else None,
             env=env,
@@ -252,7 +278,20 @@ def _run_capture(cmd: list[str], cwd, env=None, timeout: int | None = None):
         stdout = exc.stdout.decode(errors='replace') if isinstance(exc.stdout, bytes) else (exc.stdout or '')
         stderr = exc.stderr.decode(errors='replace') if isinstance(exc.stderr, bytes) else (exc.stderr or '')
         stderr = stderr or f'Command timed out after {timeout} seconds'
-        return subprocess.CompletedProcess(cmd, 124, stdout, stderr)
+        result = subprocess.CompletedProcess(cmd, 124, stdout, stderr)
+    if command_log is not None:
+        for item in input_files:
+            path = Path(item['path'])
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
+                raise RuntimeError(f"Neutral validation command input changed: {path}")
+        command_log.append({
+            "argv": [str(item) for item in cmd],
+            "cwd": str(cwd) if cwd else None,
+            "timeout_seconds": timeout,
+            "returncode": result.returncode,
+            "input_files": input_files,
+        })
+    return result
 
 
 def _t02x_bundled_sink_receipt(cpu_name: str, is_vhdl: bool,

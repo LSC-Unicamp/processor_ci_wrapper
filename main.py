@@ -2137,6 +2137,107 @@ def _emit_validate_result(result: dict, contract_v1: bool) -> bool:
     return report.status_level != 'unknown'
 
 
+def _prepare_neutral_validate_route(
+    parser: argparse.ArgumentParser, args: argparse.Namespace,
+) -> None:
+    """Resolve an opt-in neutral job into the existing model-free route."""
+    from core.neutral_input import resolve_wrapper_inputs
+    from core.neutral_validation import plan_neutral_validation
+
+    if not args.neutral_core_config or not args.processor_path:
+        parser.error('--neutral-validation requires --neutral-core-config and --processor-path')
+    if args.typed_vhdl_binding is not None or args.report_contract_v1:
+        parser.error('--neutral-validation cannot select typed generation or the legacy report projection')
+    conflicts = (
+        args.rtl_file, args.include_dir, args.extra_flag,
+        args.validate_rtl_sha256, args.validate_wrapper_sha256,
+        args.memory_file, args.validate_memory_sha256,
+        args.data_memory_file, args.validate_data_memory_sha256,
+        args.simulation_cycles, args.timeout, args.vhdl_standard,
+        args.vhdl_work_library, args.vhdl_source_library, args.vhdl_generic,
+        args.strict_warning_waiver, args.strict_define_review,
+        args.validation_backing,
+    )
+    if any(value is not None for value in conflicts) or args.second_memory or args.simulation_mode != 'compatibility':
+        parser.error('--neutral-validation derives source, frontend and execution arguments from the effective job')
+    if args.sv_dual_bundled_sink_contract or args.vhdl_memory_byte_select or args.t02x_bundled_sink_contract:
+        parser.error('--neutral-validation does not admit legacy bundled-sink options')
+    try:
+        if Path(args.neutral_core_config).is_symlink():
+            raise ValueError('neutral core config must be a regular file, not a symlink')
+        config = Path(args.neutral_core_config).resolve(strict=True)
+        source_root = Path(args.processor_path).resolve(strict=True)
+        wrapper = Path(args.wrapper_path).resolve(strict=True)
+        frontend = ('ghdl' if wrapper.suffix.lower() in ('.vhd', '.vhdl')
+                    else 'verilator' if wrapper.suffix.lower() == '.sv' else None)
+        if frontend is None:
+            raise ValueError('neutral validation requires a .sv, .vhd or .vhdl wrapper')
+        config_sha = _regular_validation_input_digest(config, 'Neutral core config')
+        revision = subprocess.run(
+            ['git', 'rev-parse', 'HEAD'], cwd=source_root,
+            capture_output=True, text=True, check=True, timeout=10,
+        ).stdout.strip()
+        version_line = subprocess.run(
+            [frontend, '--version'], capture_output=True, text=True,
+            check=True, timeout=10,
+        ).stdout.splitlines()[0]
+        match = re.search(r'\b\d+\.\d+(?:\.\d+)?\b', version_line)
+        if match is None:
+            raise ValueError(f'cannot identify {frontend} version: {version_line}')
+        binary_name = shutil.which(frontend)
+        if binary_name is None:
+            raise ValueError(f'{frontend} is not available on PATH')
+        binary = Path(binary_name).resolve(strict=True)
+        binary_sha = _regular_validation_input_digest(binary, 'Neutral frontend executable')
+        implementation_paths = (
+            Path(__file__).resolve(),
+            Path(__file__).resolve().parent / 'core/hdl_process.py',
+            Path(__file__).resolve().parent / 'core/neutral_input.py',
+            Path(__file__).resolve().parent / 'core/neutral_validation.py',
+        )
+        implementation_pins = [
+            {'path': str(path), 'sha256': _regular_validation_input_digest(path, 'Neutral implementation')}
+            for path in implementation_paths
+        ]
+        defaults = {}
+        defaults_snapshot = None
+        if args.neutral_execution_defaults is not None:
+            if Path(args.neutral_execution_defaults).is_symlink():
+                raise ValueError('neutral execution defaults must be a regular file, not a symlink')
+            defaults_path = Path(args.neutral_execution_defaults).resolve(strict=True)
+            defaults_sha = _regular_validation_input_digest(defaults_path, 'Neutral execution defaults')
+            defaults = json.loads(defaults_path.read_bytes())
+            if not isinstance(defaults, dict):
+                raise ValueError('neutral execution defaults must be a JSON object')
+            defaults_snapshot = (defaults_path, defaults_sha)
+        job, _ = resolve_wrapper_inputs(
+            config, stage='validation', source_root=source_root,
+            source_revision=revision, catalog=None, defaults=defaults,
+            frontend=frontend, frontend_version=match.group(),
+        )
+        if job.raw['config_key'] != args.processor:
+            raise ValueError('neutral config_key differs from --processor')
+        inputs, receipt = plan_neutral_validation(job, source_root=source_root, wrapper=wrapper)
+        if _regular_validation_input_digest(config, 'Neutral core config') != config_sha:
+            raise RuntimeError('Neutral core config changed during resolution')
+        if defaults_snapshot is not None and _regular_validation_input_digest(defaults_snapshot[0], 'Neutral execution defaults') != defaults_snapshot[1]:
+            raise RuntimeError('Neutral execution defaults changed during resolution')
+    except Exception as exc:
+        parser.error(f'neutral validation preflight failed: {type(exc).__name__}: {exc}')
+    for name, value in inputs.items():
+        setattr(args, name, value)
+    args._neutral_receipt = receipt | {
+        'config': {'path': str(config), 'sha256': config_sha},
+        'frontend_executable': {'path': str(binary), 'sha256': binary_sha,
+                                'version': version_line},
+        'implementation': implementation_pins,
+        'defaults': ({'path': str(defaults_snapshot[0]), 'sha256': defaults_snapshot[1]}
+                     if defaults_snapshot is not None else None),
+    }
+    args._neutral_config_snapshot = (config, config_sha, source_root, revision,
+                                     defaults_snapshot, binary, binary_sha)
+
+
 def _run_validate_route(
     parser: argparse.ArgumentParser, args: argparse.Namespace,
 ) -> None:
@@ -2346,11 +2447,21 @@ def _run_validate_route(
         for path, expected, description in image_pins:
             if _regular_validation_input_digest(path, description) != expected:
                 raise RuntimeError(f'{description} SHA-256 mismatch before validation: {path}')
+        if hasattr(args, '_neutral_receipt'):
+            from core.neutral_validation import snapshot_include_dirs
+            if snapshot_include_dirs(args._neutral_receipt['include_dirs']) != args._neutral_receipt['include_files']:
+                raise RuntimeError('Neutral include tree changed before validation')
         with tempfile.TemporaryDirectory(
             prefix='processorci-validate-'
         ) as build_root:
             kwargs['build_dir'] = build_root
-            result = validate_wrapper_simulation(**kwargs)
+            if hasattr(args, '_neutral_receipt'):
+                from core.hdl_process import capture_validation_commands
+                with capture_validation_commands() as commands:
+                    result = validate_wrapper_simulation(**kwargs)
+                args._neutral_receipt['commands'] = commands
+            else:
+                result = validate_wrapper_simulation(**kwargs)
             if args.validate_wrapper_sha256 is not None:
                 if _regular_existing_wrapper_digest(wrapper) != args.validate_wrapper_sha256:
                     raise RuntimeError(f'Validation wrapper SHA-256 mismatch after validation: {wrapper}')
@@ -2361,6 +2472,25 @@ def _run_validate_route(
             for path, expected, description in image_pins:
                 if _regular_validation_input_digest(path, description) != expected:
                     raise RuntimeError(f'{description} SHA-256 mismatch after validation: {path}')
+            if hasattr(args, '_neutral_config_snapshot'):
+                config, digest, root, revision, defaults_snapshot, binary, binary_sha = args._neutral_config_snapshot
+                if _regular_validation_input_digest(config, 'Neutral core config') != digest:
+                    raise RuntimeError('Neutral core config changed during validation')
+                if defaults_snapshot is not None and _regular_validation_input_digest(defaults_snapshot[0], 'Neutral execution defaults') != defaults_snapshot[1]:
+                    raise RuntimeError('Neutral execution defaults changed during validation')
+                if _regular_validation_input_digest(binary, 'Neutral frontend executable') != binary_sha:
+                    raise RuntimeError('Neutral frontend executable changed during validation')
+                for item in args._neutral_receipt['implementation']:
+                    if _regular_validation_input_digest(Path(item['path']), 'Neutral implementation') != item['sha256']:
+                        raise RuntimeError(f"Neutral implementation changed during validation: {item['path']}")
+                if snapshot_include_dirs(args._neutral_receipt['include_dirs']) != args._neutral_receipt['include_files']:
+                    raise RuntimeError('Neutral include tree changed during validation')
+                current_revision = subprocess.run(
+                    ['git', 'rev-parse', 'HEAD'], cwd=root,
+                    capture_output=True, text=True, check=True, timeout=10,
+                ).stdout.strip()
+                if current_revision != revision:
+                    raise RuntimeError('Neutral source checkout changed during validation')
     except Exception as exc:
         # Ordinary validator failures are already structured results; an
         # unexpected error still emits exactly one JSON result instead of a
@@ -2380,8 +2510,13 @@ def _run_validate_route(
             'smoke_only': False,
             'signature_found': False,
         }
+        if hasattr(args, '_neutral_receipt'):
+            failure_result['neutral_job'] = args._neutral_receipt
         _emit_validate_result(failure_result, args.report_contract_v1)
         sys.exit(1)
+    if hasattr(args, '_neutral_receipt'):
+        result = dict(result)
+        result['neutral_job'] = args._neutral_receipt
     valid_report = _emit_validate_result(result, args.report_contract_v1)
     sys.exit(0 if valid_report and result.get('status') == 'pass' else 1)
 
@@ -2532,7 +2667,11 @@ def main() -> None:
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
-                        help='Authored core-config/v1 1.2 config for --typed-vhdl-binding')
+                        help='Authored core-config/v1 config for typed VHDL generation or --neutral-validation')
+    parser.add_argument('--neutral-validation', action='store_true',
+                        help='(--validate only) Resolve sources and execution policy from one neutral EffectiveJob')
+    parser.add_argument('--neutral-execution-defaults', type=str,
+                        help='(--neutral-validation only) Versioned JSON execution-policy defaults')
     parser.add_argument('--expected-wrapper-sha256', type=_lower_sha256_arg,
                         help='(generation only) Require exact staged wrapper SHA-256 before promotion; '
                              'legacy generated candidates only')
@@ -2721,8 +2860,15 @@ def main() -> None:
                 'the following arguments are required for --validate: '
                 '--wrapper-path'
             )
+        if args.neutral_validation:
+            _prepare_neutral_validate_route(parser, args)
+        elif args.neutral_execution_defaults is not None or args.neutral_core_config is not None:
+            parser.error('--neutral-core-config on --validate requires --neutral-validation')
         _run_validate_route(parser, args)
         return
+
+    if args.neutral_validation or args.neutral_execution_defaults is not None:
+        parser.error('--neutral-validation and its defaults require --validate')
 
     if args.sv_dual_bundled_sink_contract:
         parser.error('--sv-dual-bundled-sink-contract applies only to --validate')
