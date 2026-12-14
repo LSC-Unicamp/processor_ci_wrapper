@@ -11,14 +11,14 @@ from test_p1a_ahb_public_profile import SV_CORE, VHDL_CORE, render
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'dd1ce48511aa1835d55ccf653f97ff21d7f9434f77c4f8499646f471dc122054',
-    'core/make_wrapper.py': '9e17ce800f8d5ed2c5f348074b5e1b92c39d8941d24047edc927f2c5b0c1e9a6',
+    'main.py': '94beee13550afee3562662e13074623b2f6c4b3da0b3347b41ef4632dbfeab2d',
+    'core/make_wrapper.py': 'b9590725df2bd0bb85d6253b2dc93ebb829c2e4201be38b5e11b3cf71e87b415',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
     'internal/ahblite_to_wishbone.sv': '3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d',
     'internal/ahblite_to_wishbone.vhd': '354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb',
-    'tests/test_p1a_ahb_public_profile.py': '0fbdb821ceef23c57dd5207645eb79eb7441fa14abb6760bd2efaae092b56746',
+    'tests/test_p1a_ahb_public_profile.py': 'eb6e372171566d23418fe7961d25b364cd1a16cda625c07b37bc5e7617765d5a',
 }
 
 SV_RUNTIME_CORE = SV_CORE.replace(
