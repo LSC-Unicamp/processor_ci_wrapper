@@ -14,7 +14,7 @@ from core.vexriscv_dual_protocol import classify_pinned_vexriscv_dual
 
 
 _ENDPOINT = Path(__file__).resolve().parents[1] / 'internal/vexriscv_wb_word30_endpoint.sv'
-_ENDPOINT_SHA256 = 'c47db3fb7c8fbd87c5371a1cc60b868fd81b9a5de59f208a0445b9ab2ff3a540'
+_ENDPOINT_SHA256 = '345f98d301fe16a8d707d7fca381258060244fe7b037fc0f731da0568d11d5f5'
 _POLICIES = ('interrupts-low-v1', 'error-free-sink-v1', 'linear-cti-bte-per-beat-v1')
 _BUS_SUFFIXES = ('CYC', 'STB', 'ACK', 'WE', 'ADR', 'DAT_MISO', 'DAT_MOSI',
                  'SEL', 'ERR', 'CTI', 'BTE')

@@ -27,12 +27,18 @@ module tb;
   logic [31:0] data_mem_rdata = 0;
   logic [31:0] stored_word = 0;
   logic data_mem_ack = 0, data_mem_err = 0;
+  logic [31:0] split_data_image [0:7];
   int i_wait = 0, d_wait = 0;
   int i_sink_requests = 0, i_sink_responses = 0;
   int d_sink_requests = 0, d_sink_responses = 0;
   int cpu_i_responses = 0, cpu_d_responses = 0;
-  int load_writebacks = 0, reset_edges = 0;
+  int load_writebacks = 0, split_load_writebacks = 0, reset_edges = 0;
   int execution_markers = 0;
+  initial begin
+    split_data_image[0] = 32'h1234_5678;
+    for (int word = 1; word < 8; word++)
+      split_data_image[word] = 32'hdada_0001 + word;
+  end
   logic [31:0] held_i_addr, held_i_wdata, held_d_addr, held_d_wdata;
   logic [29:0] held_i_word_addr;
   logic [2:0] held_i_cti;
@@ -78,14 +84,16 @@ module tb;
   assign dBusWishbone_CTI = dut.d_cpu_cti;
   assign dBusWishbone_BTE = dut.d_cpu_bte;
 
-  // RV32I: lui x1,0xf0001; addi x2,x0,42; sw x2,0(x1);
-  // lw x3,0(x1); then NOP. Vex source treats top nibble F as uncached IO.
+  // Read a separate data image at the instruction address, then use the
+  // uncached IO address for the original store/load result.
   function automatic logic [31:0] program_word(input logic [29:0] word_addr);
     case (word_addr)
-      30'h2000_0000: program_word = 32'hf000_10b7;
-      30'h2000_0001: program_word = 32'h02a0_0113;
-      30'h2000_0002: program_word = 32'h0020_a023;
-      30'h2000_0003: program_word = 32'h0000_a183;
+      30'h2000_0000: program_word = 32'h8000_00b7;
+      30'h2000_0001: program_word = 32'h0000_a203;
+      30'h2000_0002: program_word = 32'hf000_10b7;
+      30'h2000_0003: program_word = 32'h02a0_0113;
+      30'h2000_0004: program_word = 32'h0020_a023;
+      30'h2000_0005: program_word = 32'h0000_a183;
       default:       program_word = 32'h0000_0013;
     endcase
   endfunction
@@ -147,11 +155,17 @@ module tb;
           held_d_wdata = data_mem_wdata;
           held_d_sel = data_mem_sel;
           held_d_we = data_mem_we;
-          if (d_sink_requests > 2 || data_mem_addr != 32'hf000_1000 ||
-              dBusWishbone_ADR != 30'h3c00_0400 || data_mem_sel != 4'hf ||
-              dBusWishbone_CTI != 3'b000 || dBusWishbone_BTE != 2'b00 ||
-              data_mem_we != (d_sink_requests == 1) ||
-              (d_sink_requests == 1 && data_mem_wdata != 32'd42))
+          if (d_sink_requests > 10 ||
+              data_mem_addr != (d_sink_requests <= 8 ?
+                  32'h8000_0000 + 4 * (d_sink_requests - 1) : 32'hf000_1000) ||
+              dBusWishbone_ADR != (d_sink_requests <= 8 ?
+                  30'h2000_0000 + (d_sink_requests - 1) : 30'h3c00_0400) ||
+              data_mem_sel != 4'hf ||
+              dBusWishbone_CTI != (d_sink_requests == 8 ? 3'b111 :
+                                  d_sink_requests <= 7 ? 3'b010 : 3'b000) ||
+              dBusWishbone_BTE != 2'b00 ||
+              data_mem_we != (d_sink_requests == 9) ||
+              (d_sink_requests == 9 && data_mem_wdata != 32'd42))
             $fatal(1, "data request %0d mismatch: addr=%h word=%h we=%b sel=%h cti=%b data=%h",
                    d_sink_requests, data_mem_addr, dBusWishbone_ADR,
                    data_mem_we, data_mem_sel, dBusWishbone_CTI, data_mem_wdata);
@@ -161,6 +175,8 @@ module tb;
         d_wait++;
         if (d_wait == 3) begin
           if (data_mem_we) stored_word = data_mem_wdata;
+          else if (d_sink_requests <= 8)
+            data_mem_rdata = split_data_image[d_sink_requests - 1];
           else data_mem_rdata = stored_word;
           data_mem_ack = 1;
           d_sink_responses++;
@@ -189,20 +205,33 @@ module tb;
         $display("VEX_PUBLIC_I_LINE_PHASE_PASS beats=8 last_word=%h last_byte=%h cti=%b bte=%b",
                  iBusWishbone_ADR, core_addr, iBusWishbone_CTI, iBusWishbone_BTE);
     end
-    if (dut.Processor.lastStageIsFiring && dut.Processor.lastStagePc == 32'h8000_0010 &&
+    if (dut.Processor.lastStageIsFiring && dut.Processor.lastStagePc == 32'h8000_0018 &&
         dut.Processor.lastStageInstruction == 32'h0000_0013)
       execution_markers++;
     if (dBusWishbone_CYC && dBusWishbone_STB && dBusWishbone_ACK) begin
-      if (dBusWishbone_ERR || dBusWishbone_ADR != 30'h3c00_0400 ||
-          dBusWishbone_WE != (cpu_d_responses == 0) ||
-          (cpu_d_responses == 1 && dBusWishbone_DAT_MISO != 32'd42))
+      if (dBusWishbone_ERR ||
+          dBusWishbone_ADR != (cpu_d_responses <= 7 ?
+              30'h2000_0000 + cpu_d_responses : 30'h3c00_0400) ||
+          dBusWishbone_WE != (cpu_d_responses == 8) ||
+          (cpu_d_responses == 0 && dBusWishbone_DAT_MISO != 32'h1234_5678) ||
+          (cpu_d_responses == 9 && dBusWishbone_DAT_MISO != 32'd42))
         $fatal(1, "CPU data response %0d mismatch: adr=%h we=%b data=%h err=%b",
                cpu_d_responses + 1, dBusWishbone_ADR, dBusWishbone_WE,
                dBusWishbone_DAT_MISO, dBusWishbone_ERR);
       cpu_d_responses++;
     end
     if (dut.Processor.lastStageIsFiring &&
-        dut.Processor.lastStagePc == 32'h8000_000c &&
+        dut.Processor.lastStagePc == 32'h8000_0004 &&
+        dut.Processor.lastStageInstruction == 32'h0000_a203) begin
+      if (!dut.Processor.lastStageRegFileWrite_valid ||
+          dut.Processor.lastStageRegFileWrite_payload_address != 5'd4 ||
+          dut.Processor.lastStageRegFileWrite_payload_data != 32'h1234_5678)
+        $fatal(1, "split-image load writeback mismatch");
+      split_load_writebacks++;
+      $display("VEX_PUBLIC_SPLIT_IMAGE_PASS addr=80000000 instruction=800000b7 data=12345678");
+    end
+    if (dut.Processor.lastStageIsFiring &&
+        dut.Processor.lastStagePc == 32'h8000_0014 &&
         dut.Processor.lastStageInstruction == 32'h0000_a183) begin
       if (!dut.Processor.lastStageRegFileWrite_valid ||
           dut.Processor.lastStageRegFileWrite_payload_address != 5'd3 ||
@@ -249,14 +278,16 @@ module tb;
     repeat (700) begin
       tick();
       if (execution_markers >= 1 && load_writebacks >= 1 &&
-          d_sink_responses >= 2 && cpu_d_responses >= 2) begin
+          split_load_writebacks >= 1 && d_sink_responses >= 10 &&
+          cpu_d_responses >= 10) begin
         completed = 1;
         break;
       end
     end
     if (!completed || i_sink_requests < 8 || i_sink_responses < 8 ||
-        cpu_i_responses < 8 || d_sink_requests != 2 || d_sink_responses != 2 ||
-        cpu_d_responses != 2 || stored_word != 32'd42 || core_err || data_mem_err)
+        cpu_i_responses < 8 || d_sink_requests != 10 || d_sink_responses != 10 ||
+        cpu_d_responses != 10 || split_load_writebacks != 1 ||
+        stored_word != 32'd42 || core_err || data_mem_err)
       $fatal(1, "store/load incomplete: i_req=%0d i_ack=%0d d_req=%0d d_ack=%0d cpu_d=%0d wb=%0d exec=%0d stored=%h",
              i_sink_requests, i_sink_responses, d_sink_requests,
              d_sink_responses, cpu_d_responses, load_writebacks,

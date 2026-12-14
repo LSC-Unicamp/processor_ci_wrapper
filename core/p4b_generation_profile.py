@@ -112,7 +112,7 @@ def admit_vex_dual_profile(
     plan_sha256: str, candidate_sha256: str, plan: object,
     staged_verdict: Mapping[str, object],
 ) -> GenerationMachineProfile:
-    """Bind the exact Vex plan and independent-sink verdict, without RAM claims."""
+    """Bind the exact Vex plan and two separately backed harness roles."""
     if profile_id != VEX_DUAL:
         raise ValueError('P4-B requested Vex profile or width conversion is unsupported')
     if any(not isinstance(value, str) or _SHA256.fullmatch(value) is None
@@ -134,7 +134,11 @@ def admit_vex_dual_profile(
             plan.source_sha256 != source_sha256 or
             plan.physical_storage != 'unknown' or
             plan.protocol_profile != 'vexriscv-dual-word30-v1' or
-            staged_verdict.get('status') != 'pass'):
+            not isinstance(staged_verdict, Mapping) or
+            staged_verdict.get('status') != 'pass' or
+            staged_verdict.get('split_image') !=
+            'VEX_PUBLIC_SPLIT_IMAGE_PASS addr=80000000 '
+            'instruction=800000b7 data=12345678'):
         raise ValueError('P4-B Vex selected source, plan or staged verdict differs')
     for role in ('instruction', 'data'):
         address = next((row for row in plan.bindings
@@ -154,10 +158,10 @@ def admit_vex_dual_profile(
     )
     return GenerationMachineProfile(
         'p4b-generation-machine-profile/v1', VEX_DUAL,
-        'source-and-independent-sink-receipt', source_sha256,
+        'source-and-split-harness-receipt', source_sha256,
         config_sha256, plan_sha256, candidate_sha256,
         (('core', 'instruction'), ('data_mem', 'data')),
-        'unknown', 'unknown', 32, 32, 'identity', 'byte',
+        'dual_separate', 'unknown', 32, 32, 'identity', 'byte',
         'byte', 'unknown', 'unknown', 'unknown', 4, 'unknown', 'unknown',
         'unknown', 'active_high', 'unknown', 'unknown', 'unknown', pins,
     )

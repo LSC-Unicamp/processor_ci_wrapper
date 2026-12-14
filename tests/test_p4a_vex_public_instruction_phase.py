@@ -37,6 +37,9 @@ def test_public_vex_first_line_phase_oracle(tmp_path: Path):
     assert reports[0]["instruction_phase"] == (
         "VEX_PUBLIC_I_LINE_PHASE_PASS beats=8 last_word=20000007 "
         "last_byte=8000001c cti=111 bte=00")
+    assert reports[0]["split_image"] == (
+        "VEX_PUBLIC_SPLIT_IMAGE_PASS addr=80000000 "
+        "instruction=800000b7 data=12345678")
     assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == staged._CANDIDATE_SHA256
     assert (tmp_path / "run.stdout").read_text().count(
         "VEX_PUBLIC_I_LINE_PHASE_PASS") == 1

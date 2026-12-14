@@ -147,7 +147,7 @@ def test_cli_opt_in_emits_only_selected_profile(tmp_path, monkeypatch, capsys):
         'schema_version': 'p4b-generation-machine-profile/v1'}
 
 
-def test_public_vex_source_bound_receipt_leaves_storage_unknown(tmp_path):
+def test_public_vex_source_bound_receipt_proves_split_harness_only(tmp_path):
     from core import vexriscv_dual_admission as pin
     from core import vexriscv_dual_staged_validation as staged
 
@@ -161,19 +161,29 @@ def test_public_vex_source_bound_receipt_leaves_storage_unknown(tmp_path):
                 vexriscv_dual_simulation=VEX_SELECTION,
                 vexriscv_dual_validate=True)
     with mock.patch.object(staged, 'validate_staged_vexriscv_dual',
-                           return_value={'status': 'pass'}) as validate:
+                           return_value={
+                               'status': 'pass',
+                               'split_image': 'VEX_PUBLIC_SPLIT_IMAGE_PASS '
+                                              'addr=80000000 instruction=800000b7 '
+                                              'data=12345678',
+                           }) as validate:
         profile = main.build_wrapper(**call, p4b_profile=VEX_DUAL)
         assert validate.call_count == 1
     assert profile['candidate_sha256'] == staged._CANDIDATE_SHA256
     assert profile['source_sha256'] == pin._SOURCE_SHA256
     assert profile['external_roles'] == (('core', 'instruction'), ('data_mem', 'data'))
-    assert profile['verified_harness_backing'] == 'unknown'
+    assert profile['verified_harness_backing'] == 'dual_separate'
     assert profile['cpu_physical_backing'] == 'unknown'
     assert profile['endpoint_address_unit'] == 'byte'
     assert profile['harness_address_base_bytes'] == 'unknown'
     assert hashlib.sha256(known.read_bytes()).hexdigest() == staged._CANDIDATE_SHA256
 
     known.write_text('known good again\n')
+    with mock.patch.object(staged, 'validate_staged_vexriscv_dual',
+                           return_value={'status': 'pass'}):
+        with pytest.raises(ValueError, match='P4-B Vex selected source'):
+            main.build_wrapper(**call, p4b_profile=VEX_DUAL)
+    assert known.read_text() == 'known good again\n'
     with mock.patch.object(staged, 'validate_staged_vexriscv_dual',
                            return_value={'status': 'failed'}):
         with pytest.raises(ValueError, match='P4-B Vex selected source'):

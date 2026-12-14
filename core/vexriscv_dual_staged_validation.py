@@ -15,10 +15,10 @@ from core import vexriscv_dual_admission as pin
 
 _ROOT = Path(__file__).resolve().parents[1]
 _BENCH = _ROOT / 'core/fixtures/vexriscv_dual_store_load_tb.sv'
-_BENCH_SHA256 = '30f76d908f705c168530856308fed7201874359c5218d2277f160b8133b8ddea'
+_BENCH_SHA256 = '39339a89a91eb5be0d5499372a08587cf8519e70d01c50e0c4348eb78af0abe2'
 _CANDIDATE_SHA256 = 'af1499bc47f9de177a48ba4a9c47745db7d82923ae5cee4152602a5838547a22'
 _ENDPOINT = _ROOT / 'internal/vexriscv_wb_word30_endpoint.sv'
-_ENDPOINT_SHA256 = 'c47db3fb7c8fbd87c5371a1cc60b868fd81b9a5de59f208a0445b9ab2ff3a540'
+_ENDPOINT_SHA256 = '345f98d301fe16a8d707d7fca381258060244fe7b037fc0f731da0568d11d5f5'
 _PASS = re.compile(
     r'^VEX_PUBLIC_DATA_PASS i_req=(\d+) i_ack=(\d+) d_req=(\d+) '
     r'd_ack=(\d+) cpu_d=(\d+) wb=(\d+) exec=(\d+) stored=([0-9a-f]{8})$',
@@ -27,6 +27,10 @@ _PASS = re.compile(
 _I_LINE_PHASE = re.compile(
     r'^VEX_PUBLIC_I_LINE_PHASE_PASS beats=8 last_word=20000007 '
     r'last_byte=8000001c cti=111 bte=00$', re.MULTILINE,
+)
+_SPLIT_IMAGE = re.compile(
+    r'^VEX_PUBLIC_SPLIT_IMAGE_PASS addr=80000000 '
+    r'instruction=800000b7 data=12345678$', re.MULTILINE,
 )
 
 
@@ -85,12 +89,14 @@ def validate_staged_vexriscv_dual(candidate: Path, build_root: Path) -> dict[str
     (build_root / 'run.argv').write_text('\n'.join(run_argv) + '\n')
     matches = list(_PASS.finditer(run.stdout))
     phase_matches = list(_I_LINE_PHASE.finditer(run.stdout))
+    split_matches = list(_SPLIT_IMAGE.finditer(run.stdout))
     if (run.returncode != 0 or run.stderr or '%Fatal' in run.stdout or
-            len(matches) != 1 or len(phase_matches) != 1):
+            len(matches) != 1 or len(phase_matches) != 1 or
+            len(split_matches) != 1):
         raise RuntimeError('Vex staged validation run failed: '
                            + (run.stdout + run.stderr)[-1200:])
     i_req, i_ack, d_req, d_ack, cpu_d, wb, execute = map(int, matches[0].groups()[:7])
-    if (i_req < 8 or i_ack < 8 or (d_req, d_ack, cpu_d, wb) != (2, 2, 2, 1)
+    if (i_req < 8 or i_ack < 8 or (d_req, d_ack, cpu_d, wb) != (10, 10, 10, 1)
             or execute < 1 or int(matches[0].group(8), 16) != 42):
         raise RuntimeError('Vex staged validation response counts or final state differ')
     for path, expected in pins:
@@ -99,6 +105,7 @@ def validate_staged_vexriscv_dual(candidate: Path, build_root: Path) -> dict[str
     return {'status': 'pass', 'compile_argv': compile_argv, 'run_argv': run_argv,
             'result': matches[0].group(0),
             'instruction_phase': phase_matches[0].group(0),
+            'split_image': split_matches[0].group(0),
             'compile_time_rss': (build_root / 'compile.time').read_text().strip(),
             'run_time_rss': (build_root / 'run.time').read_text().strip(),
             'scratch_bytes': sum(

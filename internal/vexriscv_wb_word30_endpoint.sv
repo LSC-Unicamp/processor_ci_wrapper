@@ -161,7 +161,8 @@ module vexriscv_wb_word30_endpoint #(
                         response_from_sink <= 1'b0;
                         state <= IDLE;
                     end else if (response_from_sink && saved_cti == 3'b000 &&
-                            cpu_cti_i == 3'b000 && !wb_ack_i && !wb_err_i &&
+                            (cpu_cti_i == 3'b000 || cpu_cti_i == 3'b010) &&
+                            !wb_ack_i && !wb_err_i &&
                             legal_controls &&
                             (cpu_we_i != saved_we || cpu_adr_i != saved_adr ||
                              cpu_sel_i != saved_sel || cpu_bte_i != saved_bte ||

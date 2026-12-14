@@ -11,7 +11,7 @@ from core import vexriscv_dual_admission as pin
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT = ROOT / 'internal/vexriscv_wb_word30_endpoint.sv'
 PINS = {
-    ENDPOINT: 'c47db3fb7c8fbd87c5371a1cc60b868fd81b9a5de59f208a0445b9ab2ff3a540',
+    ENDPOINT: '345f98d301fe16a8d707d7fca381258060244fe7b037fc0f731da0568d11d5f5',
     pin._SOURCE: pin._SOURCE_SHA256,
     pin._CONFIG: pin._CONFIG_SHA256,
     pin._TOOL: pin._TOOL_SHA256,
