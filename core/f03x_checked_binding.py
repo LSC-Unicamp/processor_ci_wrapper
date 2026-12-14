@@ -12,6 +12,9 @@ import subprocess
 from pathlib import Path
 
 from core.checked_vhdl_binding import Binding, Port, checked_port_map
+from core.typed_operation_plan import (
+    Net, Operation, OperationPlan, Target, admit_typed_operations,
+)
 
 SOURCE_REVISION = 'c8d82f8b97530aabd5bd11cbb5dc4f0a9dee8a81'
 CONFIG_SHA = '35a38a22094b2b1afae40c0203d4d2bb8cdce721ffe8f63e416e5163f8ec436f'
@@ -79,6 +82,29 @@ CORE_GENERICS = {
     'N_HWLP': ('integer', '2'),
     'N_HWLP_BITS': ('integer', '4'),
 }
+# Exact widths of the selected overlay nets used by the checked CPU map and
+# adjacent assignments. These are not inferred from signal names.
+OPERATION_NETS = (
+    Net('sys_clk', 1), Net('rst_n', 1), Net('clk_core', 1), Net('rst_core', 1),
+    Net('core_cyc', 1), Net('core_ack_mux', 1),
+    Net('core_addr_raw', 32), Net('core_data_in_mux', 32),
+    Net('data_mem_cyc', 1), Net('data_mem_ack_mux', 1),
+    Net('data_mem_we', 1), Net('data_mem_sel', 4),
+    Net('data_mem_addr', 32), Net('data_mem_data_out', 32),
+    Net('data_mem_data_in_mux', 32),
+)
+# target, width, role, operation, net, value. These are exact assignments in
+# the pinned overlay, beyond its 40 CPU port associations.
+OPERATION_ASSIGNMENTS = (
+    ('clk_core', 1, 'clock', 'identity', 'sys_clk', None),
+    ('rst_core', 1, 'reset_active_high', 'invert1', 'rst_n', None),
+    ('core_data_out', 32, 'instruction_write_data', 'constant', None, 0),
+    ('core_we', 1, 'instruction_write_enable', 'constant', None, 0),
+    ('core_sel', 4, 'instruction_byte_enable', 'constant', None, 15),
+    ('core_addr', 32, 'instruction_address', 'u32_sub_const', 'core_addr_raw', 0x80),
+    ('core_stb', 1, 'instruction_strobe', 'identity', 'core_cyc', None),
+    ('data_mem_stb', 1, 'data_strobe', 'identity', 'data_mem_cyc', None),
+)
 SAVED_GHDL_PORTS = Path(__file__).resolve().parents[1] / 'docs/p2a-f03x-ghdl-ports-2026-12-10.json'
 SAVED_GHDL_SHA = '379c8fe1a22df89852786fdbb7797b1f683936e77a37366af4b2e713429082f5'
 
@@ -136,6 +162,38 @@ def admit_saved_semantic_ports(source_top: Path) -> str:
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _admit_f03x_operations(overlay_text: str, actual_map: dict[str, str]) -> None:
+    """Compare a pure typed plan with the exact selected overlay expressions."""
+    targets = []
+    operations = []
+    for name, direction, width, role, kind, expression in ROWS:
+        targets.append(Target(name, 'core_port', direction, width, role,
+                              required=kind != 'open'))
+        if kind == 'signal':
+            operations.append(Operation(name, 'invert1', 'rst_core') if name == 'rst_ni'
+                              else Operation(name, 'identity', expression))
+        elif kind == 'constant':
+            if expression not in ("'0'", "'1'", "(others => '0')", "(others => '1')"):
+                raise ValueError(f'F03x unsupported constant operation: {name}')
+            value = ((1 << width) - 1) if "'1'" in expression else 0
+            operations.append(Operation(name, 'constant', value=value))
+        elif kind == 'open':
+            operations.append(Operation(name, 'open_optional_output'))
+        else:
+            raise ValueError(f'F03x unsupported port operation: {name}')
+    actual = dict(actual_map)
+    for name, width, role, kind, net, value in OPERATION_ASSIGNMENTS:
+        targets.append(Target(name, 'assignment', 'out', width, role))
+        operations.append(Operation(name, kind, net, value))
+        matches = re.findall(rf'(?mi)^\s*{re.escape(name)}\s*<=\s*([^;]+);', overlay_text)
+        if len(matches) != 1:
+            raise ValueError(f'F03x selected overlay assignment differs: {name}')
+        actual[name] = matches[0]
+    plan = OperationPlan('typed-operation-plan/v1', tuple(targets),
+                         OPERATION_NETS, tuple(operations))
+    admit_typed_operations(plan, actual)
 
 
 def _expect_hash(label: str, path: Path, expected: str) -> None:
@@ -242,6 +300,7 @@ def check_binding(source_top: Path, overlay: Path, selected_generics: dict | Non
     ports = [Port(n, d, w, r) for n, d, w, r, _, _ in ROWS]
     bindings = [Binding(n, k, e, w, r) for n, _, w, r, k, e in ROWS]
     checked = checked_port_map(ports, bindings)
+    _admit_f03x_operations(overlay_text, actual_map)
     protocol = admit_saved_semantic_ports(source_top)
     if protocol != 'native/custom':
         raise ValueError('F03x selected CPU protocol is unsupported')
