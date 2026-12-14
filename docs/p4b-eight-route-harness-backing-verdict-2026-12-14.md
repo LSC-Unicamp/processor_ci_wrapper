@@ -71,3 +71,8 @@ and the authored assumption/default control. Python syntax and
 `git diff --check` passed. No new HDL run was needed: this change consumes
 the source-pinned public staged verdicts accepted in the earlier AHB and
 simple AXI4 route requalifications.
+
+The later [selected Single clause-2 audit](p4b-six-single-clause2-machine-settings-2026-12-14.md)
+adds source-pinned no-clear harness reset and direct wrapper-clock/no-enable
+facts for those six routes, and narrows the remaining clause-2 blockers.
+The table above records the earlier receipt state.
