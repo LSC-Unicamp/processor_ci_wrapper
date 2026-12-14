@@ -10,11 +10,13 @@ import re
 import hashlib
 import json
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import Mapping
 
 
 PICO_SINGLE = 'pico32-single-harness-v1'
 VEX_DUAL = 'vex32-dual-independent-sinks-v1'
+_PICO_STARTUP_SHA256 = '335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d'
 _SINGLE_IDS = {
     ('ahb_single', False): 'ahb32-single-sv-v1',
     ('ahb_single', True): 'ahb32-single-vhdl-v1',
@@ -97,13 +99,19 @@ def admit_pico_single_profile(
     }
     if not isinstance(harness, Mapping) or dict(harness) != expected:
         raise ValueError('P4-B selected Single validation harness receipt differs')
+    from core import INTERNAL_DIR
+    startup = Path(INTERNAL_DIR) / 'soc_main.cpp'
+    if hashlib.sha256(startup.read_bytes()).hexdigest() != _PICO_STARTUP_SHA256:
+        raise ValueError('P4-B Pico startup harness source differs')
     return GenerationMachineProfile(
         'p4b-generation-machine-profile/v1', PICO_SINGLE,
         'source-and-harness-receipt', source_sha256, config_sha256,
         plan_sha256, candidate_sha256, (('core', 'unified'),),
         'single_shared', 'unknown', 32, 32, 'identity', 'byte', 'byte', 0,
-        'unknown', 'unknown', 4, 'byte_select', 'unknown', 'rising',
-        'unknown', 'unknown', 'unknown', 'unknown', pins,
+        'unknown', 'unknown', 4, 'byte_select', 'little', 'rising',
+        'active_high', 'none', 'direct_sys_clk_no_enable',
+        'rst_n_low_5_rising_edges_then_release',
+        pins + (('soc_main.cpp', _PICO_STARTUP_SHA256),),
     )
 
 

@@ -61,6 +61,33 @@ unknown settings unsupported for a finite job and make that policy explicit
 at admission, or provide matching source-backed transaction evidence. A
 receipt with unknown fields alone cannot close the original clause.
 
+**Owner scope decision, 2026-12-14:** keep P4-B Open until CPU physical
+backing, system endianness, startup, and reset behavior during traffic are
+source-backed and exercised for the approved eight route types. Do not turn
+an `unknown` receipt field into an unsupported-setting policy to close this
+gate. The selected harness facts above remain valid at their exact pins;
+they do not substitute for the missing machine evidence.
+
+**Pico selected startup and byte-order continuation, 2026-12-14:** the exact
+Pico public `pico32-single-harness-v1` receipt now pins `soc_main.cpp` SHA-256
+`335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d`.
+The generated wrapper maps `clk_core=sys_clk`, `rst_core=~rst_n`, and the
+pinned `picorv32_wb` source maps `resetn=~wb_rst_i`. The real selected
+masked-memory run passed again with candidate SHA-256
+`ca6e1c13c2d981184f3708aaa09d7ccac533aec52c53c8b2621a212da86942b7`.
+Its VCD SHA-256 is
+`11bb72cb0836471f3da890e46ccf22ddc31b1e736157a29b915faec4dc784871`:
+the first five rising edges at 0, 40, 80, 120 and 160 ps have `rst_n=0`
+and no `cyc`, `stb` or `ack`; the next rising edge at 200 ps has `rst_n=1`.
+The independent memory and bus oracle again checked byte-lane-zero store
+and whole-word/read-byte results consistent with little-endian mapping.
+The opt-in receipt now records this **selected** initial-reset/startup,
+active-high CPU reset, direct clock, no-clear harness memory and little-endian
+byte-lane behavior. It does not certify reset during traffic, CPU physical
+storage, or the other seven routes' unknown settings. One focused real
+Verilator test passed in 11.26 s and 13 focused pure profile tests passed;
+syntax and diff checks passed. P4-B stays Open under the owner's decision.
+
 `python3 -m pytest -q tests/test_p4b_pico_generation_profile.py` passed
 13 focused pure cases. Python syntax and `git diff --check` passed. No HDL
 run was needed for these receipt and preflight facts.

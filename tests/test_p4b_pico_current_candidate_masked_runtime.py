@@ -31,6 +31,47 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _startup_edges(vcd: Path) -> list[tuple[int, str, str, str, str]]:
+    """Read the top-level reset and bus pins from the same executable run."""
+    lines = vcd.read_text().splitlines()
+    assert '$timescale 1ps $end' in lines
+    scope: list[str] = []
+    ids: dict[str, str] = {}
+    body = 0
+    for body, line in enumerate(lines):
+        words = line.split()
+        if words[:2] == ['$scope', 'module']:
+            scope.append(words[2])
+        elif words and words[0] == '$upscope':
+            scope.pop()
+        elif len(words) >= 6 and words[:3] == ['$var', 'wire', '1'] and scope == ['TOP']:
+            if words[4] in {'clk', 'rst_n', 'cyc', 'stb', 'ack'}:
+                ids[words[4]] = words[3]
+        elif words and words[0] == '$enddefinitions':
+            break
+    assert set(ids) == {'clk', 'rst_n', 'cyc', 'stb', 'ack'}
+    values: dict[str, str] = {}
+    changes: dict[int, list[str]] = {}
+    now = 0
+    for line in lines[body + 1:]:
+        if line.startswith('#'):
+            now = int(line[1:])
+            changes.setdefault(now, [])
+        elif line and line[0] in '01':
+            changes.setdefault(now, []).append(line)
+    edges = []
+    previous_clock = None
+    for time_ps, events in changes.items():
+        for event in events:
+            values[event[1:]] = event[0]
+        clock = values.get(ids['clk'])
+        if clock == '1' and previous_clock != '1':
+            edges.append((time_ps, *(values.get(ids[name], '?')
+                                     for name in ('rst_n', 'cyc', 'stb', 'ack'))))
+        previous_clock = clock
+    return edges
+
+
 @pytest.mark.skipif(os.environ.get('P4B_PICO_CURRENT_MASKED') != '1',
                     reason='requires coordinated Wrapper HDL slot')
 def test_current_public_pico_masked_shared_readback(tmp_path: Path):
@@ -56,6 +97,9 @@ def test_current_public_pico_masked_shared_readback(tmp_path: Path):
     assert profile['candidate_sha256'] == _CANDIDATE_SHA256
     assert profile['verified_harness_backing'] == 'single_shared'
     assert profile['cpu_physical_backing'] == 'unknown'
+    assert profile['system_endianness'] == 'little'
+    assert profile['cpu_reset_polarity'] == 'active_high'
+    assert profile['startup_sequence'] == 'rst_n_low_5_rising_edges_then_release'
 
     calls = []
     original = hdl_process._run_capture
@@ -99,6 +143,11 @@ def test_current_public_pico_masked_shared_readback(tmp_path: Path):
     assert [(row.addr, row.rdata) for row in response.completions[:3]] == [
         (0, 0x10000093), (4, 0x0000A103), (8, 0x00208223),
     ]
+    trace = tmp_path / 'masked_build/build/top.vcd'
+    startup_edges = _startup_edges(trace)
+    assert len(startup_edges) >= 6
+    assert all(edge[1:] == ('0', '0', '0', '0') for edge in startup_edges[:5])
+    assert startup_edges[5][1] == '1'
     assert _sha(candidate) == _CANDIDATE_SHA256
     report = {
         'candidate_sha256': _CANDIDATE_SHA256,
@@ -108,6 +157,8 @@ def test_current_public_pico_masked_shared_readback(tmp_path: Path):
         'validation_backing': verdict.get('validation_machine_profile'),
         'calls': [{'argv': call[0], 'returncode': call[1]} for call in calls],
         'trace_sha256': hashlib.sha256(stdout.encode()).hexdigest(),
+        'waveform_sha256': _sha(trace),
+        'startup_edges': startup_edges[:6],
         'monitor': asdict(response),
         'accepted': asdict(accepted),
         'observed_data': observed,

@@ -32,7 +32,7 @@ def _harness() -> dict:
         sv_dual_bundled_sink_contract=False))
 
 
-def test_pico_receipt_preserves_unknowns_and_rejects_unproved_requests():
+def test_pico_receipt_pins_selected_startup_and_rejects_unproved_requests():
     inputs = dict(profile_id=PICO_SINGLE, source_sha256=PICO_SHA,
                   config_sha256='a' * 64, plan_sha256='b' * 64,
                   candidate_sha256='c' * 64, harness=_harness())
@@ -45,9 +45,13 @@ def test_pico_receipt_preserves_unknowns_and_rejects_unproved_requests():
     assert projection['cpu_physical_backing'] == 'unknown'
     assert projection['endpoint_data_bits'] == projection['backing_data_bits'] == 32
     assert projection['width_conversion'] == 'identity'
-    assert projection['system_endianness'] == 'unknown'
-    assert projection['cpu_reset_polarity'] == 'unknown'
-    assert projection['startup_sequence'] == 'unknown'
+    assert projection['system_endianness'] == 'little'
+    assert projection['cpu_reset_polarity'] == 'active_high'
+    assert projection['memory_reset'] == 'none'
+    assert projection['clock_enable'] == 'direct_sys_clk_no_enable'
+    assert projection['startup_sequence'] == 'rst_n_low_5_rising_edges_then_release'
+    assert projection['harness_source_sha256'][-1] == (
+        'soc_main.cpp', '335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d')
     with pytest.raises(FrozenInstanceError):
         receipt.cpu_physical_backing = 'shared'
     for changed in (
