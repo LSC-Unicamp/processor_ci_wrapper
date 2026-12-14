@@ -51,3 +51,20 @@ The current adapter requalification ran the same bounded script from
 preflight. Its [source-only replay](../tests/test_p4c_ahb_current_tip_requalification.py)
 passed 2 tests. The current exact source/argv/outcome delta is recorded in
 the [requalification checkpoint](p4c-ahb-current-tip-requalification-2026-12-14.md).
+
+## Later current-source requalification at `eada47f`
+
+The selected AHB Single programs and public sinks changed at `9dd572f` to
+perform a masked write and same-address readback. The old read-only
+response-pair receipt above remains historical at its own source pins. The
+[new executed current-source receipt](p4c-ahb-prepared-stateful-tip-2026-12-14.json)
+records fresh actual prepared SV/VHDL final jobs with the new source/sink
+hashes, unchanged selected adapter/config/candidate and ordered argv paths,
+and a new independently compiled VHDL pair on the current staged candidate.
+The write/readback positive completed, while a one-bit response mutant failed
+at its first data value; pair compile inputs were identical before and after
+both variants and only runtime `CORRUPT` changed. The [checkpoint](p4c-ahb-stateful-tip-requalification-2026-12-14.md)
+classifies every delta from the `5bd4c54` receipt and preserves the frozen
+API capture as historical argv-only, without a final-job equality claim.
+This sustains **Closed** for the same finite P4-C profile on current selected
+source. P4-A/P4-B, parent WRAP-02 and CFG-02 publication remain separate.
