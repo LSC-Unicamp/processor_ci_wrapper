@@ -1,0 +1,663 @@
+{
+  "dependency_lock_sha256": "cdc44ec05ee764e92c6f56ad4c37c5a4b64a2b027139b49a027f66fb4836f824",
+  "generated_source_sha256": "f734d26f3313e1620f4a8bdc71bb1e8232b0cef084656f1b1a5aab1afa601be5",
+  "generated_top": "VexRiscvAxi4",
+  "generator_entry": "vexriscv.demo.VexRiscvAxi4WithIntegratedJtag",
+  "generator_source_sha256": "1fc755f3bbb65d810f2c43186e3a22bf105012b9e8737a2741a8ef5f0bfdacc4",
+  "kind": "private_unselected_generator_port_observation",
+  "ports": [
+    {
+      "direction": "output",
+      "name": "debug_resetOut",
+      "source_location": "e,8:24,8:38",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "timerInterrupt",
+      "source_location": "e,9:24,9:38",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "externalInterrupt",
+      "source_location": "e,10:24,10:41",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "softwareInterrupt",
+      "source_location": "e,11:24,11:41",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_valid",
+      "source_location": "e,12:24,12:40",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "iBusAxi_ar_ready",
+      "source_location": "e,13:24,13:40",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_addr",
+      "source_location": "e,14:24,14:47",
+      "width": 32
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_id",
+      "source_location": "e,15:24,15:45",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_region",
+      "source_location": "e,16:24,16:49",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_len",
+      "source_location": "e,17:24,17:46",
+      "width": 8
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_size",
+      "source_location": "e,18:24,18:47",
+      "width": 3
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_burst",
+      "source_location": "e,19:24,19:48",
+      "width": 2
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_lock",
+      "source_location": "e,20:24,20:47",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_cache",
+      "source_location": "e,21:24,21:48",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_qos",
+      "source_location": "e,22:24,22:46",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_ar_payload_prot",
+      "source_location": "e,23:24,23:47",
+      "width": 3
+    },
+    {
+      "direction": "input",
+      "name": "iBusAxi_r_valid",
+      "source_location": "e,24:24,24:39",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "iBusAxi_r_ready",
+      "source_location": "e,25:24,25:39",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "iBusAxi_r_payload_data",
+      "source_location": "e,26:24,26:46",
+      "width": 32
+    },
+    {
+      "direction": "input",
+      "name": "iBusAxi_r_payload_id",
+      "source_location": "e,27:24,27:44",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "iBusAxi_r_payload_resp",
+      "source_location": "e,28:24,28:46",
+      "width": 2
+    },
+    {
+      "direction": "input",
+      "name": "iBusAxi_r_payload_last",
+      "source_location": "e,29:24,29:46",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_valid",
+      "source_location": "e,30:24,30:40",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_aw_ready",
+      "source_location": "e,31:24,31:40",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_addr",
+      "source_location": "e,32:24,32:47",
+      "width": 32
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_id",
+      "source_location": "e,33:24,33:45",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_region",
+      "source_location": "e,34:24,34:49",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_len",
+      "source_location": "e,35:24,35:46",
+      "width": 8
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_size",
+      "source_location": "e,36:24,36:47",
+      "width": 3
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_burst",
+      "source_location": "e,37:24,37:48",
+      "width": 2
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_lock",
+      "source_location": "e,38:24,38:47",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_cache",
+      "source_location": "e,39:24,39:48",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_qos",
+      "source_location": "e,40:24,40:46",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_aw_payload_prot",
+      "source_location": "e,41:24,41:47",
+      "width": 3
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_w_valid",
+      "source_location": "e,42:24,42:39",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_w_ready",
+      "source_location": "e,43:24,43:39",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_w_payload_data",
+      "source_location": "e,44:24,44:46",
+      "width": 32
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_w_payload_strb",
+      "source_location": "e,45:24,45:46",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_w_payload_last",
+      "source_location": "e,46:24,46:46",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_b_valid",
+      "source_location": "e,47:24,47:39",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_b_ready",
+      "source_location": "e,48:24,48:39",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_b_payload_id",
+      "source_location": "e,49:24,49:44",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_b_payload_resp",
+      "source_location": "e,50:24,50:46",
+      "width": 2
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_valid",
+      "source_location": "e,51:24,51:40",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_ar_ready",
+      "source_location": "e,52:24,52:40",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_addr",
+      "source_location": "e,53:24,53:47",
+      "width": 32
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_id",
+      "source_location": "e,54:24,54:45",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_region",
+      "source_location": "e,55:24,55:49",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_len",
+      "source_location": "e,56:24,56:46",
+      "width": 8
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_size",
+      "source_location": "e,57:24,57:47",
+      "width": 3
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_burst",
+      "source_location": "e,58:24,58:48",
+      "width": 2
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_lock",
+      "source_location": "e,59:24,59:47",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_cache",
+      "source_location": "e,60:24,60:48",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_qos",
+      "source_location": "e,61:24,61:46",
+      "width": 4
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_ar_payload_prot",
+      "source_location": "e,62:24,62:47",
+      "width": 3
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_r_valid",
+      "source_location": "e,63:24,63:39",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "dBusAxi_r_ready",
+      "source_location": "e,64:24,64:39",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_r_payload_data",
+      "source_location": "e,65:24,65:46",
+      "width": 32
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_r_payload_id",
+      "source_location": "e,66:24,66:44",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_r_payload_resp",
+      "source_location": "e,67:24,67:46",
+      "width": 2
+    },
+    {
+      "direction": "input",
+      "name": "dBusAxi_r_payload_last",
+      "source_location": "e,68:24,68:46",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "jtag_tms",
+      "source_location": "e,69:24,69:32",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "jtag_tdi",
+      "source_location": "e,70:24,70:32",
+      "width": 1
+    },
+    {
+      "direction": "output",
+      "name": "jtag_tdo",
+      "source_location": "e,71:24,71:32",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "jtag_tck",
+      "source_location": "e,72:24,72:32",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "clk",
+      "source_location": "e,73:24,73:27",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "reset",
+      "source_location": "e,74:24,74:29",
+      "width": 1
+    },
+    {
+      "direction": "input",
+      "name": "debugReset",
+      "source_location": "e,75:24,75:34",
+      "width": 1
+    }
+  ],
+  "profile_comparison": {
+    "axi4lite_dual": {
+      "expected_count": 40,
+      "extra_names": [
+        "clk",
+        "dBusAxi_ar_payload_addr",
+        "dBusAxi_ar_payload_burst",
+        "dBusAxi_ar_payload_cache",
+        "dBusAxi_ar_payload_id",
+        "dBusAxi_ar_payload_len",
+        "dBusAxi_ar_payload_lock",
+        "dBusAxi_ar_payload_prot",
+        "dBusAxi_ar_payload_qos",
+        "dBusAxi_ar_payload_region",
+        "dBusAxi_ar_payload_size",
+        "dBusAxi_ar_ready",
+        "dBusAxi_ar_valid",
+        "dBusAxi_aw_payload_addr",
+        "dBusAxi_aw_payload_burst",
+        "dBusAxi_aw_payload_cache",
+        "dBusAxi_aw_payload_id",
+        "dBusAxi_aw_payload_len",
+        "dBusAxi_aw_payload_lock",
+        "dBusAxi_aw_payload_prot",
+        "dBusAxi_aw_payload_qos",
+        "dBusAxi_aw_payload_region",
+        "dBusAxi_aw_payload_size",
+        "dBusAxi_aw_ready",
+        "dBusAxi_aw_valid",
+        "dBusAxi_b_payload_id",
+        "dBusAxi_b_payload_resp",
+        "dBusAxi_b_ready",
+        "dBusAxi_b_valid",
+        "dBusAxi_r_payload_data",
+        "dBusAxi_r_payload_id",
+        "dBusAxi_r_payload_last",
+        "dBusAxi_r_payload_resp",
+        "dBusAxi_r_ready",
+        "dBusAxi_r_valid",
+        "dBusAxi_w_payload_data",
+        "dBusAxi_w_payload_last",
+        "dBusAxi_w_payload_strb",
+        "dBusAxi_w_ready",
+        "dBusAxi_w_valid",
+        "debugReset",
+        "debug_resetOut",
+        "externalInterrupt",
+        "iBusAxi_ar_payload_addr",
+        "iBusAxi_ar_payload_burst",
+        "iBusAxi_ar_payload_cache",
+        "iBusAxi_ar_payload_id",
+        "iBusAxi_ar_payload_len",
+        "iBusAxi_ar_payload_lock",
+        "iBusAxi_ar_payload_prot",
+        "iBusAxi_ar_payload_qos",
+        "iBusAxi_ar_payload_region",
+        "iBusAxi_ar_payload_size",
+        "iBusAxi_ar_ready",
+        "iBusAxi_ar_valid",
+        "iBusAxi_r_payload_data",
+        "iBusAxi_r_payload_id",
+        "iBusAxi_r_payload_last",
+        "iBusAxi_r_payload_resp",
+        "iBusAxi_r_ready",
+        "iBusAxi_r_valid",
+        "jtag_tck",
+        "jtag_tdi",
+        "jtag_tdo",
+        "jtag_tms",
+        "reset",
+        "softwareInterrupt",
+        "timerInterrupt"
+      ],
+      "missing_names": [
+        "ARADDR",
+        "ARPROT",
+        "ARREADY",
+        "ARVALID",
+        "AWADDR",
+        "AWPROT",
+        "AWREADY",
+        "AWVALID",
+        "BREADY",
+        "BRESP",
+        "BVALID",
+        "DATA_ARADDR",
+        "DATA_ARPROT",
+        "DATA_ARREADY",
+        "DATA_ARVALID",
+        "DATA_AWADDR",
+        "DATA_AWPROT",
+        "DATA_AWREADY",
+        "DATA_AWVALID",
+        "DATA_BREADY",
+        "DATA_BRESP",
+        "DATA_BVALID",
+        "DATA_RDATA",
+        "DATA_RREADY",
+        "DATA_RRESP",
+        "DATA_RVALID",
+        "DATA_WDATA",
+        "DATA_WREADY",
+        "DATA_WSTRB",
+        "DATA_WVALID",
+        "RDATA",
+        "RREADY",
+        "RRESP",
+        "RVALID",
+        "WDATA",
+        "WREADY",
+        "WSTRB",
+        "WVALID",
+        "clk_i",
+        "rst_ni"
+      ],
+      "observed_count": 68,
+      "same_name_shape_disagreements": []
+    },
+    "simple_axi4_dual": {
+      "expected_count": 44,
+      "extra_names": [
+        "clk",
+        "dBusAxi_ar_payload_addr",
+        "dBusAxi_ar_payload_burst",
+        "dBusAxi_ar_payload_cache",
+        "dBusAxi_ar_payload_id",
+        "dBusAxi_ar_payload_len",
+        "dBusAxi_ar_payload_lock",
+        "dBusAxi_ar_payload_prot",
+        "dBusAxi_ar_payload_qos",
+        "dBusAxi_ar_payload_region",
+        "dBusAxi_ar_payload_size",
+        "dBusAxi_ar_ready",
+        "dBusAxi_ar_valid",
+        "dBusAxi_aw_payload_addr",
+        "dBusAxi_aw_payload_burst",
+        "dBusAxi_aw_payload_cache",
+        "dBusAxi_aw_payload_id",
+        "dBusAxi_aw_payload_len",
+        "dBusAxi_aw_payload_lock",
+        "dBusAxi_aw_payload_prot",
+        "dBusAxi_aw_payload_qos",
+        "dBusAxi_aw_payload_region",
+        "dBusAxi_aw_payload_size",
+        "dBusAxi_aw_ready",
+        "dBusAxi_aw_valid",
+        "dBusAxi_b_payload_id",
+        "dBusAxi_b_payload_resp",
+        "dBusAxi_b_ready",
+        "dBusAxi_b_valid",
+        "dBusAxi_r_payload_data",
+        "dBusAxi_r_payload_id",
+        "dBusAxi_r_payload_last",
+        "dBusAxi_r_payload_resp",
+        "dBusAxi_r_ready",
+        "dBusAxi_r_valid",
+        "dBusAxi_w_payload_data",
+        "dBusAxi_w_payload_last",
+        "dBusAxi_w_payload_strb",
+        "dBusAxi_w_ready",
+        "dBusAxi_w_valid",
+        "debugReset",
+        "debug_resetOut",
+        "externalInterrupt",
+        "iBusAxi_ar_payload_addr",
+        "iBusAxi_ar_payload_burst",
+        "iBusAxi_ar_payload_cache",
+        "iBusAxi_ar_payload_id",
+        "iBusAxi_ar_payload_len",
+        "iBusAxi_ar_payload_lock",
+        "iBusAxi_ar_payload_prot",
+        "iBusAxi_ar_payload_qos",
+        "iBusAxi_ar_payload_region",
+        "iBusAxi_ar_payload_size",
+        "iBusAxi_ar_ready",
+        "iBusAxi_ar_valid",
+        "iBusAxi_r_payload_data",
+        "iBusAxi_r_payload_id",
+        "iBusAxi_r_payload_last",
+        "iBusAxi_r_payload_resp",
+        "iBusAxi_r_ready",
+        "iBusAxi_r_valid",
+        "jtag_tck",
+        "jtag_tdi",
+        "jtag_tdo",
+        "jtag_tms",
+        "reset",
+        "softwareInterrupt",
+        "timerInterrupt"
+      ],
+      "missing_names": [
+        "AXI_ARADDR",
+        "AXI_ARID",
+        "AXI_ARREADY",
+        "AXI_ARVALID",
+        "AXI_AWADDR",
+        "AXI_AWID",
+        "AXI_AWREADY",
+        "AXI_AWVALID",
+        "AXI_BID",
+        "AXI_BREADY",
+        "AXI_BRESP",
+        "AXI_BVALID",
+        "AXI_RDATA",
+        "AXI_RID",
+        "AXI_RREADY",
+        "AXI_RRESP",
+        "AXI_RVALID",
+        "AXI_WDATA",
+        "AXI_WREADY",
+        "AXI_WSTRB",
+        "AXI_WVALID",
+        "DATA_AXI_ARADDR",
+        "DATA_AXI_ARID",
+        "DATA_AXI_ARREADY",
+        "DATA_AXI_ARVALID",
+        "DATA_AXI_AWADDR",
+        "DATA_AXI_AWID",
+        "DATA_AXI_AWREADY",
+        "DATA_AXI_AWVALID",
+        "DATA_AXI_BID",
+        "DATA_AXI_BREADY",
+        "DATA_AXI_BRESP",
+        "DATA_AXI_BVALID",
+        "DATA_AXI_RDATA",
+        "DATA_AXI_RID",
+        "DATA_AXI_RREADY",
+        "DATA_AXI_RRESP",
+        "DATA_AXI_RVALID",
+        "DATA_AXI_WDATA",
+        "DATA_AXI_WREADY",
+        "DATA_AXI_WSTRB",
+        "DATA_AXI_WVALID",
+        "clk_i",
+        "rst_ni"
+      ],
+      "observed_count": 68,
+      "same_name_shape_disagreements": []
+    }
+  },
+  "schema_version": 1,
+  "source_checkout": "2130484fe93c04edc0f17a4991108fdef9db89b3",
+  "verilator_json_sha256": "2c159ccb5a7b3c84c5d4b0058c260eea6c26888afffd904db6e98f6b7be8e936",
+  "verilator_meta_sha256": "ba661efb16084bb308bc85d9241614b610aa978ac2e72542f76eabfaa1afd192",
+  "wrapper_foundation": "bb126fd1b74fa7d4d50651e0521ea0e0d6df62e8"
+}
