@@ -959,6 +959,12 @@ def generate_instance(
         from core.axi4lite_dual_operations import admit_selected_sv_dual_operations
         admit_selected_sv_dual_operations(
             instance_code, AXI4LITE_FORWARD_WIDTHS, AXI4LITE_CORE_FEEDBACK_WIDTHS)
+    if axi4_core_feedback and second_memory and simple_axi4_dual_complete:
+        from core.simple_axi4_sv_dual_operations import (
+            admit_named_simple_axi4_sv_dual_operations,
+        )
+        admit_named_simple_axi4_sv_dual_operations(
+            instance_code, AXI4_SV_FORWARD_WIDTHS, AXI4_CORE_FEEDBACK_WIDTHS)
     if axi4_core_feedback and not second_memory:
         from core.simple_axi4_sv_single_operations import (
             admit_selected_simple_axi4_sv_single_operations,
