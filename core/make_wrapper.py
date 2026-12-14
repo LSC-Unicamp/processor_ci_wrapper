@@ -83,6 +83,86 @@ AXI4LITE_FORWARD_WIDTHS = {
     'WDATA': 32, 'WSTRB': 4, 'WVALID': 1, 'BREADY': 1,
     'ARADDR': 32, 'ARPROT': 3, 'ARVALID': 1, 'RREADY': 1,
 }
+AHB_SINGLE_PORTS = {
+    'clk_i': ('input', 1), 'rst_ni': ('input', 1),
+    'HADDR': ('output', 32), 'HTRANS': ('output', 2),
+    'HWRITE': ('output', 1), 'HSIZE': ('output', 3),
+    'HBURST': ('output', 3), 'HPROT': ('output', 4),
+    'HMASTLOCK': ('output', 1), 'HWDATA': ('output', 32),
+    'HRDATA': ('input', 32), 'HREADY': ('input', 1),
+    'HRESP': ('input', 2),
+}
+
+
+def _validate_ahb_single_mapping(ports: list[tuple[str, str, int]],
+                                 mapping: dict) -> None:
+    """Admit the exact selected 32-bit AHB Single core endpoint contract."""
+    if not isinstance(mapping, dict):
+        raise ValueError('AHB selected binding requires an explicit mapping')
+    observed = {}
+    for direction, name, width in ports:
+        if name in observed:
+            raise ValueError(f'AHB selected binding has duplicate port {name}')
+        observed[name] = (direction, width)
+    if set(observed) != set(AHB_SINGLE_PORTS):
+        raise ValueError('AHB selected binding requires the exact 13 core ports')
+    for name, expected in AHB_SINGLE_PORTS.items():
+        if observed[name] != expected:
+            raise ValueError(f'AHB selected binding requires {name} {expected[0]} width {expected[1]}')
+        if name in ('clk_i', 'rst_ni'):
+            if name in mapping:
+                raise ValueError(f'AHB selected binding reserves {name} for clock/reset')
+            continue
+        if mapping.get(name) != name:
+            raise ValueError(f'AHB selected binding requires {name} mapped to itself')
+        if sum(value == name for value in mapping.values()) != 1:
+            raise ValueError(f'AHB selected binding has ambiguous mapping for {name}')
+    if set(mapping) != set(AHB_SINGLE_PORTS) - {'clk_i', 'rst_ni'}:
+        raise ValueError('AHB selected binding rejects unmodeled mapping keys')
+
+
+def _validate_ahb_single_sv(ports_block: str, mapping: dict) -> None:
+    """Resolve only simple ANSI SV declarations, including grouped names."""
+    cleaned = re.sub(r'/\*.*?\*/|//[^\n]*', '', ports_block, flags=re.S)
+    ports = []
+    direction = None
+    width = 1
+    for chunk in _split_top_level_commas(cleaned):
+        declaration = re.fullmatch(
+            r'\s*(?:(input|output)\s+)?(?:(?:logic|wire|reg)\s+)?'
+            r'(?:\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*)?([A-Za-z_]\w*)\s*',
+            chunk, re.IGNORECASE)
+        if declaration is None:
+            raise ValueError('AHB selected binding requires resolved flat SV ports')
+        selected_direction, msb, lsb, name = declaration.groups()
+        if selected_direction is not None:
+            direction = selected_direction.lower()
+            width = 1
+        if msb is not None:
+            width = abs(int(msb) - int(lsb)) + 1
+        if direction is None:
+            raise ValueError('AHB selected binding requires explicit SV port direction')
+        ports.append((direction, name, width))
+    _validate_ahb_single_mapping(ports, mapping)
+
+
+def _validate_ahb_single_vhdl(ports: list[tuple[str, str, int, str]],
+                              mapping: dict) -> None:
+    resolved = []
+    for direction, name, _width, type_str in ports:
+        scalar = re.fullmatch(r'std_logic', type_str.strip(), re.IGNORECASE)
+        vector = re.fullmatch(
+            r'std_logic_vector\s*\(\s*(\d+)\s+downto\s*0\s*\)',
+            type_str.strip(), re.IGNORECASE)
+        if scalar:
+            width = 1
+        elif vector:
+            width = int(vector[1]) + 1
+        else:
+            raise ValueError(f'AHB selected binding requires resolved std_logic port {name}')
+        resolved.append(({'in': 'input', 'out': 'output'}.get(direction, direction),
+                         name, width))
+    _validate_ahb_single_mapping(resolved, mapping)
 
 
 def _vhdl_literal(expression) -> str:
@@ -392,6 +472,7 @@ def generate_instance(
     strict_mapping: bool = False,
     axi4lite_core_feedback: bool = False,
     axi4_core_feedback: bool = False,
+    ahb_single_selected: bool = False,
 ):
     """
     Gera uma instância Verilog/SystemVerilog a partir de um `module` (com suporte a parâmetros).
@@ -414,6 +495,10 @@ def generate_instance(
         )
 
     module_name, params_block, ports_block = header
+    if ahb_single_selected:
+        if not use_adapter or second_memory:
+            raise ValueError('AHB selected binding requires adapter Single')
+        _validate_ahb_single_sv(ports_block, mapping)
 
     # -----------------------
     # parse parâmetros (parameter ...)
@@ -829,6 +914,7 @@ def generate_instance_vhdl(
     t02x_readonly_instruction_opt_in: bool = False,
     neorv32_record_binding_opt_in: bool = False,
     axi4_core_feedback: bool = False,
+    ahb_single_selected: bool = False,
 ):
     """
     Generates a VHDL core instantiation from an entity declaration.
@@ -963,6 +1049,11 @@ def generate_instance_vhdl(
             # A declaration may contain multiple names: clk, reset : in ...
             for name in (part.strip() for part in port_match.group(1).split(',')):
                 ports.append((direction, name, width, type_str))
+
+    if ahb_single_selected:
+        if not use_adapter or second_memory:
+            raise ValueError('AHB selected binding requires adapter Single')
+        _validate_ahb_single_vhdl(ports, mapping)
 
     if axi4lite_core_feedback and axi4_core_feedback:
         raise ValueError('Select only one AXI feedback profile')

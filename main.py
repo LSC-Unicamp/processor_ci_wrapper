@@ -1637,6 +1637,7 @@ def _build_wrapper(
             generic_overrides=config_data.get('generic_map', {}),
             source_library=config_data.get('work_library'),
             **feedback_options,
+            ahb_single_selected=ahb_single_opt_in,
             t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
             neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
         )
@@ -1653,6 +1654,7 @@ def _build_wrapper(
             use_adapter=use_adapter,
             strict_mapping=strict_mapping,
             **feedback_options,
+            ahb_single_selected=ahb_single_opt_in,
         )
         if ahb_single_opt_in:
             # The legacy adapter route ties non-Wishbone Processor inputs

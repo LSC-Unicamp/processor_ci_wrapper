@@ -44,7 +44,7 @@ end architecture;
 '''
 
 def render(root: Path, *, vhdl: bool, selected: bool = True,
-           core_text: str | None = None):
+           core_text: str | None = None, mapping: dict | None = None):
     source, config, output = (root / name for name in ('source', 'config', 'output'))
     source.mkdir(parents=True); config.mkdir()
     text = core_text if core_text is not None else (VHDL_CORE if vhdl else SV_CORE)
@@ -55,7 +55,8 @@ def render(root: Path, *, vhdl: bool, selected: bool = True,
     cfg = config / 'fixture.json'
     cfg.write_text(json.dumps({'files': [core.name], 'top_module': 'fixture_core',
                                'interface': interface,
-                               'connections': {name: name for name in PORTS}}))
+                               'connections': (mapping if mapping is not None else
+                                               {name: name for name in PORTS})}))
     processor = 'process_vhdl' if vhdl else 'process_verilog'
     with mock.patch.object(main, processor, return_value=(text, [], [], [str(core)])), \
          mock.patch.object(main, 'simulate_to_check') as validator:
@@ -80,6 +81,43 @@ def test_selected_ahb_profile_forwards_both_guards(tmp_path, vhdl):
 def test_omitted_profile_preserves_legacy_output(tmp_path, vhdl):
     _, _, wrapper = render(tmp_path, vhdl=vhdl, selected=False)
     assert 'HOLD_SINGLE_REQUEST' not in wrapper.read_text()
+
+
+@pytest.mark.parametrize('vhdl', [False, True])
+def test_selected_ahb_binding_rejects_width_alias_clock_and_extra_endpoint(tmp_path, vhdl):
+    source = VHDL_CORE if vhdl else SV_CORE
+    write_data = source.replace(
+        'HWDATA : out std_logic_vector(31 downto 0)' if vhdl else
+        'output logic [31:0] HWDATA',
+        'HWDATA : out std_logic_vector(15 downto 0)' if vhdl else
+        'output logic [15:0] HWDATA', 1)
+    assert write_data != source
+    clock = source.replace(
+        'clk_i, rst_ni : in std_logic' if vhdl else 'input logic clk_i, rst_ni',
+        ('clk_i : in std_logic_vector(1 downto 0); rst_ni : in std_logic'
+         if vhdl else 'input logic [1:0] clk_i, rst_ni'), 1)
+    assert clock != source
+    extra = source.replace(
+        'HRESP : in std_logic_vector(1 downto 0));' if vhdl else
+        'input logic HREADY, input logic [1:0] HRESP',
+        ('HRESP : in std_logic_vector(1 downto 0); debug : out std_logic);'
+         if vhdl else 'input logic HREADY, input logic [1:0] HRESP, output logic debug'), 1)
+    assert extra != source
+    for label, changed, reason in (
+            ('width', write_data, 'HWDATA output width 32'),
+            ('clock', clock, 'clk_i input width 1'),
+            ('extra', extra, 'exact 13 core ports')):
+        with pytest.raises(ValueError, match=reason):
+            render(tmp_path / label, vhdl=vhdl, core_text=changed)
+    alias = {name: name for name in PORTS}
+    alias['debug'] = 'HWDATA'
+    with pytest.raises(ValueError, match='ambiguous mapping for HWDATA'):
+        render(tmp_path / 'alias', vhdl=vhdl, mapping=alias)
+    _, _, selected = render(tmp_path / 'selected', vhdl=vhdl)
+    assert selected.is_file()
+    _, _, legacy = render(tmp_path / 'legacy', vhdl=vhdl, selected=False,
+                          core_text=write_data)
+    assert legacy.is_file()
 
 @pytest.mark.parametrize('change', [
     {'bus_type': 'AXI'}, {'memory_interface': 'Dual'},
