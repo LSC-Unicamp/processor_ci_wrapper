@@ -16,6 +16,7 @@ _SAVED = Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-202
 _INTERRUPTS = 'interrupts-low-v1'
 _ERROR = 'error-free-sink-v1'
 _BURSTS = 'linear-cti-bte-per-beat-v1'
+_READ_ONLY_IBUS = 'read-only-ibus-write-data-v1'
 _ENDPOINTS = (
     WishboneEndpoint('iBusWishbone', 'instruction-cache memory command',
                      30, '32-bit word', 32, 4, 3, 2, True, False),
@@ -37,6 +38,15 @@ class PortBinding:
 
 
 @dataclass(frozen=True)
+class WrapperDefault:
+    target: str
+    width: int
+    operation: str
+    value: int
+    policy: str
+
+
+@dataclass(frozen=True)
 class VexRiscvDualDirectPlan:
     schema_version: str
     protocol_profile: str
@@ -46,6 +56,7 @@ class VexRiscvDualDirectPlan:
     physical_storage: str
     policies: tuple[str, str, str]
     bindings: tuple[PortBinding, ...]
+    wrapper_defaults: tuple[WrapperDefault, ...]
     status: str = 'plan_only'
 
 
@@ -78,6 +89,10 @@ def _bindings() -> tuple[PortBinding, ...]:
                  f'{target_prefix}_bte', 2, _BURSTS),
         ):
             name = f'{prefix}_{suffix}'
+            if name == 'iBusWishbone_DAT_MOSI':
+                # The pinned read-only instruction bus drives this port as X.
+                operation, target, target_width, policy = (
+                    'unused_read_only_x', None, None, _READ_ONLY_IBUS)
             rows[name] = PortBinding(name, direction, width, role, operation,
                                      target, target_width, policy)
     expected = {name for name, *_ in pin._PORTS}
@@ -88,7 +103,7 @@ def _bindings() -> tuple[PortBinding, ...]:
            for item, (_, direction, width, *_) in zip(result, pin._PORTS)):
         raise ValueError('Pinned VexRiscv plan direction or width differs.')
     if len({row.port for row in result}) != 27 or len({row.target for row in result
-                                                      if row.target is not None}) != 22:
+                                                      if row.target is not None}) != 21:
         raise ValueError('Pinned VexRiscv plan endpoints are duplicated or missing.')
     return result
 
@@ -135,8 +150,14 @@ def build_pinned_vexriscv_dual_direct_plan(
             protocol.endpoints != _ENDPOINTS or
             protocol.physical_storage != 'unknown'):
         raise ValueError(f'Pinned VexRiscv protocol classification differs: {current_protocol.reason}')
+    bindings = _bindings()
+    defaults = (WrapperDefault('core_data_out', 32, 'constant_zero', 0,
+                               _READ_ONLY_IBUS),)
+    if {row.target for row in bindings if row.target is not None} & {
+            row.target for row in defaults}:
+        raise ValueError('Pinned VexRiscv wrapper default overlaps a top binding.')
     return VexRiscvDualDirectPlan(
         'vexriscv-dual-direct-plan/v1', protocol.profile,
         pin._SOURCE_SHA256, pin._SAVED_SHA256, True, 'unknown',
-        (_INTERRUPTS, _ERROR, _BURSTS), _bindings(),
+        (_INTERRUPTS, _ERROR, _BURSTS), bindings, defaults,
     )

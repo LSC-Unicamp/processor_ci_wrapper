@@ -1,6 +1,6 @@
 """Pure complete-plan and stale-evidence checks for one pinned VexRiscv top."""
 
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 import json
 from pathlib import Path
 
@@ -29,6 +29,14 @@ def test_complete_immutable_plan_and_fail_closed_boundaries(tmp_path):
     assert len(plan.bindings) == 27
     assert tuple(row.port for row in plan.bindings) == tuple(row[0] for row in pin._PORTS)
     by_port = {row.port: row for row in plan.bindings}
+    assert len({row.target for row in plan.bindings if row.target is not None}) == 21
+    assert len(plan.wrapper_defaults) == 1
+    assert (plan.wrapper_defaults[0].target,
+            plan.wrapper_defaults[0].width,
+            plan.wrapper_defaults[0].operation,
+            plan.wrapper_defaults[0].value,
+            plan.wrapper_defaults[0].policy) == (
+        'core_data_out', 32, 'constant_zero', 0, 'read-only-ibus-write-data-v1')
     assert (by_port['iBusWishbone_ADR'].width,
             by_port['iBusWishbone_ADR'].target,
             by_port['iBusWishbone_ADR'].target_width,
@@ -40,7 +48,6 @@ def test_complete_immutable_plan_and_fail_closed_boundaries(tmp_path):
     for prefix, target in (('iBusWishbone', 'core'), ('dBusWishbone', 'data_mem')):
         assert by_port[f'{prefix}_DAT_MISO'].direction == 'input'
         assert by_port[f'{prefix}_DAT_MISO'].target == f'{target}_data_in'
-        assert by_port[f'{prefix}_DAT_MOSI'].target == f'{target}_data_out'
         assert by_port[f'{prefix}_SEL'].width == 4
         assert by_port[f'{prefix}_ACK'].target == f'{target}_ack'
         assert by_port[f'{prefix}_ERR'].operation == 'constant_zero'
@@ -48,11 +55,24 @@ def test_complete_immutable_plan_and_fail_closed_boundaries(tmp_path):
         assert by_port[f'{prefix}_CTI'].width == 3
         assert by_port[f'{prefix}_BTE'].width == 2
         assert by_port[f'{prefix}_CTI'].policy == by_port[f'{prefix}_BTE'].policy
+    assert (by_port['iBusWishbone_DAT_MOSI'].direction,
+            by_port['iBusWishbone_DAT_MOSI'].width,
+            by_port['iBusWishbone_DAT_MOSI'].operation,
+            by_port['iBusWishbone_DAT_MOSI'].target,
+            by_port['iBusWishbone_DAT_MOSI'].policy) == (
+        'output', 32, 'unused_read_only_x', None, 'read-only-ibus-write-data-v1')
+    assert (by_port['dBusWishbone_DAT_MOSI'].direction,
+            by_port['dBusWishbone_DAT_MOSI'].width,
+            by_port['dBusWishbone_DAT_MOSI'].operation,
+            by_port['dBusWishbone_DAT_MOSI'].target) == (
+        'output', 32, 'identity', 'data_mem_data_out')
     assert by_port['reset'].operation == 'identity_active_high'
     assert all(by_port[name].policy == 'interrupts-low-v1'
                for name in ('timerInterrupt', 'externalInterrupt', 'softwareInterrupt'))
     with pytest.raises(TypeError):
         plan.bindings[0] = by_port['clk']
+    with pytest.raises(FrozenInstanceError):
+        plan.wrapper_defaults[0].target = 'data_mem_data_out'
 
     with pytest.raises(ValueError, match='Explicit interrupt'):
         build_pinned_vexriscv_dual_direct_plan(top, protocol,

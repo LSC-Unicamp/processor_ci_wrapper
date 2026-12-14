@@ -15,8 +15,18 @@ in tool order. The 11 `iBusWishbone_*` ports map only to conceptual
 instruction `core_*` nets; the 11 `dBusWishbone_*` ports map only to
 `data_mem_*`. Both 30-bit word `ADR` outputs require an exact two-bit
 left shift into 32-bit byte addresses. The plan preserves each side's
-CYC/STB/WE, 32-bit read/write data, four-bit SEL and ACK direction/width.
+CYC/STB/WE, 32-bit read data, four-bit SEL and ACK direction/width; dBus
+write data is also preserved.
 The one-bit `clk` and active-high `reset` map to `clk_core` and `rst_core`.
+
+The pinned source drives read-only `iBusWishbone_DAT_MOSI` as X. Its
+32-bit top-port disposition is therefore `unused_read_only_x`, with no
+wrapper endpoint. A separate immutable, typed wrapper default requires
+`core_data_out` to be 32-bit constant zero under
+`read-only-ibus-write-data-v1`. The dBus write-data port remains an
+identity binding to `data_mem_data_out`. There are 21 unique top-bound
+targets plus the separate `core_data_out` default; an X-valued instruction
+port never drives the wrapper output.
 
 No policy is inferred. Callers must explicitly choose
 `interrupts-low-v1` for all three one-bit interrupt inputs,
@@ -31,8 +41,9 @@ them or reject the plan before public promotion. The plan records
 The sole focused pure test passed for the exact current source/tool/saved
 evidence and rejected absent policy, changed role or protocol, missing
 endpoint and stale saved source hash. It checked all 27 ordered ports,
-address conversions, data/SEL/ACK/ERR/CTI/BTE widths and immutable tuple
-storage:
+address conversions, data/SEL/ACK/ERR/CTI/BTE widths, the unused
+instruction write-data port, the independent 32-bit zero default, and
+immutable storage:
 
 ```text
 python -m pytest -q --tb=short tests/test_p2b_vexriscv_dual_direct_plan.py
