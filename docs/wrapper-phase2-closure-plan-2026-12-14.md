@@ -58,13 +58,13 @@ contracts.
    AXI4 Dual primary bus. The unselected local
    `VexRiscvAxi4WithIntegratedJtag.scala` generator (SHA-256
    `1fc755f3bbb65d810f2c43186e3a22bf105012b9e8737a2741a8ef5f0bfdacc4`)
-   declares separate instruction/data AXI masters but uses full AXI config;
-   no emitted RTL or selected config currently proves its actual ports.
-   First generate it privately and observe the exact top against the named
-   40-port AXI4-Lite and 44-port simple AXI4 Dual signatures. If neither
-   matches, define a separate supported profile or bridge and retain the
-   named Dual gap. Find or build a source-pinned real CPU AXI Dual variant
-   with explicit fetch and data origins, or explicitly revise the
+   declares separate instruction/data AXI masters. The private
+   [generated-top observation](p2a-vex-axi-dual-generator-observation-2026-12-14.md)
+   (`e64519e`) found 68 ports with burst/LAST and one-bit IDs; it matches
+   neither the named 40-port AXI4-Lite nor 44-port simple AXI4 Dual
+   signature. A finite full-AXI profile or bridge would need its own
+   semantics and accepted request evidence. Keep the named Dual gap open
+   until a source-pinned real CPU variant actually matches, or explicitly revise the
    declared certified support set while preserving old commands as
    compatibility. The second route is a support-scope decision, not an
    inference from adapter fixtures. For an AXI Dual variant, bind the
