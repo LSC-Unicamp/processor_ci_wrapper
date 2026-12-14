@@ -62,11 +62,15 @@ def test_two_public_promotions_and_source_drift_preserve_known_good(
         outputs.append(candidate.read_bytes())
     assert outputs[0] == outputs[1]
 
-    # Preserve the first promoted wrapper when source bytes no longer match
-    # the exact selected Processor used by the executable staged verdict.
+    # A same-address read is part of this exact selected program. A changed
+    # read address must not replace a wrapper that passed the stateful oracle.
     first = tmp_path / 'job_0'
     selected = first / 'source' / ('fixture_core.vhd' if is_vhdl else 'core.sv')
-    selected.write_bytes(selected.read_bytes() + b'\n')
+    before = selected.read_text()
+    old, new = (('AXI_ARADDR <= x"00001040"', 'AXI_ARADDR <= x"00001044"') if is_vhdl
+                else ("assign AXI_ARADDR = 32'h00001040;", "assign AXI_ARADDR = 32'h00001044;"))
+    assert before.count(old) == 1
+    selected.write_text(before.replace(old, new, 1))
     with pytest.raises(RuntimeError, match='input drift'):
         _build(first / 'source', first / 'config', first / 'output')
     assert (first / 'output' / f'fixture.{extension}').read_bytes() == outputs[0]

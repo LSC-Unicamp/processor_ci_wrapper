@@ -14,26 +14,26 @@ import subprocess
 _ROOT = Path(__file__).resolve().parents[1]
 _FIXTURES = {
     False: {
-        'source': 'ae48c166816274609bcc39998fe4d4aa104738be68b27b938840c28ed68abee6',
+        'source': '3dd2ee076b57851b3a9d953cad086d22f5fbc275879f8b01c02eeb62dc68b186',
         'candidate': 'c642710b30227bfeb691f542cd7cc04e8b7aa10d8434015f9c8d6e78e14377ee',
         'bench': _ROOT / 'core/fixtures/p2c_simple_axi4_single_tb.sv',
-        'bench_sha': '9c2c2661ba62a8c40b218fc0b814216d93a8df4d2d0534a4a1f86b703baf557c',
+        'bench_sha': 'ab54323eb9c4124758dad4360f5a15b8ae26278ad05032487cdb51cd242c5660',
         'adapter': _ROOT / 'internal/axi4_to_wishbone.sv',
         'adapter_sha': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
         'tool': Path('/usr/bin/verilator'),
         'tool_sha': 'd74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9',
-        'marker': re.compile(r'^PUBLIC_SIMPLE_AXI_ACCEPTED_PASS\b', re.MULTILINE),
+        'marker': re.compile(r'^PUBLIC_SIMPLE_AXI_ACCEPTED_PASS memory=a1b233d4 read=a1b233d4 bid=5 rid=3\b', re.MULTILINE),
     },
     True: {
-        'source': '938a96609df94e613c66ceacabbfc34285ee47cb90057059f45d33b0b8d44016',
+        'source': 'd816c5fcb218bc59791401bcf4b2ac9c2b259993848635ebb301fb7a35ef1489',
         'candidate': '21f09a84a2e07b0390486bcfd4b13b4e258f9f9f9457bba59e1a0abeddddee83',
         'bench': _ROOT / 'core/fixtures/p2c_simple_axi4_single_tb.vhd',
-        'bench_sha': '8f5948cd99bfcf49799d990766cb9166eca717faf15bf0d583a1b6a36cf453c1',
+        'bench_sha': 'f7029fd4226251995219e52c7a5d5c1991c27ef14b303193de2ed54c6e4a41c8',
         'adapter': _ROOT / 'internal/axi4_to_wishbone.vhd',
         'adapter_sha': '00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08',
         'tool': Path('/usr/bin/ghdl'),
         'tool_sha': '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d',
-        'marker': re.compile(r'PUBLIC_VHDL_SIMPLE_AXI_ACCEPTED_PASS requests=2 acks=2\b'),
+        'marker': re.compile(r'PUBLIC_VHDL_SIMPLE_AXI_ACCEPTED_PASS requests=2 acks=2 memory=12345644 read=12345644 bid=5 rid=3\b'),
     },
 }
 

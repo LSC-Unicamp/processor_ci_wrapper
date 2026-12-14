@@ -11,17 +11,17 @@ from unittest import mock
 import pytest
 
 import main
-from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE, BENCH
+from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
 PINS = {
-    'main.py': '3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4',
-    'core/make_wrapper.py': '522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca',
+    'main.py': 'bb98d2ae87a7e227008e1f76a758f1c3a2532e8c141a82b99a2e75bfd8c0e56c',
+    'core/make_wrapper.py': '3d75a1a2b3494d7c4c5b3ecc51610b1c394599d8e200892e82d711331a203908',
     'internal/axi4_to_wishbone.sv': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
-        'f43cc0299c1d159f5da32171f21adc3df896ccad65b78252d9f19450877b9ff7',
+        'f389b084ce9b4f6a8f78da4619e5cfaa0291b279a76605641de60217597e3755',
 }
 CHANNELS = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
             'WVALID', 'WREADY', 'BID', 'BRESP', 'BVALID', 'BREADY',
@@ -38,17 +38,15 @@ def source_core() -> str:
                             'input logic [3:0] RID, input logic [31:0] RDATA,')
     source = source.replace('assign AWPROT = 0;', "assign AWID = 4'h5;")
     source = source.replace('assign ARPROT = 0;', "assign ARID = 4'h3;")
+    source = source.replace("assign ARADDR = 32'h00002084;",
+                            "assign ARADDR = 32'h00001040;")
     for name in sorted(CHANNELS, key=len, reverse=True):
         source = re.sub(rf'\b{name}\b', f'AXI_{name}', source)
     return source
 
 
 def source_bench() -> str:
-    bench = BENCH
-    for name in sorted(CHANNELS, key=len, reverse=True):
-        bench = re.sub(rf'\bdut\.{name}\b', f'dut.AXI_{name}', bench)
-    return bench.replace('PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS',
-                         'PUBLIC_SIMPLE_AXI_ACCEPTED_PASS')
+    return (ROOT / 'core/fixtures/p2c_simple_axi4_single_tb.sv').read_text()
 
 
 def render(root: Path, selection: object, *, core_override=None, mapping_override=None):
@@ -136,11 +134,11 @@ def test_source_selection_and_feedback_preflight(tmp_path: Path):
                            'accepted_handshake_opt_in': True}}, False, True)
     for label, changed, message in (
         ('direction', source_core().replace('input logic AXI_AWREADY',
-                                            'output logic AXI_AWREADY'), 'one input port'),
+                                            'output logic AXI_AWREADY'), 'selected-top admission failed'),
         ('width', source_core().replace('input logic [3:0] AXI_BID',
-                                        'input logic [2:0] AXI_BID'), 'width 4'),
+                                        'input logic [2:0] AXI_BID'), 'selected-top admission failed'),
         ('missing', source_core().replace('input logic AXI_WREADY,', ''),
-         'one input port'),
+         'selected-top admission failed'),
     ):
         with pytest.raises(ValueError, match=message):
             render(tmp_path / label, True, core_override=changed)

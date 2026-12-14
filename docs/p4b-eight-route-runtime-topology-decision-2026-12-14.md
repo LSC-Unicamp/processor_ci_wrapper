@@ -108,3 +108,17 @@ plan separately records a *word-addressed CPU input* and the exact left
 shift to the byte-addressed endpoint. Eleven focused pure P4-B profile tests
 passed after that precision correction. The one new Pico HDL run is the
 bounded current-candidate check above; no adapter backing run was made.
+
+## Later simple AXI4 Single source requalification at `9760eca`
+
+The [new current-source receipt](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md)
+replaces the two simple AXI4 Single source programs while preserving the same
+selected profile, 21 direct connections and generated wrapper hashes. It
+performs masked same-address write/readback against an explicit four-byte
+harness backing at `0x1040`: SV `A1B233D4`, VHDL `12345644`. Two public
+P2-C promotions per language and a changed-read-address preservation control
+passed. The distinct-address limitation in the table above and the proposed
+experiment applied to the earlier pinned source, not these newly qualified
+source bytes. This new finite readback strengthens the selected Single
+transaction slice of P4-B; it does not establish CPU physical backing, split
+memories, configurable base/endian, or reset/startup policy. P4-B remains open.

@@ -12,14 +12,13 @@ import pytest
 
 import main
 from test_p4a_axi4lite_public_vhdl_core_active import CORE as LITE_CORE
-from test_p4a_axi4lite_public_vhdl_core_active import BENCH as LITE_BENCH
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4",
-    "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
+    "main.py": "bb98d2ae87a7e227008e1f76a758f1c3a2532e8c141a82b99a2e75bfd8c0e56c",
+    "core/make_wrapper.py": "3d75a1a2b3494d7c4c5b3ecc51610b1c394599d8e200892e82d711331a203908",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
     "internal/axi4_to_wishbone.vhd": "00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08",
@@ -55,22 +54,22 @@ def _core() -> str:
         assert source.count(old) == 1, old
         source = source.replace(old, new, 1)
     source = source.replace('assert BRESP = "00"', 'assert BID = "0101" and BRESP = "00"')
+    source = source.replace('ARADDR <= x"00002080"', 'ARADDR <= x"00001040"')
     source = source.replace('assert RDATA = x"89ABCDEF" and RRESP = "00"',
-                            'assert RID = "0011" and RDATA = x"89ABCDEF" and RRESP = "00"')
+                            'assert RID = "0011" and RDATA = x"12345644" and RRESP = "00"')
+    source = source.replace('RDATA = x"89ABCDEF" and RRESP = "00"',
+                            'RDATA = x"12345644" and RRESP = "00"')
+    source = source.replace("assert BVALID = '1' and BRESP = \"00\"",
+                            "assert BVALID = '1' and BID = \"0101\" and BRESP = \"00\"")
+    source = source.replace("assert RVALID = '1' and RDATA = x\"12345644\"",
+                            "assert RVALID = '1' and RID = \"0011\" and RDATA = x\"12345644\"")
     for name in sorted(CHANNELS, key=len, reverse=True):
         source = re.sub(rf"\b{name}\b", f"AXI_{name}", source)
     return source
 
 
 def _bench() -> str:
-    source = LITE_BENCH.replace("GENERATED_VHDL_ACTIVE_PASS",
-                                "PUBLIC_VHDL_SIMPLE_AXI_ACCEPTED_PASS")
-    source = source.replace(
-        "if seen = 0 then\n          assert core_we = '1'",
-        "if seen = 0 then\n          assert now >= 65 ns report \"WB before sampled W handshake\" severity failure;\n"
-        "          assert core_we = '1'",
-    )
-    return source
+    return (ROOT / 'core/fixtures/p2c_simple_axi4_single_tb.vhd').read_text()
 
 
 def _render(root: Path, selected: object, *, core_text: str | None = None,
@@ -127,12 +126,12 @@ def test_public_vhdl_selection_and_feedback(tmp_path: Path) -> None:
 
     for label, changed, reason in (
         ("direction", _core().replace("AXI_AWREADY : in", "AXI_AWREADY : out"),
-         "one input port"),
+         "selected-top admission failed"),
         ("width", _core().replace("AXI_BID : in std_logic_vector(3 downto 0)",
                                    "AXI_BID : in std_logic_vector(2 downto 0)"),
-         "width 4"),
+         "selected-top admission failed"),
         ("missing", _core().replace("AXI_WREADY : in std_logic;", ""),
-         "one input port"),
+         "selected-top admission failed"),
     ):
         with pytest.raises(ValueError, match=reason):
             _render(tmp_path / label, True, core_text=changed)

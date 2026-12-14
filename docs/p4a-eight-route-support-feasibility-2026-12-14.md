@@ -84,3 +84,13 @@ P4-A open for the wider engineering program.
 No HDL was run for this source/evidence review. The frozen P4-A status is
 **In progress**; no ledger, checklist, public behavior or gate denominator
 changed.
+
+## Later simple AXI4 Single stateful transaction
+
+The [current-source requalification](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md)
+adds one masked write and same-address readback per SV/VHDL Single route with
+independent byte-backed response and held-response oracles. The selected
+profile remains `simple32-id4-onebeat-okay-v1`. This strengthens the finite
+mask/stall and response-order evidence for rows 7–8 above. Other mask and
+arrival sequences, reset phases, repeated requests and unsupported live
+traffic remain outside these jobs; P4-A remains open.
