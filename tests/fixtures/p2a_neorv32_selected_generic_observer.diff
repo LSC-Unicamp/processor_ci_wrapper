@@ -1,0 +1,60 @@
+--- original/neorv32_cpu.vhd
++++ disposable/neorv32_cpu.vhd
+@@ -533,5 +533,57 @@
+     trace_o <= trace_port_terminate_c;
+   end generate;
+ 
++  p2a_generic_observer: process
++  begin
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|HART_ID|natural|" & integer'image(HART_ID) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|VENDOR_ID|vector32|" & to_hstring(VENDOR_ID) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|BOOT_ADDR|vector32|" & to_hstring(BOOT_ADDR) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|DEBUG_PARK_ADDR|vector32|" & to_hstring(DEBUG_PARK_ADDR) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|DEBUG_EXC_ADDR|vector32|" & to_hstring(DEBUG_EXC_ADDR) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_C|boolean|" & boolean'image(RISCV_ISA_C) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_E|boolean|" & boolean'image(RISCV_ISA_E) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_M|boolean|" & boolean'image(RISCV_ISA_M) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_U|boolean|" & boolean'image(RISCV_ISA_U) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zaamo|boolean|" & boolean'image(RISCV_ISA_Zaamo) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zalrsc|boolean|" & boolean'image(RISCV_ISA_Zalrsc) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zba|boolean|" & boolean'image(RISCV_ISA_Zba) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zbb|boolean|" & boolean'image(RISCV_ISA_Zbb) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zbkb|boolean|" & boolean'image(RISCV_ISA_Zbkb) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zbkc|boolean|" & boolean'image(RISCV_ISA_Zbkc) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zbkx|boolean|" & boolean'image(RISCV_ISA_Zbkx) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zbs|boolean|" & boolean'image(RISCV_ISA_Zbs) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zcb|boolean|" & boolean'image(RISCV_ISA_Zcb) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zfinx|boolean|" & boolean'image(RISCV_ISA_Zfinx) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zibi|boolean|" & boolean'image(RISCV_ISA_Zibi) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zicntr|boolean|" & boolean'image(RISCV_ISA_Zicntr) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zicond|boolean|" & boolean'image(RISCV_ISA_Zicond) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zihpm|boolean|" & boolean'image(RISCV_ISA_Zihpm) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zimop|boolean|" & boolean'image(RISCV_ISA_Zimop) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zknd|boolean|" & boolean'image(RISCV_ISA_Zknd) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zkne|boolean|" & boolean'image(RISCV_ISA_Zkne) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zknh|boolean|" & boolean'image(RISCV_ISA_Zknh) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zksed|boolean|" & boolean'image(RISCV_ISA_Zksed) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zksh|boolean|" & boolean'image(RISCV_ISA_Zksh) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Zmmul|boolean|" & boolean'image(RISCV_ISA_Zmmul) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Sdext|boolean|" & boolean'image(RISCV_ISA_Sdext) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Sdtrig|boolean|" & boolean'image(RISCV_ISA_Sdtrig) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Smcntrpmf|boolean|" & boolean'image(RISCV_ISA_Smcntrpmf) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Smpmp|boolean|" & boolean'image(RISCV_ISA_Smpmp) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|RISCV_ISA_Xcfu|boolean|" & boolean'image(RISCV_ISA_Xcfu) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|CPU_TRACE_EN|boolean|" & boolean'image(CPU_TRACE_EN) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|CPU_CONSTT_BR_EN|boolean|" & boolean'image(CPU_CONSTT_BR_EN) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|CPU_FAST_MUL_EN|boolean|" & boolean'image(CPU_FAST_MUL_EN) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|CPU_FAST_SHIFT_EN|boolean|" & boolean'image(CPU_FAST_SHIFT_EN) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|CPU_RF_ARCH_SEL|natural|" & integer'image(CPU_RF_ARCH_SEL) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|PMP_NUM_REGIONS|natural|" & integer'image(PMP_NUM_REGIONS) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|PMP_MIN_GRANULARITY|natural|" & integer'image(PMP_MIN_GRANULARITY) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|PMP_TOR_MODE_EN|boolean|" & boolean'image(PMP_TOR_MODE_EN) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|PMP_NAP_MODE_EN|boolean|" & boolean'image(PMP_NAP_MODE_EN) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|HPM_NUM_CNTS|natural|" & integer'image(HPM_NUM_CNTS) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|HPM_CNT_WIDTH|natural|" & integer'image(HPM_CNT_WIDTH) severity note;
++    report "P2A_GENERIC|" & neorv32_cpu_rtl'instance_name & "|NUM_HW_TRIGGERS|natural|" & integer'image(NUM_HW_TRIGGERS) severity note;
++    wait;
++  end process;
++
+ 
+ end neorv32_cpu_rtl;
