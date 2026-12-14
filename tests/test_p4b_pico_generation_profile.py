@@ -175,6 +175,7 @@ def test_public_vex_source_bound_receipt_proves_split_harness_only(tmp_path):
     assert profile['verified_harness_backing'] == 'dual_separate'
     assert profile['cpu_physical_backing'] == 'unknown'
     assert profile['endpoint_address_unit'] == 'byte'
+    assert profile['endpoint_alignment'] == 'word_shift_4_byte_aligned'
     assert profile['harness_address_base_bytes'] == 'unknown'
     assert hashlib.sha256(known.read_bytes()).hexdigest() == staged._CANDIDATE_SHA256
 
@@ -248,6 +249,9 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
                 }))
     assert receipt.cpu_physical_backing == 'unknown'
     assert receipt.system_endianness == 'unknown'
+    assert receipt.cpu_reset_polarity == 'active_low'
+    assert receipt.memory_reset == 'none'
+    assert receipt.clock_enable == 'direct_sys_clk_no_enable'
     assert receipt.startup_sequence == 'unknown'
     with pytest.raises(ValueError, match='P4-B'):
         admit_single_adapter_profile(**(inputs | {'profile_id': name.replace('32', '64')}))
@@ -326,7 +330,8 @@ def test_selected_single_authored_machine_assumptions_reject_before_staging(tmp_
                 require_selected_p2b_binding=True, selected_adapter_validate=True,
                 p4b_profile=selected_single_profile_id('simple_axi4_single', False))
     for key, value in (('memory_backing', 'dual_separate'),
-                       ('endianness', 'big'), ('byte_order', 'big')):
+                       ('endianness', 'big'), ('byte_order', 'big'),
+                       ('unaligned', True)):
         authored['interface'][key] = value
         config_file.write_text(json.dumps(authored))
         with mock.patch('core.simple_axi4_selected_observation.observe_selected_simple_axi4',

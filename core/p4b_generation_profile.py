@@ -162,7 +162,7 @@ def admit_vex_dual_profile(
         config_sha256, plan_sha256, candidate_sha256,
         (('core', 'instruction'), ('data_mem', 'data')),
         'dual_separate', 'unknown', 32, 32, 'identity', 'byte',
-        'byte', 'unknown', 'unknown', 'unknown', 4, 'unknown', 'unknown',
+        'byte', 'unknown', 'unknown', 'word_shift_4_byte_aligned', 4, 'unknown', 'unknown',
         'unknown', 'active_high', 'unknown', 'unknown', 'unknown', pins,
     )
 
@@ -256,7 +256,8 @@ def admit_single_adapter_profile(
             harness_address_base_bytes=0x1000,
             endpoint_alignment='selected_4_byte_aligned',
             harness_write_mask='byte_select', memory_clock_edge='falling',
-            cpu_reset_polarity='active_low',
+            cpu_reset_polarity='active_low', memory_reset='none',
+            clock_enable='direct_sys_clk_no_enable',
         )
     if family == 'ahb_single':
         if staged_verdict.get('result') != pins['marker']:
@@ -269,6 +270,7 @@ def admit_single_adapter_profile(
             endpoint_alignment='selected_byte_access_at_offset_1',
             harness_write_mask='selected_byte_lane_1',
             memory_clock_edge='rising', cpu_reset_polarity='active_low',
+            memory_reset='none', clock_enable='direct_sys_clk_no_enable',
         )
     if family == 'simple_axi4_single':
         if staged_verdict.get('result') != pins['backing_result']:
@@ -280,6 +282,7 @@ def admit_single_adapter_profile(
             harness_address_base_bytes=0x1040,
             endpoint_alignment='selected_4_byte_aligned',
             harness_write_mask='byte_select', memory_clock_edge='falling',
-            cpu_reset_polarity='active_low',
+            cpu_reset_polarity='active_low', memory_reset='none',
+            clock_enable='direct_sys_clk_no_enable',
         )
     return receipt
