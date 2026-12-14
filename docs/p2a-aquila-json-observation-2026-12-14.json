@@ -1,0 +1,420 @@
+{
+  "utc": "2026-12-14T08:59:46.024786+00:00",
+  "root": "/tmp/p2a-aquila-json-observation-d3aee13",
+  "config_sha256": "5cfef5d34d1811590973eb966f33e1f5f099b7c6578d31c13fa822cc2dae959e",
+  "patch_sha256": "d41ea7e87650f9af56ac917e0fe3956acdcda1543126b018d721cf5c57063af9",
+  "checkout_head": "2e3cdbb2f2e9b794d8eebe3278250f52ecc2acb6",
+  "source_order": [
+    {
+      "relative": "hw/ip_repo/aquila/hdl/aquila.v",
+      "sha256": "7f1fe9c6e4a6b5a5e760056bca7835c72b39f501ab1f089fc35ea9fcaf94e964",
+      "size": 17210
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/aquila_M_IMEM_PORT.v",
+      "sha256": "10b48d765b2f82b9c7233857b91e4d91715df9f601af6cb5ece5ab6e5fa4e02e",
+      "size": 19146
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/aquila_M_DMEM_PORT.v",
+      "sha256": "15e2521c869e487287b5547736b5f206e81733688d895d6304d3cc6957028948",
+      "size": 24253
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_config.vh",
+      "sha256": "daeb2413c47e25722dc7bf987c08d420cc43c6d1a581f78950c9e521fdb8e15d",
+      "size": 4083
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/csr_file.v",
+      "sha256": "12beedb663da24af0bbc88a7d8cd5fa028632f0c510fd6e3c245044640ac563d",
+      "size": 35591
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/alu.v",
+      "sha256": "22373791d720bf2767a0cda405cf5b49ef6319f083dee9ba56bcff0c28ecc860",
+      "size": 4969
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "sha256": "b16e32aa3528c0f8d26e27ad3b1680ebb4809ad4dc5ddec3de076c4544589fbc",
+      "size": 14699
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/atomic_unit.v",
+      "sha256": "39437a843023eb847887c837d0ad2477161647bca48e680f8567d209466bfe74",
+      "size": 9680
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/bcu.v",
+      "sha256": "16fa40808e6266336c4ed71152a8ca54f836eb5ae42103d6e3e970cbc2d9c370",
+      "size": 3931
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/bpu.v",
+      "sha256": "7d80a9afca91b959a2174315942945812c01d1079368382894dcbb18c35cd32d",
+      "size": 15603
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/clint.v",
+      "sha256": "52f3abe297977c5029e2e28abeb8b32ac94bbde1c05d3da93d809e3a551b9a20",
+      "size": 4845
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/core_top.v",
+      "sha256": "eae5c54873d5fc4ec8acbd974a0955d73d3442d612b933965aeaf2c3744471c4",
+      "size": 31022
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/dcache.v",
+      "sha256": "46ff11f704bb6dd0730254651c6b0a2a260eb1d57d8e6c118240da8febd7a18e",
+      "size": 24664
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/decode.v",
+      "sha256": "596d5057749c032efcedd452f504d2d4c205e92fd8927fb1d6dc32a65ddb28fa",
+      "size": 27671
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/distri_ram.v",
+      "sha256": "347d27bf4b001f691dc7dbd6118dbea170e93c3088c2c1bb5d4edaa131a4843d",
+      "size": 3405
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/execute.v",
+      "sha256": "99588f24dbfda6255efdafa72b4a44987486cf87addb46182be10467a386e6a6",
+      "size": 12857
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/fetch.v",
+      "sha256": "46e1193c7dd5f94df9f43cb3c2dd8f13f56a53d2944b14b04b5ca553932e277e",
+      "size": 6224
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/forwarding_unit.v",
+      "sha256": "cba266d15162dc4870c95c182304260d8177759278cc1687680eae2fb97d2847",
+      "size": 6356
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/icache.v",
+      "sha256": "68f2c958fe80f1b450e2d93dbf74daade759343938f25d6b4da3965c3a962659",
+      "size": 12658
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/memory.v",
+      "sha256": "471e52380a6dbf985d1753a4e6b761d41746e863cd5d2f38a5c498a779a57491",
+      "size": 7579
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/muldiv.v",
+      "sha256": "5a264217c075e1c1d3ead4dac1981188469a760698865c986c18892d484ad84f",
+      "size": 10681
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/pipeline_control.v",
+      "sha256": "27702fcc0d4c631daab7ef80e870d5bf0a1ab240f9bec33ab1112f828e2d6aa7",
+      "size": 4576
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/program_counter.v",
+      "sha256": "eb86dae47cdacbb2df5ab803172e9bb42ad186d685fdd89f9c9dc2b3c4e3f82c",
+      "size": 6418
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/reg_file.v",
+      "sha256": "d22af205d85b16e0f9df31535fea935e4c3d568ed4fbad56afd0eb020610bb58",
+      "size": 5765
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/sram_dp.v",
+      "sha256": "16275df424a8da1778a8dacebd5d4b1d89576d5ec30dec09e9ecad5105a35a3c",
+      "size": 5005
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/sram.v",
+      "sha256": "fff7d77d78f744bcdc038f402a3f180c398bd2a983117d23afbe714d2cf35d96",
+      "size": 3551
+    },
+    {
+      "relative": "hw/ip_repo/aquila/hdl/core_rtl/writeback.v",
+      "sha256": "ae75b690619d5bc947a28a9c06b0e993d58b191691eb0301fdef40a9332051e3",
+      "size": 9310
+    }
+  ],
+  "include_dirs": [
+    "hw/ip_repo/aquila/hdl",
+    "hw/ip_repo/aquila/hdl/core_rtl"
+  ],
+  "top": "aquila_top",
+  "preflight_mem_available_bytes": 15046426624,
+  "preflight_tmp_free_bytes": 8211243008,
+  "patched_top_sha256": "b758c16bfcd84c9dbaddf10564e04f5fe22bed6f9ad8fb27acc47e0afd2096d2",
+  "patch_stdout_sha256": "be921226e1d7006abc2248032ae8c25ada0839283a4d4642e7c6aae3b941cb42",
+  "patch_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "argv": [
+    "/usr/bin/verilator",
+    "--json-only",
+    "--json-only-output",
+    "/tmp/p2a-aquila-json-observation-d3aee13/aquila_top.json",
+    "--json-only-meta-output",
+    "/tmp/p2a-aquila-json-observation-d3aee13/aquila_top.meta.json",
+    "--top-module",
+    "aquila_top",
+    "-DSIMULATION",
+    "-Wno-fatal",
+    "-I/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl",
+    "-I/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/aquila.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/aquila_M_IMEM_PORT.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/aquila_M_DMEM_PORT.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/aquila_config.vh",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/csr_file.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/alu.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/atomic_unit.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/bcu.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/bpu.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/clint.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/core_top.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/dcache.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/decode.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/distri_ram.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/execute.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/fetch.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/forwarding_unit.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/icache.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/memory.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/muldiv.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/pipeline_control.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/program_counter.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/reg_file.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/sram_dp.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/sram.v",
+    "/tmp/p2a-aquila-json-observation-d3aee13/source/hw/ip_repo/aquila/hdl/core_rtl/writeback.v"
+  ],
+  "returncode": 0,
+  "elapsed_seconds": 0.09,
+  "stdout_sha256": "5a8da0c8a2b09d2b4726bf1d0e9240b9f818d0cf813d5a40c3af886dd3b543b8",
+  "stderr_sha256": "079df80d131e81c0203a696c1508169f5a9c58a5b4aab824baa48881c8bba76d",
+  "netlist_exists": true,
+  "meta_exists": true,
+  "tool_version": "Verilator 5.054 2026-11-01 rev v5.054",
+  "tool_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+  "raw_files": {
+    "aquila_top.json": {
+      "size": 2051573,
+      "sha256": "022b84a632ecb90da8094638f0edc8b455bca8bd5318df782190a7a319213149"
+    },
+    "aquila_top.meta.json": {
+      "size": 402832,
+      "sha256": "cb5cb25bf74fbc8e185b09ccf1ab118bc4a40462e5475d9e0c665164e19d773b"
+    },
+    "verilator.stdout": {
+      "size": 289,
+      "sha256": "5a8da0c8a2b09d2b4726bf1d0e9240b9f818d0cf813d5a40c3af886dd3b543b8"
+    },
+    "verilator.stderr": {
+      "size": 16171,
+      "sha256": "079df80d131e81c0203a696c1508169f5a9c58a5b4aab824baa48881c8bba76d"
+    },
+    "verilator.time": {
+      "size": 3528,
+      "sha256": "1aef2e61fcea8b52964859f5e61728650c572c690800c13cd6a055d8986335c2"
+    },
+    "patch.stdout": {
+      "size": 58,
+      "sha256": "be921226e1d7006abc2248032ae8c25ada0839283a4d4642e7c6aae3b941cb42"
+    },
+    "patch.stderr": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "warning_count": 31,
+  "top_source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+  "top_ports": [
+    {
+      "name": "clk_i",
+      "direction": "INPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 73
+    },
+    {
+      "name": "rst_i",
+      "direction": "INPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 74
+    },
+    {
+      "name": "base_addr_i",
+      "direction": "INPUT",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 77
+    },
+    {
+      "name": "M_IMEM_strobe_o",
+      "direction": "OUTPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 80
+    },
+    {
+      "name": "M_IMEM_addr_o",
+      "direction": "OUTPUT",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 81
+    },
+    {
+      "name": "M_IMEM_done_i",
+      "direction": "INPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 82
+    },
+    {
+      "name": "M_IMEM_data_i",
+      "direction": "INPUT",
+      "width": 256,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 83
+    },
+    {
+      "name": "M_DMEM_strobe_o",
+      "direction": "OUTPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 86
+    },
+    {
+      "name": "M_DMEM_addr_o",
+      "direction": "OUTPUT",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 87
+    },
+    {
+      "name": "M_DMEM_rw_o",
+      "direction": "OUTPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 88
+    },
+    {
+      "name": "M_DMEM_data_o",
+      "direction": "OUTPUT",
+      "width": 256,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 89
+    },
+    {
+      "name": "M_DMEM_done_i",
+      "direction": "INPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 90
+    },
+    {
+      "name": "M_DMEM_data_i",
+      "direction": "INPUT",
+      "width": 256,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 91
+    },
+    {
+      "name": "M_DEVICE_strobe_o",
+      "direction": "OUTPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 94
+    },
+    {
+      "name": "M_DEVICE_addr_o",
+      "direction": "OUTPUT",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 95
+    },
+    {
+      "name": "M_DEVICE_rw_o",
+      "direction": "OUTPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 96
+    },
+    {
+      "name": "M_DEVICE_byte_enable_o",
+      "direction": "OUTPUT",
+      "width": 4,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 97
+    },
+    {
+      "name": "M_DEVICE_data_o",
+      "direction": "OUTPUT",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 98
+    },
+    {
+      "name": "M_DEVICE_data_ready_i",
+      "direction": "INPUT",
+      "width": 1,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 99
+    },
+    {
+      "name": "M_DEVICE_data_i",
+      "direction": "INPUT",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 100
+    },
+    {
+      "name": "sim_data_sel_o",
+      "direction": "OUTPUT",
+      "width": 4,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 102
+    }
+  ],
+  "top_parameters": [
+    {
+      "name": "HART_ID",
+      "direction": "NONE",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 68,
+      "type": "integer",
+      "resolved_literal": "32'sh0"
+    },
+    {
+      "name": "XLEN",
+      "direction": "NONE",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 69,
+      "type": "integer",
+      "resolved_literal": "32'sh20"
+    },
+    {
+      "name": "CLSIZE",
+      "direction": "NONE",
+      "width": 32,
+      "source_relative": "hw/ip_repo/aquila/hdl/core_rtl/aquila_top.v",
+      "line": 70,
+      "type": "integer",
+      "resolved_literal": "32'sh100"
+    }
+  ],
+  "selected_child": {
+    "name": "RISCV_CORE0",
+    "module": "core_top",
+    "line": 264
+  },
+  "peak_rss_kib": 23612,
+  "private_root_file_bytes": 2815882
+}
