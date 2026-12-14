@@ -28,6 +28,8 @@ def admit_ahb_single_observation(
     if (detected.status, detected.protocol, detected.profile) != (
             'identified', 'ahb-lite', 'ahblite-master32'):
         return reject(f'Selected AHB protocol is {detected.status}: {detected.reason}')
+    if isinstance(observation, SvPortEvidence) and observation.resolved_parameters is None:
+        return reject('Selected AHB SV top has no resolved parameter evidence.')
     spec = observation.interface
     if spec is None or len(spec.ports) != len(AHB_SINGLE_PORTS):
         return reject('Selected AHB top requires exactly 13 observed CPU ports.')

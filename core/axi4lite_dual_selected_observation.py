@@ -31,6 +31,8 @@ def admit_axi4lite_dual_observation(
     if (detected.status, detected.protocol, detected.profile) != (
             'identified', 'axi4-lite', 'axi4lite-master32'):
         return reject(f'Selected AXI4-Lite core protocol is {detected.status}: {detected.reason}')
+    if isinstance(observation, SvPortEvidence) and observation.resolved_parameters is None:
+        return reject('Selected AXI4-Lite Dual SV top has no resolved parameter evidence.')
     spec = observation.interface
     if spec is None or len(spec.ports) != len(_EXPECTED):
         return reject('Selected AXI4-Lite Dual top requires exactly 40 observed CPU ports.')

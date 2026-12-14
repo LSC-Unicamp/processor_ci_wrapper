@@ -80,6 +80,8 @@ def admit_selected_simple_axi4_dual(
     detected = detect_selected_simple_axi4_dual(observation)
     if detected.status != 'identified':
         return reject(detected.reason)
+    if isinstance(observation, SvPortEvidence) and observation.resolved_parameters is None:
+        return reject('Selected simple AXI4 Dual SV top has no resolved parameter evidence.')
     actual = {port.name for port in observation.interface.ports}
     primary = tuple(sorted(name for name in actual if name not in ('clk_i', 'rst_ni')
                            and not name.casefold().startswith('data_axi_')))

@@ -29,6 +29,7 @@ def _evidence(source: Path) -> PortEvidence:
         InterfaceSpec('interface-spec/v1', 'unclassified', ports),
         ('verilator', '--top-module', 'fixture_core', str(source)),
         ((str(source), hashlib.sha256(source.read_bytes()).hexdigest()),),
+        (),
     )
 
 

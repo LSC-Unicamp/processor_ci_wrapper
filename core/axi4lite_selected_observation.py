@@ -34,6 +34,8 @@ def admit_axi4lite_single_observation(
     if (detected.status, detected.protocol, detected.profile) != (
             'identified', 'axi4-lite', 'axi4lite-master32'):
         return reject(f'Selected AXI4-Lite protocol is {detected.status}: {detected.reason}')
+    if isinstance(observation, SvPortEvidence) and observation.resolved_parameters is None:
+        return reject('Selected AXI4-Lite SV top has no resolved parameter evidence.')
     spec = observation.interface
     if spec is None or len(spec.ports) != len(_EXPECTED):
         return reject('Selected AXI4-Lite top requires exactly 21 observed CPU ports.')

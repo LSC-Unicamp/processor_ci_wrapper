@@ -79,6 +79,8 @@ def admit_selected_simple_axi4(
     detected = detect_selected_simple_axi4(observation)
     if detected.status != 'identified':
         return reject(detected.reason)
+    if isinstance(observation, SvPortEvidence) and observation.resolved_parameters is None:
+        return reject('Selected simple AXI4 SV top has no resolved parameter evidence.')
     actual = {port.name for port in observation.interface.ports}
     groups = {'clock': ('clk_i',), 'reset': ('rst_ni',),
               'unified': tuple(sorted(actual - {'clk_i', 'rst_ni'}))}
