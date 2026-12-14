@@ -1033,6 +1033,18 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    if decoupled_write_opt_in:
+        selected_is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+        selected_interface = (config_data.get('interface') if selected_is_vhdl or
+                              'interface_sv' not in config_data else config_data.get('interface_sv'))
+        if (selected_interface.get('memory_interface') == 'Single' and
+                selected_interface.get('axi4lite_capability_profile') == 'lite32-serial-okay-cancel-v1'):
+            from core.axi4lite_selected_observation import observe_selected_axi4lite_single
+            axi4lite_admission = observe_selected_axi4lite_single(
+                config_data, Path(processor_path), is_vhdl=selected_is_vhdl)
+            if axi4lite_admission.status != 'admitted':
+                raise ValueError('AXI4-Lite Single selected-top admission failed: '
+                                 + axi4lite_admission.reason)
     accepted_handshake_opt_in = _preflight_accepted_handshake_opt_in(
         config_data, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None

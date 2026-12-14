@@ -1,8 +1,10 @@
 """Finite public AXI4-Lite selected-profile preflight; old opt-in stays compatible."""
 
 import pytest
+from unittest import mock
 
 from main import _preflight_decoupled_write_opt_in
+from core.observed_protocol import SelectedInterfaceAdmission
 from test_p4a_axi4lite_public_sv_core_optin import _reject, _run
 
 
@@ -94,7 +96,12 @@ def test_public_route_profile_preserves_selected_wrapper_bytes(tmp_path):
         'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
         'decoupled_write_opt_in': True,
     })
-    profiled = _run(tmp_path / 'profiled', config()['interface'])
+    # This byte-comparison fixture has a one-port mocked core. The separate
+    # selected-top test observes a complete 21-port core with real tools.
+    with mock.patch('core.axi4lite_selected_observation.observe_selected_axi4lite_single',
+                    return_value=SelectedInterfaceAdmission(
+                        'admitted', 'byte-comparison control', 'axi4-lite', None)):
+        profiled = _run(tmp_path / 'profiled', config()['interface'])
     assert old == profiled
     assert profiled.count(b'.DECOUPLED_WRITE_OPT_IN (1)') == 1
 
