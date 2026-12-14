@@ -76,3 +76,12 @@ The later [selected Single clause-2 audit](p4b-six-single-clause2-machine-settin
 adds source-pinned no-clear harness reset and direct wrapper-clock/no-enable
 facts for those six routes, and narrows the remaining clause-2 blockers.
 The table above records the earlier receipt state.
+
+The owner subsequently chose to keep P4-B Open until unknown machine
+settings are source-backed and exercised. The selected simple AXI4 SV
+[startup refresh](p2-eight-route-current-pin-audit-2026-12-14.md) supersedes
+the SV bench hash in that historical table with
+`33067c66b333d684db09a1dd72ef119c8f7e11d1818b7a9a836f3c9a5fa812ff`.
+Its public two-promotion repeat passed after two reset-low rising edges and
+no request or ACK during reset. Source, adapter and candidate pins stayed
+unchanged; the other seven route types retain their recorded bytes.

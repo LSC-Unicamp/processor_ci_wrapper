@@ -1,6 +1,7 @@
 
 module tb;
   logic clk = 0, rst_n = 0;
+  int reset_edges = 0;
   logic core_cyc, core_stb, core_we, core_ack = 0;
   logic [3:0] core_sel;
   logic [31:0] core_addr, core_data_out, core_data_in = 0;
@@ -144,8 +145,16 @@ module tb;
     ack_issued = 0;
   end
 
+  always @(posedge clk) if (!rst_n) begin
+    reset_edges++;
+    if (reset_edges > 1 && (core_cyc || core_stb || core_ack))
+      $fatal(1, "selected startup issued request or ACK during reset");
+  end
+
   initial begin
-    #2 rst_n = 1;
+    repeat (2) begin #5 clk = 1; #5 clk = 0; end
+    if (reset_edges != 2) $fatal(1, "selected startup missed reset edges");
+    rst_n = 1;
     repeat (55) begin
       #5 clk = 1;
       #5 clk = 0;

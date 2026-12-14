@@ -259,7 +259,9 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
     assert receipt.cpu_reset_polarity == 'active_low'
     assert receipt.memory_reset == 'none'
     assert receipt.clock_enable == 'direct_sys_clk_no_enable'
-    assert receipt.startup_sequence == 'unknown'
+    assert receipt.startup_sequence == (
+        'rst_n_low_2_rising_edges_then_release'
+        if family == 'simple_axi4_single' and not is_vhdl else 'unknown')
     with pytest.raises(ValueError, match='P4-B'):
         admit_single_adapter_profile(**(inputs | {'profile_id': name.replace('32', '64')}))
     with pytest.raises(ValueError, match='P4-B'):

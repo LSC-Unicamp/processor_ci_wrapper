@@ -39,3 +39,15 @@ receipts check the added named Single guard parameter. Focused P4-B
 current-pin receipt controls passed for the two AXI4-Lite Single cases.
 Neither the original audit nor older source-pinned P2 receipts were
 rewritten. No ninth route or broader P4 protocol certificate follows.
+
+## Dated simple AXI4 SV startup addendum — 2026-12-14
+
+The selected simple AXI4 SV bench originally released reset before its first
+clock edge. The current bench SHA-256 is
+`33067c66b333d684db09a1dd72ef119c8f7e11d1818b7a9a836f3c9a5fa812ff`:
+it now requires two reset-low rising edges, no request or ACK during the
+second edge, and then releases reset. The directly implicated public P2-C
+case passed two real promotions and source-drift preservation in 10.47 s.
+Source, adapter and promoted candidate SHA-256 remained unchanged. The
+earlier SV bench hash `ab54323e…42c5660` in the table is historical for
+these startup bytes; the other seven route types are unchanged.

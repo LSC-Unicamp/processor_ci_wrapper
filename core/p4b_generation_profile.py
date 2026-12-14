@@ -293,5 +293,7 @@ def admit_single_adapter_profile(
             harness_write_mask='byte_select', memory_clock_edge='falling',
             cpu_reset_polarity='active_low', memory_reset='none',
             clock_enable='direct_sys_clk_no_enable',
+            startup_sequence=('rst_n_low_2_rising_edges_then_release'
+                              if not is_vhdl else 'unknown'),
         )
     return receipt

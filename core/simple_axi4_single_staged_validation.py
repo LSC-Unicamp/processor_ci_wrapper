@@ -17,7 +17,7 @@ _FIXTURES = {
         'source': '3dd2ee076b57851b3a9d953cad086d22f5fbc275879f8b01c02eeb62dc68b186',
         'candidate': 'c642710b30227bfeb691f542cd7cc04e8b7aa10d8434015f9c8d6e78e14377ee',
         'bench': _ROOT / 'core/fixtures/p2c_simple_axi4_single_tb.sv',
-        'bench_sha': 'ab54323eb9c4124758dad4360f5a15b8ae26278ad05032487cdb51cd242c5660',
+        'bench_sha': '33067c66b333d684db09a1dd72ef119c8f7e11d1818b7a9a836f3c9a5fa812ff',
         'adapter': _ROOT / 'internal/axi4_to_wishbone.sv',
         'adapter_sha': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
         'tool': Path('/usr/bin/verilator'),

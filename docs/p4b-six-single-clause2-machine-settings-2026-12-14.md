@@ -101,6 +101,18 @@ pending-request cancellation or memory contents after reset during traffic.
 The Vex system byte order, physical CPU backing and harness base remain
 unknown. No new HDL run was needed for these unchanged, source-pinned bytes.
 
+**Simple AXI4 SV startup correction, 2026-12-14:** the earlier selected SV
+bench released `rst_n` before the first clock edge, so it did not exercise
+synchronous startup reset. The current pinned bench holds reset through two
+rising edges, fails if a request or ACK appears during the second, and then
+runs the unchanged masked write/readback program. Its two-promotion public
+P2-C repeat and source-drift control passed on the new bench SHA-256
+`33067c66b333d684db09a1dd72ef119c8f7e11d1818b7a9a836f3c9a5fa812ff`.
+The SV opt-in P4-B receipt now states that exercised initial startup;
+the VHDL receipt retains `unknown` startup and neither language gains a
+mid-transaction reset claim. The source, adapter, candidate and approved
+route type are unchanged. P4-B remains Open.
+
 `python3 -m pytest -q tests/test_p4b_pico_generation_profile.py` passed
 13 focused pure cases. Python syntax and `git diff --check` passed. No HDL
 run was needed for these receipt and preflight facts.
