@@ -955,6 +955,12 @@ def generate_instance(
     lines.append(');')
 
     instance_code = '\n'.join(lines)
+    if axi4_core_feedback and not second_memory:
+        from core.simple_axi4_sv_single_operations import (
+            admit_selected_simple_axi4_sv_single_operations,
+        )
+        admit_selected_simple_axi4_sv_single_operations(
+            instance_code, AXI4_SV_FORWARD_WIDTHS, AXI4_CORE_FEEDBACK_WIDTHS)
     if axi4lite_core_feedback and not second_memory:
         from core.axi4lite_sv_core_operations import admit_selected_axi4lite_sv_core_operations
         admit_selected_axi4lite_sv_core_operations(
