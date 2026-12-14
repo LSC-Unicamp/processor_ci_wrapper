@@ -22,6 +22,12 @@ correct binding or protocol result.
 | M2 | Its six original bullets map to P2-B (versioned typed plans), P2-A/B (direction, width, role and explicit unsupported/ambiguous mappings), P2-A/P4-B (actual external role topology without assuming physical RAM count), and P2-C (immutable inputs, isolated candidate, reproducible validated promotion). All three P2 gates and the required selected P4-A/B contracts are closed for these eight routes. |
 | WRAP-01 | Its frozen map is P1-A/B/C/D plus P2-A/B. The selected protocol monitoring, memory response, directed validation, strict/per-case reports, source observations and generated binding checks are closed at their recorded finite profiles. The original distinction between bus-interface roles and physical memory organization remains explicit; authored nulls are neither silently driven nor treated as typed identity bindings. |
 
+The P1-C T01–T08 workload matrix is the selected PicoRV32 profile; T09 is
+the selected NEORV32 split-image fixture. This WRAP-01 decision retains those
+exact P1-C boundaries. It does not claim that all eight generated route types
+ran the whole directed workload matrix. Their separate P2 and P4 receipts
+establish the selected generated binding and bus behavior.
+
 This closure does not certify callable legacy/model paths, unprofiled AXI4-Lite,
 named AXI Dual, AHB Dual, full burst AXI4, arbitrary cores or Custom/native
 VHDL routes. F03x, T02x and NEORV32 source observations, explicit nulls,
