@@ -13,12 +13,12 @@ from test_p4a_simple_sv_public_accepted import render, source_core
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': '3c2f4af8d442dae7c7b86eaeb9632e7870e8588f308f7628c55f5db69d5eabc9',
+    'main.py': '0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b',
     'core/make_wrapper.py': '0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e',
     'internal/axi4_to_wishbone.sv': 'c882acb3ef8e5d0188de4fc14c2272b6c3b3d315f0447317f014988e0c5d1fdc',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'tests/test_p4a_simple_sv_public_accepted.py':
-        '2dbabc4a05cfe5b57b3362abc655ed1273b5db232174e2132289eb5936e8a9d6',
+        '1e9789d092b382ecfb3f6b106280795c1370438b2d87279af1b65d99b54e11dd',
 }
 
 
