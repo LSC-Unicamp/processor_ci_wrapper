@@ -70,3 +70,14 @@ apply only to its original fixture bytes. This addendum preserves the eight
 route types and the P2 closure decision's finite scope.
 
 **Selected Vex Dual program replacement, 2026-12-14.** The [split-image requalification](p4b-vex-selected-split-image-requalification-2026-12-14.md) keeps the same Vex source, 27-port observed plan, public Dual SIMULATION route and generated candidate SHA while changing the fixed validation program and endpoint cache-rearm source. Two real validated public promotions reproduced the candidate and the exact same-address instruction/data split-image verdict; direct classic rearm and focused failure controls passed. Earlier two-data-beat program receipts remain historical for their bench/endpoint bytes. P2-A/B/C stay Closed for this exact requalified route; P4-A/B retain their separate gate limits.
+
+**Selected simple AXI4 Single alignment correction, 2026-12-14.** The
+[selected guard checkpoint](p4a-simple-axi4-single-alignment-guard-2026-12-14.md)
+changes only the named SV/VHDL Single adapter selection and generated
+candidate bytes. Its current public P2-C test again passed two validated
+promotions and source-drift preservation per language at candidate SHA-256
+`8637de6afdf17bbfc21f9e138caba6a4fa1a7ae52e5a578ad7312aff81fe2dcf`
+(SV) and
+`880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60`
+(VHDL). The earlier simple AXI4 candidate hashes in this document and its
+linked receipts remain historical. The certified route types are unchanged.
