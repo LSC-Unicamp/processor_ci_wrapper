@@ -5,6 +5,9 @@ executes the complete Discover Wrapper stage against the pinned overlay and
 matches both normalized final argv lists and outcome to the earlier flat job.
 Its frozen historical final-job equality remains unavailable, and CFG-02
 remains Open for the other cases documented there.
+The [global consumer boundary review](cfg02-global-boundary-review-2026-12-14.md)
+records the still-unavailable Inspector, NTV and Perf final jobs and the
+remaining Wrapper dispositions without changing the original gate.
 
 `main.py --validate --neutral-core-config CORE.json` now selects the existing
 shared `EffectiveJob` resolver directly. The earlier
