@@ -1445,6 +1445,9 @@ def generate_instance_vhdl(
     if t02x_readonly_instruction_opt_in:
         from core.t02x_typed_operations import admit_selected_t02x_pure_operations
         admit_selected_t02x_pure_operations(instance_code, '\n'.join(assign_list))
+    if neorv32_record_binding_opt_in:
+        from core.neorv32_scalar_operations import admit_rendered_scalar_operations
+        admit_rendered_scalar_operations(instance_code)
 
     return (
         instance_code,
