@@ -67,9 +67,32 @@ def _bench() -> str:
     assert 'vexriscv_wb_word30_endpoint #(' not in text
     assert text.count('  initial begin\n') == 1
     assert text.count('        $finish;\n') == 1
-    text = text.replace('  initial begin\n', '  initial begin : run_test\n', 1)
-    text = text.replace('        $finish;\n',
-                        '        $finish;\n        disable run_test;\n', 1)
+    text = text.split('  initial begin\n', 1)[0] + """  initial begin
+    bit completed = 0;
+    repeat (8) tick();
+    reset = 0;
+    repeat (500) begin
+      tick();
+      if (execution_markers >= 1 && cpu_i_responses >= 8) begin
+        completed = 1;
+        break;
+      end
+    end
+    if (!completed || i_sink_requests < 8 || i_sink_responses < 8 ||
+        cpu_i_responses < 8 || core_err || data_mem_err)
+      $fatal(1, "cache-line/execute incomplete within 500 cycles; i_req=%0d i_ack=%0d cpu_ack=%0d execute=%0d d_req=%0d",
+             i_sink_requests, i_sink_responses, cpu_i_responses,
+             execution_markers, d_sink_requests);
+    $display("VEX_CACHE_LINE_PASS i_req=%0d i_sink_ack=%0d cpu_ack=%0d execute=%0d d_req=%0d d_ack=%0d",
+             i_sink_requests, i_sink_responses, cpu_i_responses,
+             execution_markers, d_sink_requests, d_sink_responses);
+    $finish;
+  end
+endmodule
+"""
+    assert text.count('if (!completed ||') == 1
+    assert text.count('$fatal(1, "cache-line/execute incomplete') == 1
+    assert text.index('if (!completed ||') < text.index('VEX_CACHE_LINE_PASS')
     return text.replace('cpu.lastStage', 'dut.Processor.lastStage')
 
 
