@@ -1,5 +1,9 @@
 # Phase 2 finite-profile closure decision — 2026-12-14
 
+The later [full declared-route review](p2-current-tip-route-closure-2026-12-14.md)
+closes P2-A, P2-B and parent Phase 2 for the eight exact certified public
+profiles. The open-parent wording below is this decision's historical state.
+
 The later [Single-profile P2-C decision](p2c-three-single-public-closure-2026-12-14.md)
 closes the AHB-Lite, AXI4-Lite and simple AXI4 Single P2-C gaps listed
 below for their six exact SV/VHDL fixtures. The table remains the historical

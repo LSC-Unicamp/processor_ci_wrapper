@@ -1,5 +1,9 @@
 # P2-C validated public Single profiles — 2026-12-14
 
+The later [declared-route review](p2-current-tip-route-closure-2026-12-14.md)
+closes parent Phase 2 for the eight exact certified profiles. The open-parent
+wording below records the status when this P2-C decision was made.
+
 **Decision:** the unchanged P2-C acceptance clauses are met for the exact
 source-pinned AHB-Lite Single, AXI4-Lite Single and simple AXI4 Single public
 fixtures in both SV and VHDL. These six selections join the earlier PicoRV32

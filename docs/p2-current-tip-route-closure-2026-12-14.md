@@ -1,0 +1,55 @@
+# Phase 2 declared-route closure review — 2026-12-14
+
+**Decision:** P2-A, P2-B, P2-C and parent Wrapper Phase 2 are closed for the
+eight exact selected public profiles below. This applies the existing three
+clauses of each gate in the [fixed ledger](active-phase0-1-2-4-freeze-ledger.md)
+to a finite declared support set. It does not certify arbitrary cores, default
+model generation, or every callable compatibility route. The frozen checklist,
+gate IDs, denominator and acceptance clauses are unchanged. M2 and P4 retain
+their separate open contracts.
+
+| Certified public selection | P2-A observation and P2-B binding | P2-C validated public promotion |
+| --- | --- | --- |
+| PicoRV32 SV Wishbone Single | [Pinned top and resolved parameter evidence](p2-frozen-finite-profile-closure-2026-12-14.md) and checked direct endpoint plan. The source is one selected file with no consumed includes. | [Two staged public jobs](p2c-pico-staged-repeat-2026-12-14.md), candidate and input digests, smoke verdict and failure preservation. A current-tip rerun passed with two identical candidate digests `ca6e1c13c2d981184f3708aaa09d7ccac533aec52c53c8b2621a212da86942b7`. This verdict is signature smoke; the separate generated-wrapper delayed-response check has its own bounded receipt. |
+| VexRiscv SV Wishbone Dual, SIMULATION | [Original-top source roles](p2a-vexriscv-finite-observation-decision-2026-12-14.md), checked 27-port CPU/two-endpoint plan and [strict selected binding](p2b-vexriscv-strict-selected-binding-2026-12-14.md). Requires the pinned generated source, explicit error-free independent sinks and named quiescence inputs. | [Two public response-aware staged jobs](p2c-vex-validated-public-promotion-2026-12-14.md) produced identical candidate/verdict, and a rejected verdict preserved known-good output. A separately run exact CLI route produced the same candidate digest. |
+| AHB-Lite Single, SV and VHDL | [Selected top/role observation](p2a-public-ahb-selected-observation-checkpoint-2026-12-14.md), [SV/VHDL generated binding](p2b-ahb-single-selected-binding-2026-12-14.md), exact `ahb32-nonseq-single-okay-v1` capability. | [Two public staged jobs per language](p2c-ahb-single-public-promotion-2026-12-14.md) with delayed response verdict and selected-source mutation preservation. |
+| AXI4-Lite Single, SV and VHDL | [Fresh 21-port observation](p2a-axi4lite-selected-single-observation-2026-12-14.md), checked CPU/adapter receipts, exact `lite32-serial-okay-cancel-v1` capability and true opt-in. | [Two public staged jobs per language](p2c-axi4lite-single-public-promotion-2026-12-14.md) with delayed write/read verdict and selected-source mutation preservation. |
+| Simple AXI4 Single, SV and VHDL | [Selected top observation](p2a-simple-axi4-selected-observation-2026-12-14.md), checked CPU/adapter receipts, exact `simple32-id4-onebeat-okay-v1` capability and true opt-in. The capability is a one-beat subset. | [Two public staged jobs per language](p2c-simple-axi4-single-public-promotion-2026-12-14.md) with independent delayed write/read verdict and selected-source mutation preservation. |
+
+The [six Single-profile decision](p2c-three-single-public-closure-2026-12-14.md)
+records each language's candidate SHA-256 and the unchanged P2-C clause
+mapping. The [earlier Pico/Vex decision](p2-frozen-finite-profile-closure-2026-12-14.md)
+records their exact parameter, role, endpoint and promotion boundaries.
+Those historical documents retain their earlier open-parent wording as a
+record of the state before this full route review.
+
+## Remaining public routes
+
+| Route | Current disposition |
+| --- | --- |
+| Named AXI4-Lite and simple AXI4 Dual, SV/VHDL | Unsupported for Phase 2 certification. The [202-config/source-role decision](p2-frozen-finite-profile-closure-2026-12-14.md) found no selected matching real CPU and no proved instruction origin for the primary AXI endpoint. Synthetic mapping/adapter receipts cannot supply that role. Existing commands remain callable for compatibility, without a P2 certificate. |
+| AHB-Lite Dual | Unsupported: no admitted selected Dual source-role/capability profile or validated public promotion. |
+| Full AXI4 with burst/LAST | Unsupported by the simple one-beat capability. Its adapter lacks the full descriptor/last-beat contract. |
+| F03x and T02x Custom/Dual VHDL; NEORV32 native VHDL | Historical custom compatibility selections. Their exact source/typed-map and bounded execution receipts remain valid, including the selected F03x repeat, but there is no matching complete P2-C validated public repeat for all three. The [P0-B electrical classification](p0b-electrical-compatibility-decision-2026-12-13.md) already treats historical Custom/Dual VHDL inputs as compatibility, with unknown electrical properties. No general custom or native bridge is certified here. |
+| Ibex/CV32E40S overlay, Aquila observation and other model or legacy generation | Existing compatibility or observation-only paths. Signature smoke, source observation or model output cannot substitute for an exact checked connection plan and validated repeat. |
+| Unprofiled AXI4-Lite true; omitted/false AXI options | [Compatibility unqualified](p2b-public-compatibility-classification-2026-12-14.md). Named receipts run only for the selected capability; omitted/false preserve legacy bytes. Unprofiled simple AXI4 true is rejected before staging. |
+
+The support boundary is selected by the existing exact profile options and
+receipts: Pico's `typed_sv_direct_validate`, Vex's strict selected binding and
+`vexriscv_dual_validate`, or the named Single capability with
+`selected_adapter_validate`. A call that omits the qualifying selection may
+still work as a compatibility command, but receives no Phase 2 certificate.
+No default, legacy command, wrapper output or production source was changed
+by this review. P4 protocol timing, reset, masks, electrical and memory
+topology remain outside this Phase 2 decision. A wrapper can still be wrong
+on a P4 behavior even when its selected P2 interface and promotion pass.
+
+## Review check
+
+At Wrapper `eb61996`, the resource-gated Pico public repeat passed `1/1`
+focused pytest case, containing two serial staged jobs; the saved local
+report recorded identical source, config, plan, candidate, verdict and
+normalized tool commands. The current-tip Vex repeat passed `1/1` focused
+case. The six Single public repeat receipts were already accepted and were
+reviewed from their pinned records; this source-only closure review did not
+repeat those HDL builds. The working tree was clean before the decision.
