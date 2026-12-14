@@ -31,27 +31,35 @@ contracts.
    before staging under that flag. This is P2-B evidence, not a new validator.
    A global P2-B claim remains open while unprofiled public routes are
    selectable without that flag.
-2. **Choose and pin a real Dual CPU bridge candidate.** The existing 202-core
-   survey found no direct AXI Dual source. VexRiscv has the smaller observed
-   transport conversion: separate source-traced instruction/data Wishbone
-   masters with 30-bit word addresses, 32-bit data, CTI/BTE/ERR. Aquila's
-   native cache-line path is 256 bits and needs line assembly plus device and
-   atomic policy. Start with a VexRiscv source-pinned bridge contract. Specify
+2. **Choose and pin a real Dual CPU route.** The existing 202-core survey
+   found no direct AXI Dual source. VexRiscv has separate source-traced
+   instruction/data Wishbone masters with 30-bit word addresses, 32-bit
+   data, CTI/BTE/ERR. Aquila's native cache-line path is 256 bits and needs
+   line assembly plus device and atomic policy. Start with a VexRiscv
+   **direct Wishbone Dual** contract: the existing AXI-to-Wishbone adapter
+   already outputs Wishbone and is not an input bridge for VexRiscv. Specify
    word-to-byte conversion, linear burst beat handling, error propagation,
-   reset, backpressure and which traffic is explicitly unsupported. A source
-   assumption is not an implementation or a P2-A role receipt.
-3. **Implement the finite VexRiscv Dual bridge in isolated slices.** Keep the
+   reset, backpressure and explicitly unsupported traffic. This direct route
+   advances a real native Dual profile; it does not establish named AXI Dual
+   primary roles.
+3. **Implement the finite VexRiscv direct Dual binding in isolated slices.** Keep the
    original-top observation and protocol classifier as upstream pins. First
-   add a typed connection plan and exact instruction/data source-to-bridge
+   add a typed connection plan and exact instruction/data source-to-wrapper
    associations. Then implement each transport direction with independent
    sink tests for address/byte-enable conversion, delayed responses, CTI/BTE
-   and ERR. The bridge must fail closed on features it cannot preserve.
+   and ERR. The binding must fail closed on features it cannot preserve.
    Compile and run the *generated* wrapper with a source-pinned processor and
    independent memory responses. An architectural fetch and a data load/store
-   must reach the intended external ports. If this bridge cannot meet the
+   must reach the intended external ports. If this binding cannot meet the
    required burst/error contract, leave the profile unsupported and select a
    different real CPU; do not relabel the synthetic primary bus as instruction.
-4. **Admit public Dual roles only from that completed association.** Bind the
+4. **Resolve the separately supported named AXI Dual role gap.** A direct
+   VexRiscv Wishbone binding cannot qualify the named AXI4-Lite or simple
+   AXI4 Dual primary bus. Find or build a source-pinned real CPU AXI Dual
+   variant with explicit fetch and data origins, or explicitly revise the
+   declared certified support set while preserving old commands as
+   compatibility. The second route is a support-scope decision, not an
+   inference from adapter fixtures. For an AXI Dual variant, bind the
    real instruction and data request origins to the full observed primary and
    `DATA_` or `DATA_AXI_` port groups. Add a fail-closed role receipt before
    rendering in the named Dual admission, compare an authored `two_memory`
