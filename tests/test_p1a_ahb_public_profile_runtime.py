@@ -11,8 +11,8 @@ from test_p1a_ahb_public_profile import SV_CORE, VHDL_CORE, render
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': '94beee13550afee3562662e13074623b2f6c4b3da0b3347b41ef4632dbfeab2d',
-    'core/make_wrapper.py': 'b9590725df2bd0bb85d6253b2dc93ebb829c2e4201be38b5e11b3cf71e87b415',
+    'main.py': '92bf315ba1fc27187ac4ca9d8d3646e7ad80d8f8abb194d50f4679eafad7ac92',
+    'core/make_wrapper.py': 'ea9b8e7038e83ed7304e53639143d2468b92544fe933034875989d89477cef8d',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
