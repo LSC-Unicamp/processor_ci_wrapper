@@ -1442,6 +1442,9 @@ def generate_instance_vhdl(
 
     component_declarations = '' if named_library else '\n'.join(comp_lines)
     instance_code = '\n'.join(lines)
+    if t02x_readonly_instruction_opt_in:
+        from core.t02x_typed_operations import admit_selected_t02x_pure_operations
+        admit_selected_t02x_pure_operations(instance_code, '\n'.join(assign_list))
 
     return (
         instance_code,
