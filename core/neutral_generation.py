@@ -2,9 +2,37 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping
 
 from processor_ci_configuration_contracts import EffectiveJob
+
+
+# The selected Ibex run derived this ordered closure from the 58 authored
+# sources. Keep the reviewed result pinned without making Discover author it.
+_IBEX_PREPARED_SOURCE_DIGEST = (
+    'c4582deee14c2e0cc5fb1c2edff15cced03136209fee954667c156aa8b88e917'
+)
+
+
+def is_neutral_ibex_base_job(job: EffectiveJob) -> bool:
+    raw = job.raw
+    return (raw.get('config_key') == 'ibex' and
+            raw.get('frontend') == 'verilator' and
+            len(raw.get('rtl_files', [])) == 58)
+
+
+def check_neutral_ibex_prepared_sources(job: EffectiveJob,
+                                        files: list[str]) -> None:
+    """Bind the derived validation order to the reviewed Ibex build."""
+    if not is_neutral_ibex_base_job(job):
+        raise ValueError('prepared Ibex sources require the selected base job')
+    if (len(files) != 65 or len(set(files)) != 65 or
+            not set(job.raw['rtl_files']).issubset(files) or
+            hashlib.sha256(json.dumps(files, separators=(',', ':')).encode()).hexdigest()
+            != _IBEX_PREPARED_SOURCE_DIGEST):
+        raise ValueError('neutral Ibex prepared source closure differs from reviewed job')
 
 
 def admit_neutral_sv_generation(job: EffectiveJob, projection: dict,
@@ -46,7 +74,7 @@ def admit_neutral_sv_generation(job: EffectiveJob, projection: dict,
 
 def admit_neutral_ibex_overlay(job: EffectiveJob, projection: dict,
                                flat: dict, authored: Mapping) -> None:
-    """Admit the selected 58-base/65-final Ibex overlay source transition."""
+    """Admit either the reviewed explicit job or its prepared 58-file base."""
     raw = job.raw
     if (raw.get('consumer') != 'wrapper' or raw.get('stage') not in {'validation', 'wrapper_validation'} or
             raw.get('frontend') != 'verilator' or raw.get('config_key') != 'ibex' or
@@ -54,17 +82,24 @@ def admit_neutral_ibex_overlay(job: EffectiveJob, projection: dict,
             flat.get('patch') or flat.get('pre_script')):
         raise ValueError('neutral Ibex overlay identity differs from selected job')
     base = authored.get('source_sets', {}).get('files')
-    if (not isinstance(base, list) or base != flat.get('files') or
+    selected = list(raw['rtl_files'])
+    base_job = is_neutral_ibex_base_job(job)
+    if (not isinstance(base, list) or len(base) != 58 or base != flat.get('files') or
             not isinstance(flat.get('sim_files'), list) or
-            not set(flat['sim_files']).issubset(set(raw['rtl_files'])) or
-            not set(base).issubset(set(raw['rtl_files'])) or
-            len(raw['rtl_files']) != 65):
+            not set(flat['sim_files']).issubset(set(selected)) or
+            (selected != base if base_job else
+             len(selected) != 65 or not set(base).issubset(selected))):
         raise ValueError('neutral Ibex base/final source transition differs')
+    includes = list(projection['include_dirs'])
+    if base_job:
+        include_matches = flat.get('include_dirs', []) == includes
+    else:
+        include_matches = (flat.get('include_dirs', []) == includes[:-1] and
+                           includes[-1:] == ['.'])
     if (flat.get('extra_flags', []) != projection['flags'] or
             flat.get('simulation_extra_flags', []) !=
             [f'-D{name}' for name in projection['defines']] or
-            flat.get('include_dirs', []) != list(projection['include_dirs'])[:-1] or
-            list(projection['include_dirs'])[-1:] != ['.']):
+            not include_matches):
         raise ValueError('neutral Ibex frontend or include selection differs')
 
 

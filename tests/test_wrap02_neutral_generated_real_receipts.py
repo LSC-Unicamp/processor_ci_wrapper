@@ -2,11 +2,16 @@
 
 import json
 import re
+import tempfile
 from pathlib import Path
 
+import pytest
+
 from core.neutral_generation import (admit_neutral_ibex_overlay,
-                                     admit_neutral_neorv32_generation)
+                                     admit_neutral_neorv32_generation,
+                                     check_neutral_ibex_prepared_sources)
 from core.neutral_input import resolve_wrapper_inputs
+from core.neutral_validation import plan_neutral_validation
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +92,41 @@ def test_ibex_base_source_mutation_is_not_admitted():
         assert 'base/final source transition' in str(exc)
     else:
         raise AssertionError('changed authored base source was admitted')
+
+
+def test_ibex_minimal_job_uses_reviewed_prepared_validation_inputs():
+    authored = json.loads((ROOT / 'tests/fixtures/wrap02_ibex_neutral/ibex.json').read_text())
+    authored['source_sets']['include_dirs'].remove('.')
+    authored['source_sets']['stages']['wrapper_validation'] = {}
+    authored['tool_options']['wrapper_validation'] = {'defines': ['PIPELINED_WISHBONE']}
+    authored['execution']['wrapper_validation'] = authored['execution']['validation']
+    flat = json.loads((RV / 'config/cores/ibex.json').read_text())
+    selected = _load('cfg02-wrapper-ibex-main-actual-job.json')['selected_compile_sources']
+    with tempfile.TemporaryDirectory() as directory:
+        neutral = Path(directory) / 'ibex.json'
+        neutral.write_text(json.dumps(authored))
+        wrapper = Path(directory) / 'wrapper.sv'
+        wrapper.write_text('module wrapper; endmodule\n')
+        job, projection = resolve_wrapper_inputs(
+            neutral, stage='wrapper_validation', source_root=RV / 'cores/ibex',
+            source_revision=authored['source_revision'], catalog=None,
+            defaults={}, frontend='verilator', frontend_version='5.054')
+        assert len(job.raw['rtl_files']) == 58
+        admit_neutral_ibex_overlay(job, projection, flat, authored)
+        check_neutral_ibex_prepared_sources(job, selected)
+        inputs, receipt = plan_neutral_validation(
+            job, source_root=RV / 'cores/ibex', wrapper=wrapper,
+            prepared_ibex_files=selected)
+        assert [Path(path).relative_to(RV / 'cores/ibex').as_posix()
+                for path in inputs['rtl_file']] == selected
+        assert len(inputs['include_dir']) == 6
+        assert inputs['include_dir'][-1] == str((RV / 'cores/ibex').resolve())
+        assert receipt['stage'] == 'wrapper_validation'
+        assert receipt['prepared_source_list_digest'] != receipt['source_list_digest']
+        changed = selected.copy()
+        changed[-1], changed[-2] = changed[-2], changed[-1]
+        with pytest.raises(ValueError, match='prepared source closure'):
+            check_neutral_ibex_prepared_sources(job, changed)
 
 
 def test_neorv32_generated_neutral_job_matches_selected_ghdl_stages():

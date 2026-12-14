@@ -25,21 +25,28 @@ the legacy comparator to stop at a missing `generic_map` baseline field;
 that run used the wrong corpus revision and is not a contract regression.
 
 Global CFG-02 is still Open. Discover's published Ibex neutral document
-(`f960d51a…`, schema 1.0.0) selects an eight-file simulation/lint order, five include
-directories and no Wrapper execution policy. Wrapper's reviewed neutral Ibex
-job (`74438486…`, schema 1.1.0) selects the 65-file validation build, six include
-directories, `PIPELINED_WISHBONE`, and a bounded program/timeout policy.
-These are classified consumer-stage differences, so the published document
-cannot replace the Wrapper job by filename substitution. The shared schema
-can represent the 65-file build in `source_sets.stages.wrapper_validation`;
-the producer still needs to author and review a 1.1 document with that stage,
-its tool options, include selection and execution policy before a default
-switch. A pure candidate composed from the published document and the
-reviewed Wrapper stage resolved to the same 65 RTL paths, tool options,
-execution settings and top; its remaining effective-input difference is the
-Wrapper root include directory `.`. The published document also retains
-`design.family=ibex` where the Wrapper fixture omits it, without a selected
-parameter value. Neither difference is silently discarded. The saved
+(`f960d51a…`, schema 1.0.0) has 58 base RTL files, an eight-file simulation/lint
+stage, five include directories and no Wrapper execution policy. The earlier
+Wrapper fixture (`74438486…`, schema 1.1.0) repeated the prepared 65-file list
+and a sixth root include directory in its authored inputs. That repetition is
+unnecessary: `core/hdl_process.py:process_verilog` preprocesses the selected
+files with the configured `-I` directories, adds the checkout root to `-I`,
+and calls `discover_verilog_dependencies` to find instantiated modules across
+the checkout;
+`main.py:_build_wrapper` merges and orders the resulting files. On the pinned
+Ibex source, this expands the 58 base files to the same ordered 65 files as
+the accepted build (ordered-list SHA-256 `c4582dee…`). The neutral generated
+Ibex route now admits this exact base selection, checks the derived list
+against that reviewed digest, and records the prepared files and implicit
+root include in its consumer receipt separately from the authored
+`EffectiveJob` digest. The former explicit 65-file fixture remains supported.
+
+The producer therefore needs a reviewed 1.1 `wrapper_validation` stage with
+the 58 base files, five authored include directories, the selected
+`PIPELINED_WISHBONE` define and Wrapper execution policy; it does not need
+to author the 65-file closure or the implicit root include. The published
+document also retains `design.family=ibex` where the Wrapper fixture omits it,
+without a selected parameter value. The saved
 NOEL-V/ReonV, T02x, F03x and NEORV32
 comparison limits remain as recorded in the [frozen checklist](project-progress-checklist.md);
 this increment does not relabel unavailable historical final-job equality as
@@ -55,3 +62,15 @@ separately. `python -m py_compile main.py
 core/neutral_input.py core/neutral_generation.py core/neutral_validation.py`
 and `git diff --check` passed. The code uses the local shared contract
 package; it does not modify the package or Discover's published core document.
+
+The follow-up prepared-source check resolved a temporary 1.1 Ibex
+`wrapper_validation` job from the published 58-file base and verified all
+65 prepared source paths, the sixth effective include path, and fail-closed
+rejection of a changed prepared order. A real preprocessing pass produced
+the same 65-file order. One selected generated-wrapper run then passed the
+Verilator compile and runtime signature stages with the prepared-list digest
+`c4582deee14c2e0cc5fb1c2edff15cced03136209fee954667c156aa8b88e917`
+and the pinned promoted wrapper SHA-256
+`7b2949d92a9ac19205d7c7cdadfd95b787eca1ed9796a3c0d447378661194627`.
+The temporary job was local validation evidence; Discover's published file
+was not changed.
