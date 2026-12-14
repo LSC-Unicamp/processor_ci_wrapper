@@ -188,7 +188,7 @@ def test_public_vex_source_bound_receipt_leaves_storage_unknown(tmp_path):
     ('axi4lite_single', False), ('axi4lite_single', True),
     ('simple_axi4_single', False), ('simple_axi4_single', True),
 ])
-def test_six_single_receipts_pin_source_candidate_without_backing_inference(
+def test_six_single_receipts_pin_selected_source_candidate_and_backing(
         family, is_vhdl):
     if family == 'ahb_single':
         from core.ahb_single_staged_validation import _PINS
@@ -201,15 +201,27 @@ def test_six_single_receipts_pin_source_candidate_without_backing_inference(
         from core.simple_axi4_single_staged_validation import _FIXTURES
         source, candidate = _FIXTURES[is_vhdl]['source'], _FIXTURES[is_vhdl]['candidate']
     name = selected_single_profile_id(family, is_vhdl)
+    staged_verdict = {'status': 'pass'}
+    if family == 'axi4lite_single':
+        staged_verdict['machine_backing'] = staged.selected_memory_backing_receipt(is_vhdl)
     inputs = dict(profile_id=name, family=family, is_vhdl=is_vhdl,
                   source_sha256=source, config_sha256='a' * 64,
-                  candidate_sha256=candidate, staged_verdict={'status': 'pass'})
+                  candidate_sha256=candidate, staged_verdict=staged_verdict)
     receipt = admit_single_adapter_profile(**inputs)
     assert receipt.profile_id == name
     assert receipt.source_sha256 == source
     assert receipt.candidate_sha256 == candidate
     assert receipt.external_roles == (('core', 'unified'),)
-    assert receipt.verified_harness_backing == 'unknown'
+    assert receipt.verified_harness_backing == (
+        'single_shared' if family == 'axi4lite_single' else 'unknown')
+    if family == 'axi4lite_single':
+        assert receipt.harness_address_base_bytes == 0x1000
+        assert receipt.harness_write_mask == 'byte_select'
+        assert receipt.memory_clock_edge == 'falling'
+        with pytest.raises(ValueError, match='memory backing verdict'):
+            admit_single_adapter_profile(**(inputs | {
+                'staged_verdict': {'status': 'pass'},
+            }))
     assert receipt.cpu_physical_backing == 'unknown'
     assert receipt.system_endianness == 'unknown'
     assert receipt.startup_sequence == 'unknown'

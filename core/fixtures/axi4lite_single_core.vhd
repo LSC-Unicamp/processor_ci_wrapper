@@ -30,8 +30,8 @@ architecture rtl of fixture_core is
   signal done_reported : boolean := false;
 begin
   AWADDR <= x"00001040"; AWPROT <= "000";
-  WDATA <= x"12345678"; WSTRB <= x"E";
-  ARADDR <= x"00002080"; ARPROT <= "000";
+  WDATA <= x"12345678"; WSTRB <= x"C";
+  ARADDR <= x"00001040"; ARPROT <= "000";
   AWVALID <= '1' when state = send_aw else '0';
   WVALID <= '1' when state = send_w else '0';
   BREADY <= '1' when state = take_b else '0';
@@ -92,12 +92,12 @@ begin
           if ARREADY = '1' then state <= wait_r; end if;
         when wait_r =>
           if RVALID = '1' then
-            assert RDATA = x"89ABCDEF" and RRESP = "00"
+            assert RDATA = x"12343344" and RRESP = "00"
               report "R response mismatch" severity failure;
             delay_count <= 0; state <= hold_r;
           end if;
         when hold_r =>
-          assert RVALID = '1' and RDATA = x"89ABCDEF" and RRESP = "00"
+          assert RVALID = '1' and RDATA = x"12343344" and RRESP = "00"
             report "R response not held" severity failure;
           if delay_count = 2 then state <= take_r;
           else delay_count <= delay_count + 1; end if;

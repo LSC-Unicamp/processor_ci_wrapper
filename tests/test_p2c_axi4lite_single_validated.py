@@ -87,6 +87,8 @@ def test_selected_staged_candidate_executes_write_then_read(tmp_path):
         candidate, tmp_path / 'validation', is_vhdl=False, source_files=(source,))
     assert report['status'] == 'pass'
     assert 'PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS' in report['result']
+    assert report['machine_backing']['readback_word'] == '112233d4'
+    assert report['machine_backing']['verified_harness_backing'] == 'single_shared'
 
 
 def test_wrong_candidate_and_language_type_refuse_before_build(tmp_path):
@@ -111,6 +113,8 @@ def test_selected_vhdl_staged_candidate_executes_write_then_read(tmp_path):
         candidate, tmp_path / 'validation', is_vhdl=True, source_files=(source,))
     assert report['status'] == 'pass'
     assert report['result'] == 'GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2'
+    assert report['machine_backing']['readback_word'] == '12343344'
+    assert report['machine_backing']['verified_harness_backing'] == 'single_shared'
 
 
 def test_vhdl_candidate_drift_refuses_before_build(tmp_path):

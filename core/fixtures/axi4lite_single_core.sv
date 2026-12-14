@@ -30,10 +30,10 @@ module fixture_core (
   assign AWPROT = 0;
   assign AWVALID = (cycles >= 1) && !aw_done;
   assign WDATA = 32'hA1B2C3D4;
-  assign WSTRB = 4'hD;
+  assign WSTRB = 4'h1;
   assign WVALID = (cycles >= 7) && !w_done;
   assign BREADY = cycles >= 22;
-  assign ARADDR = 32'h00002084;
+  assign ARADDR = 32'h00001040;
   assign ARPROT = 0;
   assign ARVALID = (cycles >= 17) && !ar_done;
   assign RREADY = cycles >= 37;

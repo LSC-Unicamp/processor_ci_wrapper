@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Mapping
 
 
@@ -204,7 +204,7 @@ def admit_single_adapter_profile(
             not isinstance(staged_verdict, Mapping) or
             staged_verdict.get('status') != 'pass'):
         raise ValueError('P4-B Single selected source, candidate or staged verdict differs')
-    return GenerationMachineProfile(
+    receipt = GenerationMachineProfile(
         'p4b-generation-machine-profile/v1', profile_id,
         'source-and-adapter-sink-receipt', source_sha256,
         config_sha256, 'unknown', candidate_sha256,
@@ -213,3 +213,17 @@ def admit_single_adapter_profile(
         'unknown', 4, 'unknown', 'unknown', 'unknown', 'unknown',
         'unknown', 'unknown', 'unknown', sink_pins,
     )
+    if family == 'axi4lite_single':
+        expected_backing = staged.selected_memory_backing_receipt(is_vhdl)
+        if staged_verdict.get('machine_backing') != expected_backing:
+            raise ValueError('P4-B AXI4-Lite selected memory backing verdict differs')
+        return replace(
+            receipt, evidence_level='source-and-memory-backing-receipt',
+            verified_harness_backing='single_shared',
+            endpoint_address_unit='byte', harness_address_unit='byte',
+            harness_address_base_bytes=0x1000,
+            endpoint_alignment='selected_4_byte_aligned',
+            harness_write_mask='byte_select', memory_clock_edge='falling',
+            cpu_reset_polarity='active_low',
+        )
+    return receipt

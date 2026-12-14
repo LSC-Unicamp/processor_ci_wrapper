@@ -3,7 +3,14 @@ module tb;
   logic clk = 0, rst_n = 0;
   logic core_cyc, core_stb, core_we, core_ack = 0;
   logic [3:0] core_sel;
-  logic [31:0] core_addr, core_data_out, core_data_in = 32'hD15EA5E5;
+  logic [31:0] core_addr, core_data_out, core_data_in = 0;
+  // One 1 KiB byte-addressed backing store at 0x1000. The selected word is
+  // seeded with nonzero bytes so a one-lane write must preserve its neighbors.
+  logic [31:0] memory [0:255];
+  initial begin
+    foreach (memory[i]) memory[i] = 0;
+    memory[16] = 32'h11223344;
+  end
   int cycle = 0, aw_count = 0, w_count = 0, ar_count = 0;
   int b_count = 0, r_count = 0, request_count = 0, ack_count = 0;
   int aw_cycle = -1, w_cycle = -1, ar_cycle = -1;
@@ -22,6 +29,10 @@ module tb;
   );
 
   // Rising-edge samples are accepted channel transfers and WB ACKs.
+  always @(posedge clk) if (!rst_n && (core_cyc || core_stb || core_ack ||
+                                      dut.AWVALID || dut.WVALID || dut.ARVALID ||
+                                      dut.BVALID || dut.RVALID))
+    $fatal(1, "request or response during initial reset");
   always @(posedge clk) if (rst_n) begin
     cycle++;
     if (dut.AWVALID && dut.AWREADY) begin
@@ -51,12 +62,13 @@ module tb;
           1: begin
             write_req_cycle = cycle;
             if (aw_count != 1 || w_count != 1 || ar_count != 0 || !core_we ||
-                core_addr != 32'h00001040 || core_data_out != 32'hA1B2C3D4 || core_sel != 4'hD)
+                core_addr != 32'h00001040 || core_data_out != 32'hA1B2C3D4 || core_sel != 4'h1)
               $fatal(1, "write WB mismatch cycle=%0d addr=%h we=%b data=%h sel=%h counts=%0d/%0d/%0d", cycle, core_addr, core_we, core_data_out, core_sel, aw_count, w_count, ar_count);
           end
           2: begin
             read_req_cycle = cycle;
-            if (ar_count != 1 || b_count != 1 || !b_consumed || core_we || core_addr != 32'h00002084)
+            if (ar_count != 1 || b_count != 1 || !b_consumed || core_we ||
+                core_addr != 32'h00001040 || core_sel != 4'hf)
               $fatal(1, "read WB mismatch cycle=%0d addr=%h we=%b ar=%0d b=%0d", cycle, core_addr, core_we, ar_count, b_count);
           end
           default: $fatal(1, "duplicate WB request cycle=%0d count=%0d", cycle, request_count);
@@ -85,7 +97,7 @@ module tb;
       end
     end
     if (dut.RVALID) begin
-      if (ack_count != 2 || dut.RRESP !== 2'b00 || dut.RDATA !== 32'hD15EA5E5 || core_cyc || core_stb)
+      if (ack_count != 2 || dut.RRESP !== 2'b00 || dut.RDATA !== 32'h112233D4 || core_cyc || core_stb)
         $fatal(1, "R response mismatch cycle=%0d data=%h resp=%b", cycle, dut.RDATA, dut.RRESP);
       if (r_cycle < 0) r_cycle = cycle;
       if (!dut.RREADY) r_held++;
@@ -98,13 +110,13 @@ module tb;
     if (r_consumed >= 0 && cycle == r_consumed + 6) begin
       if (dut.BVALID || dut.RVALID || core_cyc || core_stb || core_ack ||
           aw_count != 1 || w_count != 1 || ar_count != 1 || b_count != 1 || r_count != 1 ||
-          request_count != 2 || ack_count != 2 ||
+          request_count != 2 || ack_count != 2 || memory[16] !== 32'h112233D4 ||
           !(aw_cycle < w_cycle && w_cycle < write_req_cycle && write_req_cycle < write_ack_cycle &&
             write_ack_cycle < b_cycle && b_cycle < b_consumed && b_consumed < ar_cycle &&
             ar_cycle < read_req_cycle && read_req_cycle < read_ack_cycle &&
             read_ack_cycle < r_cycle && r_cycle < r_consumed))
         $fatal(1, "final count/order or duplicate mismatch cycle=%0d aw/w/ar/b/r=%0d/%0d/%0d/%0d/%0d wb/ack=%0d/%0d", cycle, aw_count, w_count, ar_count, b_count, r_count, request_count, ack_count);
-      $display("PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS aw=%0d w=%0d write_wb=%0d write_ack=%0d b=%0d b_consume=%0d ar=%0d read_wb=%0d read_ack=%0d r=%0d r_consume=%0d held_b=%0d held_r=%0d", aw_cycle, w_cycle, write_req_cycle, write_ack_cycle, b_cycle, b_consumed, ar_cycle, read_req_cycle, read_ack_cycle, r_cycle, r_consumed, b_held, r_held);
+      $display("PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS aw=%0d w=%0d write_wb=%0d write_ack=%0d b=%0d b_consume=%0d ar=%0d read_wb=%0d read_ack=%0d r=%0d r_consume=%0d held_b=%0d held_r=%0d state=112233d4", aw_cycle, w_cycle, write_req_cycle, write_ack_cycle, b_cycle, b_consumed, ar_cycle, read_req_cycle, read_ack_cycle, r_cycle, r_consumed, b_held, r_held);
       $finish;
     end
   end
@@ -117,22 +129,32 @@ module tb;
   end else if (core_cyc && core_stb) begin
     sink_samples++;
     core_ack = 0;
+    if (core_addr < 32'h1000 || core_addr >= 32'h1400 || core_addr[1:0] != 0)
+      $fatal(1, "memory address outside aligned byte-addressed backing: %h", core_addr);
     if (sink_samples > 4) $fatal(1, "WB request persisted after ACK request=%0d", request_count);
     if (!ack_issued && sink_samples == 4) begin
+      if (core_we) begin
+        for (int lane = 0; lane < 4; lane++)
+          if (core_sel[lane])
+            memory[(core_addr - 32'h1000) >> 2][8*lane +: 8] =
+              core_data_out[8*lane +: 8];
+      end else begin
+        core_data_in = memory[(core_addr - 32'h1000) >> 2];
+      end
       core_ack = 1;
       ack_issued = 1;
     end
   end else begin
     if (sink_samples > 0 && sink_samples != 4)
       $fatal(1, "WB request withdrawn before delayed ACK request=%0d samples=%0d", request_count, sink_samples);
-    if (ack_issued && request_count == 2) core_data_in = 32'h0;
     core_ack = 0;
     sink_samples = 0;
     ack_issued = 0;
   end
 
   initial begin
-    #2 rst_n = 1;
+    repeat (3) begin #5 clk = 1; #5 clk = 0; end
+    rst_n = 1;
     repeat (55) begin
       #5 clk = 1;
       #5 clk = 0;

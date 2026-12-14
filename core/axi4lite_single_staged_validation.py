@@ -13,18 +13,18 @@ import subprocess
 
 _ROOT = Path(__file__).resolve().parents[1]
 _CORE = _ROOT / 'core/fixtures/axi4lite_single_core.sv'
-_CORE_SHA256 = '91b93fdb5018f2a8f49e4f115bce17e554ff4b62d5620e941f1be66959434368'
+_CORE_SHA256 = '206dc46b91fe3f517ad907518cace3755649b10fb52be9618bd811f05b6d531c'
 _BENCH = _ROOT / 'core/fixtures/axi4lite_single_tb.sv'
-_BENCH_SHA256 = '2f0c59e2a0e80468b82c6414b95375b2fb29adcc3bec8ffab8018235a69a6bf9'
+_BENCH_SHA256 = '824312242f7f1b7686d1a7f4c45567b0eb3211ed7e3715e25ce54cf20b010295'
 _ADAPTER = _ROOT / 'internal/axi4lite_to_wishbone.sv'
 _ADAPTER_SHA256 = '0299553c5a0c6541094b4519e1a7b06b793638bf9e5af0c03500a74080a07238'
 _CANDIDATE_SHA256 = '7b8afa4492c5d8009864ef557e079b3a78b57baa1e3f1133e621fa4b6c0fec7c'
 _TOOL = Path('/usr/bin/verilator')
 _TOOL_SHA256 = 'd74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9'
 _VHDL_CORE = _ROOT / 'core/fixtures/axi4lite_single_core.vhd'
-_VHDL_CORE_SHA256 = 'ed03a1648d6c9c0d70f5c1da669553cad6fcfe8655628a813debfdf511df6152'
+_VHDL_CORE_SHA256 = 'fd886d65ea200816b18ac14ca2e2ea149cc12685351cda81e46cfb10bf51b62e'
 _VHDL_BENCH = _ROOT / 'core/fixtures/axi4lite_single_tb.vhd'
-_VHDL_BENCH_SHA256 = 'e0e63e2c1e8ca50f536740affc09a8b1f3f4bb5bcc9055f9d321b48985e9675d'
+_VHDL_BENCH_SHA256 = '8bdb724889e86396c26160cb7150b7552957cd36e674d7191ac7851c2ac04cb1'
 _VHDL_ADAPTER = _ROOT / 'internal/axi4lite_to_wishbone.vhd'
 _VHDL_ADAPTER_SHA256 = 'e78076a481522858fe9cb8524c9b986d5eb802754333dee0cf6c713512e99c69'
 _VHDL_CANDIDATE_SHA256 = '68490bd1f3ad7b4a547b5799a88a18ddd5b354d3b444a165359cf409f611d193'
@@ -34,7 +34,36 @@ _PASS = re.compile(
     r'^PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS aw=(\d+) w=(\d+) '
     r'write_wb=(\d+) write_ack=(\d+) b=(\d+) b_consume=(\d+) '
     r'ar=(\d+) read_wb=(\d+) read_ack=(\d+) r=(\d+) r_consume=(\d+) '
-    r'held_b=(\d+) held_r=(\d+)$', re.MULTILINE)
+    r'held_b=(\d+) held_r=(\d+) state=112233d4$', re.MULTILINE)
+
+
+def selected_memory_backing_receipt(is_vhdl: bool) -> dict[str, object]:
+    """Facts checked by the exact same-address selected memory bench."""
+    if type(is_vhdl) is not bool:
+        raise ValueError('AXI4-Lite Single memory receipt language must be Boolean')
+    return {
+        'schema_version': 'selected-single-memory-backing/v1',
+        'verified_harness_backing': 'single_shared',
+        'source_sha256': _VHDL_CORE_SHA256 if is_vhdl else _CORE_SHA256,
+        'bench_sha256': _VHDL_BENCH_SHA256 if is_vhdl else _BENCH_SHA256,
+        'candidate_sha256': _VHDL_CANDIDATE_SHA256 if is_vhdl else _CANDIDATE_SHA256,
+        'data_width_bits': 32,
+        'address_unit': 'byte',
+        'address_base_bytes': 0x1000,
+        'capacity_bytes_per_instance': 1024,
+        'selected_word_address_bytes': 0x1040,
+        'alignment_bytes': 4,
+        'write_mask': 'byte_select',
+        'selected_write_select': 0xc if is_vhdl else 0x1,
+        'initial_word': '11223344',
+        'readback_word': '12343344' if is_vhdl else '112233d4',
+        'memory_clock_edge': 'falling',
+        'initial_reset_quiescence': True,
+        'memory_reset': 'unknown',
+        'cpu_physical_backing': 'unknown',
+        'system_endianness': 'unknown',
+        'startup_sequence': 'unknown',
+    }
 
 
 def _digest(path: Path) -> str:
@@ -116,6 +145,7 @@ def validate_staged_axi4lite_single(
         if _digest(path) != expected:
             raise RuntimeError(f'AXI4-Lite Single staged validation input drift after run: {path}')
     return {'status': 'pass', 'result': matches[0].group(0),
+            'machine_backing': selected_memory_backing_receipt(False),
             'compile_argv': compile_argv, 'run_argv': run_argv,
             'compile_time_rss': (validation_root / 'compile.time').read_text().strip(),
             'run_time_rss': (validation_root / 'run.time').read_text().strip(),
@@ -164,6 +194,7 @@ def _validate_staged_vhdl(candidate: Path, validation_root: Path,
         if _digest(path) != expected:
             raise RuntimeError(f'AXI4-Lite Single VHDL staged validation input drift after run: {path}')
     return {'status': 'pass', 'result': 'GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2',
+            'machine_backing': selected_memory_backing_receipt(True),
             'analysis_argv': steps[0][1], 'elaboration_argv': steps[1][1],
             'run_argv': steps[2][1],
             'analysis_time_rss': (validation_root / 'analysis.time').read_text().strip(),
