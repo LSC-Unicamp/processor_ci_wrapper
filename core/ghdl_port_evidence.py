@@ -38,6 +38,32 @@ def _run(argv: tuple[str, ...], cwd: str, timeout: float) -> subprocess.Complete
     return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 
+def _selected_port_subtype(port: ET.Element, prior: dict[str, tuple[ET.Element, ET.Element]]) -> ET.Element:
+    """Resolve only GHDL's same-line grouped-port subtype reference."""
+    subtype = port.find('subtype_indication')
+    if subtype is None:
+        raise ValueError('missing original port subtype')
+    reference = subtype.get('ref')
+    if reference is None:
+        if subtype.get('id'):
+            prior[subtype.get('id')] = (port, subtype)
+        return subtype
+    selected = prior.get(reference)
+    if selected is None:
+        raise ValueError('grouped port subtype reference is missing or forward')
+    owner, target = selected
+    port_type = port.find('type')
+    target_type = owner.find('type')
+    if (port.get('is_ref') != 'true' or port.get('has_identifier_list') != 'false' or
+            owner.get('has_identifier_list') != 'true' or
+            (port.get('file'), port.get('line'), port.get('mode')) !=
+            (owner.get('file'), owner.get('line'), owner.get('mode')) or
+            port_type is None or target_type is None or
+            port_type.get('ref') != target_type.get('ref')):
+        raise ValueError('grouped port subtype reference differs from its declaration')
+    return target
+
+
 def observe_vhdl_top(
     sources: Sequence[str | os.PathLike[str]],
     top: str,
@@ -102,6 +128,7 @@ def observe_vhdl_top(
             if supplied != generic_names or len(supplied) != len(overrides):
                 return PortEvidence("error", f"Generic overrides must exactly match {sorted(generic_names)}.", argv=tuple(commands), sources=paths)
             original: list[tuple[str, str, str]] = []
+            prior_subtypes: dict[str, tuple[ET.Element, ET.Element]] = {}
             for port in entity.findall("./port_chain/el"):
                 name = port.get("identifier")
                 mode = port.get("mode")
@@ -109,7 +136,7 @@ def observe_vhdl_top(
                     return PortEvidence("unsupported", f"Unsupported original top port {name!r}.", argv=tuple(commands), sources=paths)
                 if mode not in ("in", "out"):
                     return PortEvidence("unsupported", f"Port {name!r}: mode {mode!r} is unsupported.", argv=tuple(commands), sources=paths)
-                subtype = port.find("subtype_indication")
+                subtype = _selected_port_subtype(port, prior_subtypes)
                 mark = subtype.find("subtype_type_mark") if subtype is not None else None
                 mark = mark if mark is not None else subtype
                 ref = mark.find("named_entity") if mark is not None else None

@@ -1043,6 +1043,14 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    if ahb_single_opt_in:
+        from core.ahb_selected_observation import observe_selected_ahb_single
+        ahb_admission = observe_selected_ahb_single(
+            config_data, Path(processor_path),
+            is_vhdl=_strict_preflight_output_is_vhdl(config_data, override_hdl_type),
+        )
+        if ahb_admission.status != 'admitted':
+            raise ValueError(f'AHB Single selected-top admission failed: {ahb_admission.reason}')
     _preflight_vhdl_axi4_dual_source(
         config_data, processor_path, accepted_handshake_opt_in)
     t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(
