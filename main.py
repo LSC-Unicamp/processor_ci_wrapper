@@ -1804,6 +1804,9 @@ def _build_wrapper(
             from core.axi_sv_scalar_receipt import admit_named_sv_scalar
             admit_named_sv_scalar(Path(output) / f'{processor}.sv',
                                   family=scalar_family, dual=second_memory)
+    if axi4lite_named_single and not is_vhdl:
+        from core.axi4lite_sv_adapter_receipt import admit_named_axi4lite_sv_single_adapter
+        admit_named_axi4lite_sv_single_adapter(Path(output) / f'{processor}.sv')
     if selected_vhdl_generics:
         _require_pipelined_vhdl_generic(Path(output) / f'{processor}.vhd')
 
