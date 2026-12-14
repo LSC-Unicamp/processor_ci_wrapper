@@ -110,3 +110,33 @@ with `-j1` where applicable, at least 12 GiB `MemAvailable` and 4 GiB free
 P2-A contract, P2-B strict receipt and P2-C one-file repeat preparation can
 proceed in parallel; integrate reviewed commits serially. Do not add gate
 rows or make a broad suite automatic for each small change.
+
+## Progress and next closure boundary
+
+The strict named public receipt (`e810146`) and two real PicoRV32 staged
+repeat jobs (`5c61118`) complete the first finite checks in this order. The
+Vex direct path now has a pinned 27-port plan (`c961b59`), a deterministic
+two-endpoint renderer (`d32a06f`), a default-off public simulation selection
+(`7bfc1d5`) and strict selected-binding admission (`944a6f6`). Two public
+promotions reproduced identical candidate bytes and rejected injected drift
+without replacing known-good output (`3a44354`). The exact generated wrapper
+completed its first instruction cache line (`0e9afa3`). A real public-route
+store/load exposed a continuous-CYC classic rearm defect (`847f9c5`); the
+bounded endpoint correction (`26083db`) and one public requalification
+(`0ef1325`) then passed a distinct-address-space store of 42, load of 42,
+writeback and subsequent retirement. Historical failed runs remain in their
+own checkpoints.
+
+These results do not settle the remaining Phase 2 gates. The Vex public
+route currently promotes its deterministic candidate without a response-aware
+validation verdict in that same promotion; two separately validated public
+jobs and failure-preserving runtime validation are still needed before
+extending P2-C certification to Vex. The endpoint's identical back-to-back
+classic commands without a visible gap, error-bearing sinks and non-simulation
+Controller path remain outside the selected capability. Most importantly,
+the named AXI4-Lite/simple AXI4 Dual primary ports still lack source-attributed
+fetch/data/mixed origins, so the Vex Wishbone result cannot close global
+P2-A. Resolve that with a matching real AXI CPU/bridge and exact source
+association, or explicitly classify the named Dual routes as compatibility
+outside the certified support set while preserving their commands. Make that
+support-scope decision before any parent Phase 2 closure claim.
