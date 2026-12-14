@@ -961,7 +961,10 @@ def build_wrapper(
     t02x_bundled_sink_contract: bool = False,
     typed_sv_direct: TypedSVDirectSelection | None = None,
     typed_sv_direct_validate: bool = False,
+    require_selected_p2b_binding: bool = False,
 ) -> None:
+    if type(require_selected_p2b_binding) is not bool:
+        raise ValueError('require_selected_p2b_binding must be a Boolean')
     if type(typed_sv_direct_validate) is not bool:
         raise ValueError('typed_sv_direct_validate must be a Boolean')
     if typed_sv_direct_validate and typed_sv_direct is None:
@@ -973,7 +976,7 @@ def build_wrapper(
                 typed_vhdl_binding is not None or neutral_core_config is not None or
                 strict_bus_type or strict_mapping or
                 expected_wrapper_sha256 is not None or source_tree_integrity or
-                t02x_bundled_sink_contract):
+                t02x_bundled_sink_contract or require_selected_p2b_binding):
             raise ValueError('typed_sv_direct conflicts with other generation selections')
         _build_typed_sv_direct_wrapper(config, processor, processor_path, output,
                                        typed_sv_direct,
@@ -1095,6 +1098,12 @@ def build_wrapper(
             if dual_admission.status != 'admitted':
                 raise ValueError('Simple AXI4 Dual selected-top admission failed: '
                                  + dual_admission.reason)
+    if require_selected_p2b_binding and not (
+            axi4lite_named_single or axi4lite_named_dual or
+            simple_axi4_named_single or simple_axi4_named_dual):
+        raise ValueError(
+            'require_selected_p2b_binding requires an admitted named '
+            'AXI4-Lite or simple AXI4 selected profile')
     ahb_single_opt_in = _preflight_ahb_single_opt_in(
         config_data, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
@@ -2269,6 +2278,12 @@ def main() -> None:
         help='Generation route only: reject unknown bare controller-port identifiers '
              'in nonadapter SystemVerilog mappings before the legacy fallback',
     )
+    parser.add_argument(
+        '--require-selected-p2b-binding', action='store_true',
+        help='Generation route only: require an admitted named AXI4-Lite or '
+             'simple AXI4 selected binding and its existing generated receipts; '
+             'does not qualify adapter protocol timing',
+    )
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -2441,6 +2456,8 @@ def main() -> None:
             )
         if args.strict_mapping:
             parser.error('--strict-mapping applies to generation, not --validate')
+        if args.require_selected_p2b_binding:
+            parser.error('--require-selected-p2b-binding applies to generation, not --validate')
         if args.expected_wrapper_sha256 is not None:
             parser.error('--expected-wrapper-sha256 applies to generation, not --validate')
         if args.source_tree_integrity:
@@ -2501,6 +2518,7 @@ def main() -> None:
         neutral_core_config=args.neutral_core_config,
         strict_bus_type=args.strict_bus_type,
         strict_mapping=args.strict_mapping,
+        require_selected_p2b_binding=args.require_selected_p2b_binding,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
         source_tree_integrity=args.source_tree_integrity,
         t02x_bundled_sink_contract=args.t02x_bundled_sink_contract,
