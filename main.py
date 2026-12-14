@@ -1050,6 +1050,17 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    if accepted_handshake_opt_in:
+        simple_is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
+        simple_interface = (config_data.get('interface') if simple_is_vhdl or
+                            'interface_sv' not in config_data else config_data.get('interface_sv'))
+        if simple_interface.get('memory_interface') == 'Single':
+            from core.simple_axi4_selected_observation import observe_selected_simple_axi4
+            simple_admission = observe_selected_simple_axi4(
+                config_data, Path(processor_path), is_vhdl=simple_is_vhdl)
+            if simple_admission.status != 'admitted':
+                raise ValueError('Simple AXI4 Single selected-top admission failed: '
+                                 + simple_admission.reason)
     ahb_single_opt_in = _preflight_ahb_single_opt_in(
         config_data, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
