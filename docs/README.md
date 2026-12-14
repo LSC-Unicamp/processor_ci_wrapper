@@ -8,7 +8,7 @@ Inspector owns descriptive characterization.
 | Role | Start here | Placement |
 | --- | --- | --- |
 | Roadmap and gate status | [Roadmap](../processorci_wrapper_roadmap.md), [frozen progress checklist](project-progress-checklist.md), [frozen gate ledger](active-phase0-1-2-4-freeze-ledger.md) | Keep these established paths stable. The checklist's gate set and denominator are frozen. |
-| Current contracts | [Contract index](contracts/README.md), [Wishbone edge profile](wishbone-edge-profile.md) | Use `docs/contracts/` for new unpinned contract descriptions and `schema/` for machine-readable schemas. |
+| Current contracts | [Contract index](contracts/README.md), [Wishbone edge profile](contracts/wishbone-edge-profile.md) | Use `docs/contracts/` for contract descriptions and `schema/` for machine-readable schemas. Original pinned paths remain readable. |
 | Implementation plans | [Phase closure order](wrapper-phase-closure-implementation-plan-2026-12-13.md), [Phase 2 plan](wrapper-phase2-closure-plan-2026-12-14.md) | Plans explain scope and sequencing; later decisions may supersede their historical status. |
 | Accepted decisions | [Phase 2 finite profile decision](p2-frozen-finite-profile-closure-2026-12-14.md), [CFG-02 scoped decision](/home/gabcro/Code/Processor_CI/processor_ci_configuration_contracts/docs/cfg02-discover-wrapper-closure-2026-12-14.md) | Link the decision from affected gates rather than rewriting old evidence. |
 | Execution evidence | Gate-prefixed dated Markdown and JSON receipts under `docs/` | Treat saved argv, source hashes, traces, and outcomes as immutable historical records. |
@@ -23,9 +23,9 @@ build directories, not in `docs/` or source packages.
 ## Source and command map
 
 - `main.py` is the public CLI. `run-all.sh` remains the existing batch command.
-- `core/` holds production input resolution, interface mapping, rendering,
-  validation, and exact selected profiles. Its flat module paths remain
-  stable while pinned jobs and imports depend on them.
+- [`core/`](../core/README.md) maps production input resolution, interface
+  mapping, rendering, validation, and exact selected profiles. Established
+  import and source-pinned paths remain readable.
 - `templates/` and `internal/` hold generation assets and HDL runtime assets.
 - [`scripts/`](../scripts/README.md) documents capture runners and private
   qualification helpers. Saved runners are evidence tools, not production

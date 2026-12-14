@@ -8,7 +8,7 @@ the processor to ProcessorCI verification and test infrastructure.
 ## Repository Layout
 
 ```text
-core/             Wrapper generation and HDL processing helpers
+core/             Production code, grouped by contract and input roles
 internal/         ProcessorCI bus adapters, memory models, and test assets
 templates/        Jinja templates for SystemVerilog and VHDL wrappers
 main.py           CLI entrypoint
