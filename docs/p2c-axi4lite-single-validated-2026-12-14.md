@@ -53,6 +53,49 @@ Syntax and diff checks passed.
 **This is one SV helper result, not yet a P2-C public promotion.** Public
 staging still needs to call it before `os.replace`, with two identical
 positive public jobs and a known-good-preserving rejected verdict. VHDL
-Single requires its own pinned response-aware bench and is explicitly
-unsupported by this helper. Other cores, error responses, masks, reset,
+Single required its own pinned response-aware bench at this initial commit.
+Other cores, error responses, masks, reset,
 AXI4 bursts and Phase 4 protocol qualification are outside this finite result.
+
+## VHDL Single follow-up
+
+The same API now accepts `is_vhdl=True` only for a separate exact one-file
+VHDL source SHA-256
+`ed03a1648d6c9c0d70f5c1da669553cad6fcfe8655628a813debfdf511df6152`,
+candidate SHA-256
+`68490bd1f3ad7b4a547b5799a88a18ddd5b354d3b444a165359cf409f611d193`,
+production-owned bench SHA-256
+`e0e63e2c1e8ca50f536740affc09a8b1f3f4bb5bcc9055f9d321b48985e9675d`,
+adapter SHA-256
+`e78076a481522858fe9cb8524c9b986d5eb802754333dee0cf6c713512e99c69`,
+and GHDL SHA-256
+`6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d`.
+The bench is a byte-for-byte copy of the accepted generated VHDL active
+read-after-write fixture. The selected source, candidate and pins are
+rechecked after execution; the helper requires both its independent sink
+and Processor handshake verdicts exactly once.
+
+One focused helper command passed on a named generated VHDL candidate:
+
+```text
+python -m pytest -q tests/test_p2c_axi4lite_single_validated.py::test_selected_vhdl_staged_candidate_executes_write_then_read --basetemp=/tmp/p2c-axi4lite-single-vhdl-helper
+1 passed in 0.16s
+```
+
+GHDL analysis, elaboration and run used one separate work root and completed
+at 0.00/0.01/0.03 s with peak process RSS 7,752/8,788/11,912 KiB. The
+temporary test root used 12,698 bytes. Preflight had 14,323,632 KiB
+`MemAvailable` and 6,175,739,904 free bytes under `/tmp`. Exact argv,
+stdout/stderr and GNU Time records are retained under
+`/tmp/p2c-axi4lite-single-vhdl-helper/test_selected_vhdl_staged_cand0/validation`.
+At 235 ns the Processor reported one AW, W, B, AR and R acceptance; at
+280 ns the independent sink reported `GENERATED_VHDL_ACTIVE_PASS requests=2
+acks=2`. Two pure controls passed: VHDL candidate drift refused before
+building, and an invalid language selector refused before building. Python
+syntax and staged diff checks passed.
+
+The VHDL follow-up is a **direct helper result**. Public staging integration,
+two repeatable positive public promotions and failure preservation remain
+required before this selected route can satisfy P2-C. The selected 32-bit
+serial okay profile does not establish AXI4 bursts, other cores, error
+responses or broad protocol qualification.

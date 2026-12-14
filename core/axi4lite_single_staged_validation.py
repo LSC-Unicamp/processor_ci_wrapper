@@ -1,4 +1,4 @@
-"""Executable validation of one pinned named AXI4-Lite Single SV wrapper."""
+"""Executable validation of pinned named AXI4-Lite Single SV/VHDL wrappers."""
 
 from __future__ import annotations
 
@@ -21,6 +21,15 @@ _ADAPTER_SHA256 = '0299553c5a0c6541094b4519e1a7b06b793638bf9e5af0c03500a74080a07
 _CANDIDATE_SHA256 = '7b8afa4492c5d8009864ef557e079b3a78b57baa1e3f1133e621fa4b6c0fec7c'
 _TOOL = Path('/usr/bin/verilator')
 _TOOL_SHA256 = 'd74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9'
+_VHDL_CORE = _ROOT / 'core/fixtures/axi4lite_single_core.vhd'
+_VHDL_CORE_SHA256 = 'ed03a1648d6c9c0d70f5c1da669553cad6fcfe8655628a813debfdf511df6152'
+_VHDL_BENCH = _ROOT / 'core/fixtures/axi4lite_single_tb.vhd'
+_VHDL_BENCH_SHA256 = 'e0e63e2c1e8ca50f536740affc09a8b1f3f4bb5bcc9055f9d321b48985e9675d'
+_VHDL_ADAPTER = _ROOT / 'internal/axi4lite_to_wishbone.vhd'
+_VHDL_ADAPTER_SHA256 = 'e78076a481522858fe9cb8524c9b986d5eb802754333dee0cf6c713512e99c69'
+_VHDL_CANDIDATE_SHA256 = '68490bd1f3ad7b4a547b5799a88a18ddd5b354d3b444a165359cf409f611d193'
+_GHDL = Path('/usr/bin/ghdl')
+_GHDL_SHA256 = '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d'
 _PASS = re.compile(
     r'^PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS aw=(\d+) w=(\d+) '
     r'write_wb=(\d+) write_ack=(\d+) b=(\d+) b_consume=(\d+) '
@@ -53,11 +62,13 @@ def validate_staged_axi4lite_single(
 ) -> dict[str, object]:
     """Run the exact delayed-response write/read case against staged bytes.
 
-    The public caller owns staging and promotion. This function accepts only
-    the selected SV fixture; VHDL needs its own response-aware fixture.
+    The public caller owns staging and promotion. The language selects one
+    exact source/candidate/bench profile; neither can borrow the other.
     """
-    if type(is_vhdl) is not bool or is_vhdl:
-        raise ValueError('AXI4-Lite Single staged validation supports only pinned SV')
+    if type(is_vhdl) is not bool:
+        raise ValueError('AXI4-Lite Single staged validation language must be Boolean')
+    if is_vhdl:
+        return _validate_staged_vhdl(candidate, validation_root, source_files)
     if len(source_files) != 1:
         raise ValueError('AXI4-Lite Single staged validation requires exact selected source')
     pins = ((source_files[0], _CORE_SHA256), (_CORE, _CORE_SHA256), (_BENCH, _BENCH_SHA256),
@@ -107,5 +118,55 @@ def validate_staged_axi4lite_single(
     return {'status': 'pass', 'result': matches[0].group(0),
             'compile_argv': compile_argv, 'run_argv': run_argv,
             'compile_time_rss': (validation_root / 'compile.time').read_text().strip(),
+            'run_time_rss': (validation_root / 'run.time').read_text().strip(),
+            'scratch_bytes': sum(p.stat().st_size for p in validation_root.rglob('*') if p.is_file())}
+
+
+def _validate_staged_vhdl(candidate: Path, validation_root: Path,
+                          source_files: tuple[Path, ...]) -> dict[str, object]:
+    if len(source_files) != 1:
+        raise ValueError('AXI4-Lite Single VHDL staged validation requires exact selected source')
+    pins = ((source_files[0], _VHDL_CORE_SHA256), (_VHDL_CORE, _VHDL_CORE_SHA256),
+            (_VHDL_BENCH, _VHDL_BENCH_SHA256), (_VHDL_ADAPTER, _VHDL_ADAPTER_SHA256),
+            (_GHDL, _GHDL_SHA256), (candidate, _VHDL_CANDIDATE_SHA256))
+    for path, expected in pins:
+        if _digest(path) != expected:
+            raise RuntimeError(f'AXI4-Lite Single VHDL staged validation input drift: {path}')
+    mem_kib = next(int(line.split()[1]) for line in Path('/proc/meminfo').read_text().splitlines()
+                   if line.startswith('MemAvailable:'))
+    if mem_kib < 12 * 1024 * 1024 or shutil.disk_usage(validation_root.parent).free < 4 * 1024**3:
+        raise RuntimeError('AXI4-Lite Single staged validation resource preflight failed')
+    validation_root.mkdir(mode=0o700)
+    steps = (
+        ('analysis', [str(_GHDL), '-a', '--std=08', str(_VHDL_ADAPTER),
+                      str(source_files[0]), str(candidate), str(_VHDL_BENCH)], 90),
+        ('elaboration', [str(_GHDL), '-e', '--std=08', 'tb'], 30),
+        ('run', [str(_GHDL), '-r', '--std=08', 'tb', '--assert-level=error',
+                 '--stop-time=290ns'], 10),
+    )
+    outputs = {}
+    for name, argv, timeout in steps:
+        result = _run(['/usr/bin/time', '-f', '%e %M', '-o',
+                       str(validation_root / f'{name}.time'), *argv],
+                      cwd=validation_root, timeout=timeout)
+        (validation_root / f'{name}.argv').write_text('\n'.join(argv) + '\n')
+        (validation_root / f'{name}.stdout').write_text(result.stdout)
+        (validation_root / f'{name}.stderr').write_text(result.stderr)
+        if result.returncode != 0:
+            raise RuntimeError(f'AXI4-Lite Single VHDL staged {name} failed: '
+                               + (result.stdout + result.stderr)[-1200:])
+        outputs[name] = result.stdout + result.stderr
+    run_text = outputs['run']
+    if (run_text.count('PROCESSOR_AXI_DONE aw=1 w=1 b=1 ar=1 r=1') != 1 or
+            run_text.count('GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2') != 1):
+        raise RuntimeError('AXI4-Lite Single VHDL staged response verdict missing or duplicated')
+    for path, expected in pins:
+        if _digest(path) != expected:
+            raise RuntimeError(f'AXI4-Lite Single VHDL staged validation input drift after run: {path}')
+    return {'status': 'pass', 'result': 'GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2',
+            'analysis_argv': steps[0][1], 'elaboration_argv': steps[1][1],
+            'run_argv': steps[2][1],
+            'analysis_time_rss': (validation_root / 'analysis.time').read_text().strip(),
+            'elaboration_time_rss': (validation_root / 'elaboration.time').read_text().strip(),
             'run_time_rss': (validation_root / 'run.time').read_text().strip(),
             'scratch_bytes': sum(p.stat().st_size for p in validation_root.rglob('*') if p.is_file())}
