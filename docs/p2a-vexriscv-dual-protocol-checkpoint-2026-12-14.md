@@ -1,0 +1,9 @@
+# Pinned VexRiscv Dual protocol shape
+
+Wrapper foundation `8bdfc49`. Risk: medium saved-evidence classification. Budget: one focused pure test, syntax and diff checks; no new Verilator, simulator, wrapper generation, or model call.
+
+`core/vexriscv_dual_protocol.py` checks the exact committed [27-port Verilator receipt](p2a-vex-top-observation-2026-12-14.json), current one-file source/config/checkout/tool pins, original tool argv and raw JSON/meta digests, and fixed source expressions. It does not call the role-based `TopologyEvidence` admission or accept a caller role map. The result is a finite **original-top protocol shape**: two source-distinct Wishbone-style groups, each with a 30-bit word address, 32-bit data, four select bits, three CTI bits, two BTE bits, and an ERR input. Source assignments disable instruction-bus writes, allow data-bus writes, set BTE to zero, and show CTI values for burst progression. The iBus group is traced to the instruction cache's memory command; dBus is traced to the data-memory command. Clock and reset are observed separately by the saved top.
+
+The classifier names this `vexriscv-dual-word30-v1` / `wishbone-with-cti-bte-err`. This name is **not** the existing `wishbone-classic-master32` profile. It explicitly leaves 32-bit byte-address conversion, CTI/BTE burst policy, ERR response policy, accepted-transaction behavior, and public Wrapper binding unsupported. Physical storage is unknown.
+
+The focused pure test passed for the pinned receipt and rejected eight changed saved records: address width/location, CTI width, BTE direction, missing ERR, swapped group name, source hash, and argv. A different checkout path also rejected. Python syntax and staged diff checks passed. Source expressions are a static protocol-shape boundary; they do not prove runtime handshake or cache completion. P2-A stays Open.
