@@ -67,7 +67,7 @@ def test_two_public_promotions_and_source_drift_preserve_known_good(
     first = tmp_path / 'job_0'
     selected = first / 'source' / ('fixture_core.vhd' if is_vhdl else 'core.sv')
     selected.write_bytes(selected.read_bytes() + b'\n')
-    with pytest.raises((RuntimeError, ValueError)):
+    with pytest.raises(RuntimeError, match='input drift'):
         _build(first / 'source', first / 'config', first / 'output')
     assert (first / 'output' / f'fixture.{extension}').read_bytes() == outputs[0]
     assert not list(first.glob('.wrapper-candidate-*'))

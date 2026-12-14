@@ -1,5 +1,11 @@
 # Phase 2 finite-profile closure decision — 2026-12-14
 
+The later [Single-profile P2-C decision](p2c-three-single-public-closure-2026-12-14.md)
+closes the AHB-Lite, AXI4-Lite and simple AXI4 Single P2-C gaps listed
+below for their six exact SV/VHDL fixtures. The table remains the historical
+gap record at this decision point; parent Phase 2 still requires a full
+declared-support review.
+
 **Decision: P2-A, P2-B and P2-C have a complete certified intersection for the
 two declared public profiles below. Parent Wrapper Phase 2 remains open.**
 This is a finite support decision against

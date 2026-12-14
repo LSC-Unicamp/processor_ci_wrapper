@@ -89,3 +89,23 @@ def test_selected_adapter_staged_verdict_controls_promotion(tmp_path: Path,
     else:
         assert destination.read_bytes() != b'known-good'
     assert not list(tmp_path.glob('.wrapper-candidate-*'))
+
+
+def test_selected_adapter_validation_rejects_unprofiled_before_staging(tmp_path: Path):
+    source = tmp_path / 'source'
+    config = tmp_path / 'config'
+    source.mkdir()
+    config.mkdir()
+    (source / 'core.sv').write_text('module fixture_core; endmodule\n')
+    (config / 'fixture.json').write_text(json.dumps({
+        'files': ['core.sv'], 'top_module': 'fixture_core',
+        'interface': {'bus_type': 'Wishbone', 'memory_interface': 'Single'},
+        'connections': {},
+    }))
+    output = tmp_path / 'output'
+    with pytest.raises(ValueError, match='requires one named'):
+        main.build_wrapper(str(config), 'fixture', 10, 'unused', str(source),
+                           str(output), False, False,
+                           selected_adapter_validate=True)
+    assert not output.exists()
+    assert not list(tmp_path.glob('.wrapper-candidate-*'))
