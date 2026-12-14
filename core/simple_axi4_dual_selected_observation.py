@@ -21,7 +21,7 @@ _BUS_EXPECTED = {name: shape for name, shape in _CORE_EXPECTED.items()
                  if name not in ('clk_i', 'rst_ni')}
 _EXPECTED = {**_CORE_EXPECTED,
              **{'DATA_' + name: shape for name, shape in _BUS_EXPECTED.items()}}
-_VHDL_ADAPTER_SHA256 = '00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08'
+_VHDL_ADAPTER_SHA256 = '138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551'
 
 
 def detect_selected_simple_axi4_dual(

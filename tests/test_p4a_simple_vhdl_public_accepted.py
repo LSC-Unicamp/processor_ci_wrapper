@@ -17,11 +17,11 @@ from test_p4a_axi4lite_public_vhdl_core_active import CORE as LITE_CORE
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "bb98d2ae87a7e227008e1f76a758f1c3a2532e8c141a82b99a2e75bfd8c0e56c",
-    "core/make_wrapper.py": "3d75a1a2b3494d7c4c5b3ecc51610b1c394599d8e200892e82d711331a203908",
+    "main.py": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b",
+    "core/make_wrapper.py": "0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "internal/axi4_to_wishbone.vhd": "00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08",
+    "internal/axi4_to_wishbone.vhd": "138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551",
     "tests/test_p4a_axi4lite_public_vhdl_core_active.py": "39ec9adc7375ede7ab9164892b007fa47c484c87497b423bf1e6bca7746d4a2b",
 }
 CHANNELS = (
@@ -111,7 +111,7 @@ def test_public_vhdl_selection_and_feedback(tmp_path: Path) -> None:
     selected, _ = _render(tmp_path / "selected", True)
     assert omitted.read_bytes() == explicit_false.read_bytes()
     assert hashlib.sha256(selected.read_bytes()).hexdigest() == (
-        "21f09a84a2e07b0390486bcfd4b13b4e258f9f9f9457bba59e1a0abeddddee83")
+        "880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60")
     text = selected.read_text()
     declaration, concurrent = text.split("\nbegin\n", 1)
     assert text.count("ACCEPTED_HANDSHAKE_OPT_IN => true") == 1

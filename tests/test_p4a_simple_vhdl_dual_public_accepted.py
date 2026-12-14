@@ -19,12 +19,12 @@ from test_p4a_simple_vhdl_public_accepted import CHANNELS, FEEDBACK
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "internal/axi4_to_wishbone.vhd"
 PINS = {
-    "main.py": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4",
-    "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
+    "main.py": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b",
+    "core/make_wrapper.py": "0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
-    "internal/axi4_to_wishbone.vhd": "00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08",
+    "internal/axi4_to_wishbone.vhd": "138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "tests/test_p4a_simple_vhdl_public_accepted.py": "7769657932569b312a92eb03f2709e72fe865a6ccc6eb108ae879d17082f170e",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "802e82f979f7aab8e146a9d370de9c3fdfd863b2b80edb403ad598cdd19cab51",
 }
 
 DATA_PORTS = """

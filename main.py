@@ -722,7 +722,7 @@ def _preflight_vhdl_axi4_dual_source(config_data: dict, processor_path: str,
     if not isinstance(interface, dict) or interface.get('memory_interface') != 'Dual':
         return
     adapter = Path(__file__).resolve().parent / 'internal/axi4_to_wishbone.vhd'
-    pinned_sha = '00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08'
+    pinned_sha = '138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551'
     if adapter.is_symlink() or not adapter.is_file() or (
             hashlib.sha256(adapter.read_bytes()).hexdigest() != pinned_sha):
         raise ValueError('selected VHDL AXI Dual adapter source changed')

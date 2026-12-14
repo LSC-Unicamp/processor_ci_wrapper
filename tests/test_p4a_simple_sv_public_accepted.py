@@ -17,9 +17,9 @@ from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / 'internal/axi4_to_wishbone.sv'
 PINS = {
-    'main.py': 'bb98d2ae87a7e227008e1f76a758f1c3a2532e8c141a82b99a2e75bfd8c0e56c',
-    'core/make_wrapper.py': '3d75a1a2b3494d7c4c5b3ecc51610b1c394599d8e200892e82d711331a203908',
-    'internal/axi4_to_wishbone.sv': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
+    'main.py': '0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b',
+    'core/make_wrapper.py': '0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e',
+    'internal/axi4_to_wishbone.sv': 'c882acb3ef8e5d0188de4fc14c2272b6c3b3d315f0447317f014988e0c5d1fdc',
     'tests/test_p4a_axi4lite_public_sv_core_optin_read_after_write.py':
         'f389b084ce9b4f6a8f78da4619e5cfaa0291b279a76605641de60217597e3755',
 }
