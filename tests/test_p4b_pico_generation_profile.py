@@ -212,8 +212,13 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
         source, candidate = _FIXTURES[is_vhdl]['source'], _FIXTURES[is_vhdl]['candidate']
     name = selected_single_profile_id(family, is_vhdl)
     staged_verdict = {'status': 'pass'}
-    if family == 'axi4lite_single':
+    if family == 'ahb_single':
+        staged_verdict['result'] = _PINS[is_vhdl]['marker']
+    elif family == 'axi4lite_single':
         staged_verdict['machine_backing'] = staged.selected_memory_backing_receipt(is_vhdl)
+    else:
+        staged_verdict['result'] = _FIXTURES[is_vhdl]['backing_result']
+        assert _FIXTURES[is_vhdl]['marker'].fullmatch(staged_verdict['result'])
     inputs = dict(profile_id=name, family=family, is_vhdl=is_vhdl,
                   source_sha256=source, config_sha256='a' * 64,
                   candidate_sha256=candidate, staged_verdict=staged_verdict)
@@ -222,8 +227,7 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
     assert receipt.source_sha256 == source
     assert receipt.candidate_sha256 == candidate
     assert receipt.external_roles == (('core', 'unified'),)
-    assert receipt.verified_harness_backing == (
-        'single_shared' if family == 'axi4lite_single' else 'unknown')
+    assert receipt.verified_harness_backing == 'single_shared'
     if family == 'axi4lite_single':
         assert receipt.harness_address_base_bytes == 0x1000
         assert receipt.harness_write_mask == 'byte_select'
@@ -232,6 +236,16 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
             admit_single_adapter_profile(**(inputs | {
                 'staged_verdict': {'status': 'pass'},
             }))
+    else:
+        assert receipt.harness_address_base_bytes == 0x1040
+        assert receipt.memory_clock_edge == (
+            'rising' if family == 'ahb_single' else 'falling')
+        for bad_verdict in ({'status': 'pass'},
+                            {'status': 'pass', 'result': 'OTHER_PASS'}):
+            with pytest.raises(ValueError, match='memory backing marker'):
+                admit_single_adapter_profile(**(inputs | {
+                    'staged_verdict': bad_verdict,
+                }))
     assert receipt.cpu_physical_backing == 'unknown'
     assert receipt.system_endianness == 'unknown'
     assert receipt.startup_sequence == 'unknown'
@@ -241,3 +255,115 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
         admit_single_adapter_profile(**(inputs | {'candidate_sha256': '0' * 64}))
     with pytest.raises(ValueError, match='P4-B'):
         admit_single_adapter_profile(**(inputs | {'staged_verdict': {'status': 'failed'}}))
+
+
+def test_selected_simple_missing_or_wrong_backing_marker_preserves_output(tmp_path):
+    from test_p4a_simple_sv_public_accepted import CHANNELS, source_core
+
+    source_dir, config_dir, output = (tmp_path / name for name in
+                                      ('source', 'config', 'output'))
+    source_dir.mkdir()
+    config_dir.mkdir()
+    output.mkdir()
+    selected = source_dir / 'core.sv'
+    selected.write_text(source_core())
+    (config_dir / 'fixture.json').write_text(json.dumps({
+        'files': [selected.name], 'top_module': 'fixture_core',
+        'interface': {
+            'bus_type': 'AXI', 'memory_interface': 'Single',
+            'accepted_handshake_opt_in': True,
+            'axi4_capability_profile': 'simple32-id4-onebeat-okay-v1',
+        },
+        'connections': {f'AXI_{name}': f'AXI_{name}' for name in CHANNELS},
+    }))
+    known_good = output / 'fixture.sv'
+    known_good.write_text('known good\n')
+    call = dict(config=str(config_dir), processor='fixture', context=10,
+                model='unused', processor_path=str(source_dir),
+                output=str(output), convert=False, format=False,
+                require_selected_p2b_binding=True, selected_adapter_validate=True,
+                p4b_profile=selected_single_profile_id('simple_axi4_single', False))
+    for verdict in ({'status': 'pass'},
+                    {'status': 'pass', 'result': 'OTHER_PASS'}):
+        with mock.patch('core.simple_axi4_selected_observation.observe_selected_simple_axi4',
+                        return_value=SimpleNamespace(status='admitted')), \
+             mock.patch.object(main, 'process_verilog',
+                               return_value=(selected.read_text(), [], [], [str(selected)])), \
+             mock.patch('core.simple_axi4_single_staged_validation.validate_staged_simple_axi4_single',
+                        return_value=verdict), \
+             pytest.raises(ValueError, match='P4-B simple AXI4 selected memory backing marker'):
+            main.build_wrapper(**call)
+        assert known_good.read_text() == 'known good\n'
+        assert not list(tmp_path.glob('.wrapper-candidate-*'))
+
+
+def test_selected_single_authored_machine_assumptions_reject_before_staging(tmp_path):
+    from core.simple_axi4_single_staged_validation import _FIXTURES
+    from test_p4a_simple_sv_public_accepted import CHANNELS, source_core
+
+    source_dir, config_dir, output = (tmp_path / name for name in
+                                      ('source', 'config', 'output'))
+    source_dir.mkdir()
+    config_dir.mkdir()
+    output.mkdir()
+    selected = source_dir / 'core.sv'
+    selected.write_text(source_core())
+    config_file = config_dir / 'fixture.json'
+    authored = {
+        'files': [selected.name], 'top_module': 'fixture_core',
+        'interface': {
+            'bus_type': 'AXI', 'memory_interface': 'Single',
+            'accepted_handshake_opt_in': True,
+            'axi4_capability_profile': 'simple32-id4-onebeat-okay-v1',
+        },
+        'connections': {f'AXI_{name}': f'AXI_{name}' for name in CHANNELS},
+    }
+    known_good = output / 'fixture.sv'
+    known_good.write_text('known good\n')
+    call = dict(config=str(config_dir), processor='fixture', context=10,
+                model='unused', processor_path=str(source_dir),
+                output=str(output), convert=False, format=False,
+                require_selected_p2b_binding=True, selected_adapter_validate=True,
+                p4b_profile=selected_single_profile_id('simple_axi4_single', False))
+    for key, value in (('memory_backing', 'dual_separate'),
+                       ('endianness', 'big'), ('byte_order', 'big')):
+        authored['interface'][key] = value
+        config_file.write_text(json.dumps(authored))
+        with mock.patch('core.simple_axi4_selected_observation.observe_selected_simple_axi4',
+                        return_value=SimpleNamespace(status='admitted')), \
+             mock.patch.object(main, 'process_verilog',
+                               return_value=(selected.read_text(), [], [], [str(selected)])), \
+             mock.patch('core.simple_axi4_single_staged_validation.validate_staged_simple_axi4_single',
+                        return_value={'status': 'pass',
+                                      'result': _FIXTURES[False]['backing_result']}) as validate, \
+             pytest.raises(ValueError, match='P4-B unsupported authored machine assumption'):
+            main.build_wrapper(**call)
+        validate.assert_not_called()
+        assert known_good.read_text() == 'known good\n'
+        authored['interface'].pop(key)
+
+    # Omitted P4-B selection retains the prior compatibility behavior.
+    authored['interface']['memory_backing'] = 'dual_separate'
+    config_file.write_text(json.dumps(authored))
+    with mock.patch('core.simple_axi4_selected_observation.observe_selected_simple_axi4',
+                    return_value=SimpleNamespace(status='admitted')), \
+         mock.patch.object(main, 'process_verilog',
+                           return_value=(selected.read_text(), [], [], [str(selected)])), \
+         mock.patch('core.simple_axi4_single_staged_validation.validate_staged_simple_axi4_single',
+                    return_value={'status': 'pass',
+                                  'result': _FIXTURES[False]['backing_result']}):
+        assert main.build_wrapper(**(call | {'p4b_profile': None})) is None
+    assert known_good.read_text() != 'known good\n'
+
+    authored['interface'].pop('memory_backing')
+    config_file.write_text(json.dumps(authored))
+    with mock.patch('core.simple_axi4_selected_observation.observe_selected_simple_axi4',
+                    return_value=SimpleNamespace(status='admitted')), \
+         mock.patch.object(main, 'process_verilog',
+                           return_value=(selected.read_text(), [], [], [str(selected)])), \
+         mock.patch('core.simple_axi4_single_staged_validation.validate_staged_simple_axi4_single',
+                    return_value={'status': 'pass',
+                                  'result': _FIXTURES[False]['backing_result']}):
+        profile = main.build_wrapper(**call)
+    assert profile['verified_harness_backing'] == 'single_shared'
+    assert profile['cpu_physical_backing'] == 'unknown'

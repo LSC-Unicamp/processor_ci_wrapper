@@ -22,6 +22,7 @@ _FIXTURES = {
         'adapter_sha': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
         'tool': Path('/usr/bin/verilator'),
         'tool_sha': 'd74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9',
+        'backing_result': 'PUBLIC_SIMPLE_AXI_ACCEPTED_PASS memory=a1b233d4 read=a1b233d4 bid=5 rid=3',
         'marker': re.compile(r'^PUBLIC_SIMPLE_AXI_ACCEPTED_PASS memory=a1b233d4 read=a1b233d4 bid=5 rid=3\b', re.MULTILINE),
     },
     True: {
@@ -33,6 +34,7 @@ _FIXTURES = {
         'adapter_sha': '00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08',
         'tool': Path('/usr/bin/ghdl'),
         'tool_sha': '6e1c1ea01a4bb1238e146d81d1f45432e04e4bd265a495f95abab17143fe179d',
+        'backing_result': 'PUBLIC_VHDL_SIMPLE_AXI_ACCEPTED_PASS requests=2 acks=2 memory=12345644 read=12345644 bid=5 rid=3',
         'marker': re.compile(r'PUBLIC_VHDL_SIMPLE_AXI_ACCEPTED_PASS requests=2 acks=2 memory=12345644 read=12345644 bid=5 rid=3\b'),
     },
 }
@@ -115,7 +117,7 @@ def validate_staged_simple_axi4_single(
                                + (result.stdout + result.stderr)[-1200:])
     result_text = (validation_root / f'stage_{len(steps)-1}.stdout').read_text()
     matches = list(pins['marker'].finditer(result_text))
-    if len(matches) != 1:
+    if len(matches) != 1 or matches[0].group(0) != pins['backing_result']:
         raise RuntimeError('Simple AXI4 staged validation response verdict missing or duplicated')
     for path, expected in checked:
         if _digest(path) != expected:

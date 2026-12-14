@@ -1296,12 +1296,16 @@ def build_wrapper(
                              'or simple AXI4 Single profile')
         selected_adapter_family = selected[0]
     if p4b_profile is not None:
-        from core.p4b_generation_profile import selected_single_profile_id
+        from core.p4b_generation_profile import (
+            reject_authored_single_machine_assumptions,
+            selected_single_profile_id,
+        )
         if (selected_adapter_family is None or
                 p4b_profile != selected_single_profile_id(
                     selected_adapter_family,
                     _strict_preflight_output_is_vhdl(config_data, override_hdl_type))):
             raise ValueError('P4-B requested profile or width conversion is unsupported for this route')
+        reject_authored_single_machine_assumptions(config_data, selected_adapter_family)
     _preflight_vhdl_axi4_dual_source(
         config_data, processor_path, accepted_handshake_opt_in)
     t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(

@@ -173,12 +173,40 @@ def selected_single_profile_id(family: str, is_vhdl: bool) -> str:
     return _SINGLE_IDS[family, is_vhdl]
 
 
+def reject_authored_single_machine_assumptions(
+    config_data: Mapping[str, object], family: str,
+) -> None:
+    """Admit only the exact authored keys of the six selected Single jobs."""
+    selected_keys = {
+        'ahb_single': {'bus_type', 'memory_interface', 'ahb_single_opt_in',
+                       'ahb_capability_profile'},
+        'axi4lite_single': {'bus_type', 'memory_interface', 'decoupled_write_opt_in',
+                            'axi4lite_capability_profile'},
+        'simple_axi4_single': {'bus_type', 'memory_interface',
+                               'accepted_handshake_opt_in', 'axi4_capability_profile'},
+    }
+    if family not in selected_keys:
+        raise ValueError('P4-B selected Single machine family differs')
+    for scope, values, expected in (
+        ('config', config_data, {'files', 'top_module', 'interface', 'connections'}),
+        ('interface', config_data.get('interface'), selected_keys[family]),
+    ):
+        if not isinstance(values, Mapping):
+            raise ValueError(f'P4-B selected machine config shape differs: {scope}')
+        extras = sorted(set(values) - expected)
+        if extras:
+            raise ValueError('P4-B unsupported authored machine assumption: '
+                             f'{scope}.{extras[0]}')
+        if set(values) != expected:
+            raise ValueError(f'P4-B selected machine config shape differs: {scope}')
+
+
 def admit_single_adapter_profile(
     profile_id: str, *, family: str, is_vhdl: bool,
     source_sha256: str, config_sha256: str, candidate_sha256: str,
     staged_verdict: Mapping[str, object],
 ) -> GenerationMachineProfile:
-    """Bind one named 32-bit Single candidate to its family sink receipt."""
+    """Bind one named 32-bit Single candidate to its selected runtime verdict."""
     if profile_id != selected_single_profile_id(family, is_vhdl):
         raise ValueError('P4-B requested Single profile or width conversion is unsupported')
     if any(not isinstance(value, str) or _SHA256.fullmatch(value) is None
@@ -226,6 +254,30 @@ def admit_single_adapter_profile(
             verified_harness_backing='single_shared',
             endpoint_address_unit='byte', harness_address_unit='byte',
             harness_address_base_bytes=0x1000,
+            endpoint_alignment='selected_4_byte_aligned',
+            harness_write_mask='byte_select', memory_clock_edge='falling',
+            cpu_reset_polarity='active_low',
+        )
+    if family == 'ahb_single':
+        if staged_verdict.get('result') != pins['marker']:
+            raise ValueError('P4-B AHB selected memory backing marker differs')
+        return replace(
+            receipt, evidence_level='source-and-memory-backing-receipt',
+            verified_harness_backing='single_shared',
+            endpoint_address_unit='byte', harness_address_unit='byte',
+            harness_address_base_bytes=0x1040,
+            endpoint_alignment='selected_byte_access_at_offset_1',
+            harness_write_mask='selected_byte_lane_1',
+            memory_clock_edge='rising', cpu_reset_polarity='active_low',
+        )
+    if family == 'simple_axi4_single':
+        if staged_verdict.get('result') != pins['backing_result']:
+            raise ValueError('P4-B simple AXI4 selected memory backing marker differs')
+        return replace(
+            receipt, evidence_level='source-and-memory-backing-receipt',
+            verified_harness_backing='single_shared',
+            endpoint_address_unit='byte', harness_address_unit='byte',
+            harness_address_base_bytes=0x1040,
             endpoint_alignment='selected_4_byte_aligned',
             harness_write_mask='byte_select', memory_clock_edge='falling',
             cpu_reset_polarity='active_low',
