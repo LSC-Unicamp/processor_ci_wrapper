@@ -1528,6 +1528,12 @@ def generate_instance_vhdl(
     if neorv32_record_binding_opt_in:
         from core.neorv32_scalar_operations import admit_rendered_scalar_operations
         admit_rendered_scalar_operations(instance_code)
+    if axi4_core_feedback and not second_memory:
+        from core.simple_axi4_vhdl_single_operations import (
+            admit_selected_simple_axi4_vhdl_single_operations,
+        )
+        admit_selected_simple_axi4_vhdl_single_operations(
+            instance_code, AXI4_VHDL_SIMPLE_FORWARD_WIDTHS, AXI4_CORE_FEEDBACK_WIDTHS)
     if axi4lite_core_feedback and not second_memory:
         from core.axi4lite_vhdl_core_operations import admit_selected_axi4lite_vhdl_core_operations
         admit_selected_axi4lite_vhdl_core_operations(
