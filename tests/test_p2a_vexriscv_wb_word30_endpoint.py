@@ -123,6 +123,21 @@ module tb;
     check(ro_ack && !ro_err, "burst terminal ACK");
     ro_sink_ack = 0; tick(); ro_cyc = 0; ro_stb = 0; tick();
 
+    // The pinned iBus increments its burst index on ERR as well as ACK.
+    // A sink ERR on CTI=010 must permit the next sequential terminal beat.
+    ro_cyc = 1; ro_stb = 1; ro_adr = 30'h120; ro_cti = 3'b010;
+    tick(); check(ro_wb_cyc && ro_wb_adr == 32'h480, "ERR burst first launch");
+    ro_sink_err = 1; tick();
+    check(ro_err && !ro_ack && !ro_wb_cyc, "continuing ERR missing");
+    ro_sink_err = 0; tick();
+    ro_adr = 30'h121; ro_cti = 3'b111;
+    tick(); check(ro_wb_cyc && ro_wb_adr == 32'h484,
+                  "next beat after continuing ERR missing");
+    ro_sink_data = 32'h1234_abcd; ro_sink_ack = 1; tick();
+    check(ro_ack && !ro_err && ro_rdata == 32'h1234_abcd,
+          "terminal ACK after continuing ERR missing");
+    ro_sink_ack = 0; tick(); ro_cyc = 0; ro_stb = 0; tick();
+
     // Data write keeps SEL, data and byte address; ERR excludes ACK.
     rw_cyc = 1; rw_stb = 1; rw_we = 1; rw_sel = 4'hb;
     rw_adr = 30'h101; rw_wdata = 32'h1122_3344;
@@ -162,7 +177,7 @@ module tb;
 
     $display("VEX_WB_WORD30_COUNTS ro_req=%0d ro_ack=%0d ro_err=%0d rw_req=%0d rw_ack=%0d rw_err=%0d",
              ro_requests, ro_acks, ro_errors, rw_requests, rw_acks, rw_errors);
-    check(ro_requests == 3 && ro_acks == 3 && ro_errors == 1,
+    check(ro_requests == 5 && ro_acks == 4 && ro_errors == 2,
           "RO request/terminal totals");
     // The reset-aborted request is checked immediately after launch; reset
     // precedes the monitor's next rising edge, so it is not in this count.
@@ -197,5 +212,5 @@ def test_vexriscv_word30_endpoint(tmp_path):
     run_result = subprocess.run([str(obj / 'Vtb')], capture_output=True, text=True,
                                 timeout=15, check=False)
     assert run_result.returncode == 0, run_result.stdout + run_result.stderr
-    assert 'VEX_WB_WORD30_PASS ro_req=3 ro_ack=3 ro_err=1 rw_req=2 rw_ack=1 rw_err=2' in run_result.stdout
+    assert 'VEX_WB_WORD30_PASS ro_req=5 ro_ack=4 ro_err=2 rw_req=2 rw_ack=1 rw_err=2' in run_result.stdout
     assert hashlib.sha256(SOURCE.read_bytes()).hexdigest() == source_hash

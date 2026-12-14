@@ -36,7 +36,7 @@ module vexriscv_wb_word30_endpoint #(
     logic [31:0] saved_wdata, saved_rdata;
     logic [3:0] saved_sel;
     logic [2:0] saved_cti;
-    logic saved_we, response_error;
+    logic saved_we, response_error, response_from_sink;
     logic legal_controls;
 
     always_comb begin
@@ -86,6 +86,7 @@ module vexriscv_wb_word30_endpoint #(
             saved_cti <= '0;
             saved_we <= 1'b0;
             response_error <= 1'b0;
+            response_from_sink <= 1'b0;
         end else begin
             case (state)
                 WAIT_QUIET: if (sink_quiesced_i && !wb_ack_i && !wb_err_i)
@@ -97,6 +98,7 @@ module vexriscv_wb_word30_endpoint #(
                         saved_cti <= cpu_cti_i;
                         if (!legal_controls) begin
                             response_error <= 1'b1;
+                            response_from_sink <= 1'b0;
                             state <= RESPONSE;
                         end else begin
                             saved_adr <= cpu_adr_i;
@@ -113,15 +115,20 @@ module vexriscv_wb_word30_endpoint #(
                         state <= DRAIN;
                     else if (wb_ack_i || wb_err_i) begin
                         response_error <= wb_err_i;
+                        response_from_sink <= 1'b1;
                         saved_rdata <= wb_err_i ? 32'b0 : wb_dat_i;
                         state <= RESPONSE;
                     end
                 end
                 RESPONSE: begin
-                    if (!response_error && saved_cti == 3'b010)
+                    // The pinned Vex source advances a continuing beat on
+                    // either sink ACK or ERR. A local control ERR did not
+                    // issue a beat and must still rearm without continuing.
+                    if (response_from_sink && saved_cti == 3'b010)
                         state <= BURST_NEXT;
                     else
                         state <= REARM;
+                    response_from_sink <= 1'b0;
                 end
                 BURST_NEXT: begin
                     if (!cpu_cyc_i)
@@ -131,6 +138,7 @@ module vexriscv_wb_word30_endpoint #(
                         if (!legal_controls || cpu_adr_i != expected_next ||
                                 cpu_cti_i == 3'b000) begin
                             response_error <= 1'b1;
+                            response_from_sink <= 1'b0;
                             state <= RESPONSE;
                         end else begin
                             saved_adr <= cpu_adr_i;
