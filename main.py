@@ -1787,6 +1787,9 @@ def _build_wrapper(
     if is_vhdl and axi4lite_named_single:
         from core.axi4lite_vhdl_single_adapter_receipt import admit_named_axi4lite_vhdl_single_adapter
         admit_named_axi4lite_vhdl_single_adapter(Path(output) / f'{processor}.vhd')
+    if is_vhdl and axi4lite_named_dual:
+        from core.axi4lite_vhdl_single_adapter_receipt import admit_named_axi4lite_vhdl_dual_adapters
+        admit_named_axi4lite_vhdl_dual_adapters(Path(output) / f'{processor}.vhd')
     if ahb_single_opt_in:
         from core.ahb_rendered_binding import admit_rendered_ahb_single
         admit_rendered_ahb_single(

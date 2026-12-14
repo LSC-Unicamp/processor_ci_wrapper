@@ -19,6 +19,11 @@ instance and port-map syntax. The hook runs only for the existing named
 `lite32-serial-okay-cancel-v1` VHDL Single true selection. Unprofiled true,
 omitted and false routes retain their current behavior and bytes.
 
+The later Dual receipt adds an exact Single generic-map check: emitted
+`ADDR_WIDTH => 32`, `DATA_WIDTH => 32`, and
+`DECOUPLED_WRITE_OPT_IN => true` are required. The focused Single control
+rejects a changed opt-in generic without changing default routes.
+
 One focused pure module rendered the selected adapter and rejected a
 same-width AWADDR/WDATA swap, missing and duplicate channel edges, an
 unexpected data adapter, a Wishbone address substitution, a changed error
