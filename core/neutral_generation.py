@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from processor_ci_configuration_contracts import EffectiveJob
 
 
@@ -40,3 +42,57 @@ def admit_neutral_sv_generation(job: EffectiveJob, projection: dict,
             flat.get('generic_map') or flat.get('wrapper_generic_map') or
             not isinstance(flat.get('connections_sv', flat.get('connections')), dict)):
         raise ValueError('neutral generation requires authored Wishbone Single connections')
+
+
+def admit_neutral_ibex_overlay(job: EffectiveJob, projection: dict,
+                               flat: dict, authored: Mapping) -> None:
+    """Admit the selected 58-base/65-final Ibex overlay source transition."""
+    raw = job.raw
+    if (raw.get('consumer') != 'wrapper' or raw.get('stage') != 'validation' or
+            raw.get('frontend') != 'verilator' or raw.get('config_key') != 'ibex' or
+            projection['top_module'] != flat.get('top_module') != 'ibex_top' or
+            flat.get('patch') or flat.get('pre_script')):
+        raise ValueError('neutral Ibex overlay identity differs from selected job')
+    base = authored.get('source_sets', {}).get('files')
+    if (not isinstance(base, list) or base != flat.get('files') or
+            not isinstance(flat.get('sim_files'), list) or
+            not set(flat['sim_files']).issubset(set(raw['rtl_files'])) or
+            not set(base).issubset(set(raw['rtl_files'])) or
+            len(raw['rtl_files']) != 65):
+        raise ValueError('neutral Ibex base/final source transition differs')
+    if (flat.get('extra_flags', []) != projection['flags'] or
+            flat.get('simulation_extra_flags', []) !=
+            [f'-D{name}' for name in projection['defines']] or
+            flat.get('include_dirs', []) != list(projection['include_dirs'])[:-1] or
+            list(projection['include_dirs'])[-1:] != ['.']):
+        raise ValueError('neutral Ibex frontend or include selection differs')
+
+
+def admit_neutral_neorv32_generation(job: EffectiveJob, projection: dict,
+                                     flat: dict) -> None:
+    """Match the selected generated NEORV32 record-binding input job."""
+    raw = job.raw
+    files = flat.get('files')
+    if (raw.get('consumer') != 'wrapper' or raw.get('stage') != 'validation' or
+            raw.get('frontend') != 'ghdl' or raw.get('config_key') != 'neorv32' or
+            projection['top_module'] != flat.get('top_module') != 'neorv32_cpu' or
+            flat.get('patch') or flat.get('pre_script') or flat.get('sim_files') or
+            not isinstance(files, list) or files != list(raw['rtl_files']) or
+            any(not isinstance(path, str) or not path.endswith('.vhd') for path in files)):
+        raise ValueError('neutral NEORV32 generated source selection differs')
+    if (flat.get('work_library') != 'neorv32' or
+            raw['vhdl_libraries'] != {path: 'neorv32' for path in files} or
+            raw['execution'].get('vhdl_work_library') != 'neorv32' or
+            projection['include_dirs'] != flat.get('include_dirs', []) or
+            projection['flags'] != flat.get('extra_flags', []) or
+            projection['defines'] or flat.get('simulation_extra_flags') or
+            flat.get('language_version') != raw['execution'].get('vhdl_standard')):
+        raise ValueError('neutral NEORV32 library or frontend selection differs')
+    interface = flat.get('interface')
+    if (not isinstance(interface, dict) or
+            interface.get('neorv32_record_binding_opt_in') is not True or
+            interface.get('bus_type') != 'Custom' or
+            interface.get('memory_interface') != 'Dual' or
+            not isinstance(flat.get('generic_map'), dict) or
+            not isinstance(flat.get('connections'), dict)):
+        raise ValueError('neutral NEORV32 typed record binding is not selected')

@@ -495,6 +495,59 @@ def _validate_staged_wrapper(candidate: Path, snapshots: dict[Path, str] | None,
     snapshots[candidate] = before
 
 
+def _validate_neutral_generated_candidate(job, *, candidate: Path,
+                                          source_root: Path, processor: str,
+                                          output: str, simulation_files: list[str],
+                                          second_memory: bool,
+                                          snapshots: dict[Path, str] | None) -> dict:
+    """Execute one staged candidate under its resolved validation job."""
+    from core.neutral_validation import plan_neutral_validation, snapshot_include_dirs
+    from core.hdl_process import capture_validation_commands
+
+    inputs, receipt = plan_neutral_validation(job, source_root=source_root, wrapper=candidate)
+    if (inputs['rtl_file'] != simulation_files or
+            inputs['second_memory'] != second_memory):
+        raise ValueError('neutral generation source or memory topology differs from rendered wrapper')
+    before = _regular_candidate_digest(candidate)
+    is_vhdl = candidate.suffix.lower() in {'.vhd', '.vhdl'}
+    generic_map = job.raw.get('integration_wrapper_vhdl_generics') or None
+    source_libraries = inputs['vhdl_source_library']
+    if is_vhdl and source_libraries and all(name == 'work' for name in source_libraries):
+        # The resolver expresses implicit work assignments explicitly. For
+        # this generation route they are the legacy combined import job.
+        source_libraries = None
+    with capture_validation_commands() as commands:
+        verdict = validate_wrapper_simulation(
+            cpu_name=processor, files_list=inputs['rtl_file'],
+            include_flags=[f'-I{path}' for path in inputs['include_dir'] or []],
+            extra_flags=inputs['extra_flag'], wrapper_path=candidate,
+            output_dir=output, build_dir=Path(output) / 'neutral-build',
+            second_memory=inputs['second_memory'], is_vhdl=is_vhdl,
+            simulation_cycles=inputs['simulation_cycles'], timeout=inputs['timeout'],
+            memory_file=inputs['memory_file'], data_memory_file=inputs['data_memory_file'],
+            simulation_mode=inputs['simulation_mode'],
+            **({'vhdl_standard': inputs['vhdl_standard'],
+                'vhdl_work_library': inputs['vhdl_work_library'],
+                'vhdl_source_libraries': source_libraries,
+                'vhdl_generics': generic_map} if is_vhdl else {}),
+        )
+    if (_regular_candidate_digest(candidate) != before or
+            snapshot_include_dirs(receipt['include_dirs']) != receipt['include_tree']):
+        raise RuntimeError('neutral generation candidate or include tree changed during validation')
+    if verdict.get('status') != 'pass':
+        raise RuntimeError('neutral generation staged validation failed: '
+                           f"{verdict.get('status')} / {verdict.get('stage')}: "
+                           f"{str(verdict.get('reason', ''))[:300]}")
+    if snapshots is not None:
+        snapshots[candidate] = before
+    return receipt | {
+        'schema': 'wrapper-neutral-generation/v1',
+        'commands': commands,
+        'validation': {key: verdict.get(key) for key in
+                       ('status', 'stage', 'signature_found', 'smoke_only')},
+    }
+
+
 def _validate_selected_adapter_candidate(candidate: Path, *, family: str,
                                          is_vhdl: bool,
                                          source_files: tuple[Path, ...]) -> dict:
@@ -1150,12 +1203,14 @@ def build_wrapper(
         raise ValueError('P4-B requested profile or width conversion is unsupported for this route')
     typed_route = typed_vhdl_binding is not None or (neutral_core_config is not None and
                                                      not neutral_generation)
-    if neutral_generation and (not neutral_core_config or typed_vhdl_binding is not None or
-            vhdl_overlay is not None or sv_overlay is not None or convert or format or
-            override_hdl_type or f03x_checked_binding or source_tree_integrity or
-            selected_adapter_validate or p4b_profile is not None or
-            vexriscv_dual_simulation is not None or typed_sv_direct is not None):
-        raise ValueError('neutral generation requires a core config and deterministic generated SV route')
+    if neutral_generation and (not neutral_core_config or
+            (sv_overlay is not None and processor != 'ibex') or
+            convert or format or override_hdl_type or f03x_checked_binding or
+            source_tree_integrity or selected_adapter_validate or
+            p4b_profile is not None or vexriscv_dual_simulation is not None or
+            typed_sv_direct is not None or
+            ((typed_vhdl_binding is None) != (vhdl_overlay is None))):
+        raise ValueError('neutral generation requires a matched generated SV or typed VHDL route')
     if expected_wrapper_sha256 is not None:
         if (not isinstance(expected_wrapper_sha256, str) or
                 re.fullmatch(r'[0-9a-f]{64}', expected_wrapper_sha256) is None):
@@ -1195,7 +1250,8 @@ def build_wrapper(
     neutral_generation_pins = None
     neutral_include_tree = None
     if neutral_generation:
-        from core.neutral_generation import admit_neutral_sv_generation
+        from core.neutral_generation import (admit_neutral_sv_generation,
+                                             admit_neutral_ibex_overlay)
         from core.neutral_validation import snapshot_include_dirs
         neutral_path = Path(neutral_core_config)
         neutral_sha = _regular_validation_input_digest(neutral_path, 'Neutral generation config')
@@ -1205,27 +1261,49 @@ def build_wrapper(
             ['git', 'rev-parse', 'HEAD'], cwd=selected_root, capture_output=True,
             text=True, check=True, timeout=10,
         ).stdout.strip()
+        frontend = 'ghdl' if typed_route or processor == 'neorv32' else 'verilator'
         version_line = subprocess.run(
-            ['verilator', '--version'], capture_output=True, text=True,
+            [frontend, '--version'], capture_output=True, text=True,
             check=True, timeout=10,
         ).stdout.splitlines()[0]
         version_match = re.search(r'\b\d+\.\d+(?:\.\d+)?\b', version_line)
         if version_match is None:
-            raise ValueError(f'Cannot parse Verilator version: {version_line}')
-        frontend_name = shutil.which('verilator')
+            raise ValueError(f'Cannot parse {frontend} version: {version_line}')
+        frontend_name = shutil.which(frontend)
         if frontend_name is None:
-            raise ValueError('Verilator is unavailable on PATH')
+            raise ValueError(f'{frontend} is unavailable on PATH')
         frontend_path = Path(frontend_name).resolve(strict=True)
         frontend_sha = _regular_validation_input_digest(frontend_path, 'Neutral generation frontend')
         neutral_generation_job, neutral_generation_projection = resolve_wrapper_inputs(
             neutral_path, stage='validation', source_root=selected_root,
             source_revision=revision, catalog=None, defaults={},
-            frontend='verilator', frontend_version=version_match.group(),
+            frontend=frontend, frontend_version=version_match.group(),
         )
-        admit_neutral_sv_generation(neutral_generation_job, neutral_generation_projection,
-                                    config_data, processor)
+        if sv_overlay is not None:
+            admit_neutral_ibex_overlay(
+                neutral_generation_job, neutral_generation_projection,
+                config_data, json.loads(neutral_path.read_bytes()))
+        elif processor == 'neorv32' and not typed_route:
+            from core.neutral_generation import admit_neutral_neorv32_generation
+            admit_neutral_neorv32_generation(
+                neutral_generation_job, neutral_generation_projection, config_data)
+        elif not typed_route:
+            admit_neutral_sv_generation(neutral_generation_job, neutral_generation_projection,
+                                        config_data, processor)
+        elif (neutral_generation_job.raw['rtl_files'] !=
+              [entry['file'] if isinstance(entry, dict) else entry
+               for entry in config_data.get('files', [])]):
+            raise ValueError('neutral typed VHDL source selection differs from flat metadata')
         neutral_generation_pins = {neutral_path: neutral_sha,
                                    frontend_path: frontend_sha}
+        for source in neutral_generation_job.raw['rtl_files']:
+            selected_source = selected_root / source
+            neutral_generation_pins[selected_source] = _regular_validation_input_digest(
+                selected_source, 'Neutral generation source')
+        if sv_overlay is not None:
+            selected_overlay = Path(sv_overlay)
+            neutral_generation_pins[selected_overlay] = _regular_validation_input_digest(
+                selected_overlay, 'Neutral generation overlay')
         neutral_include_tree = snapshot_include_dirs([
             str(selected_root / item) for item in neutral_generation_projection['include_dirs']])
         assert_input_hashes(neutral_generation_pins)
@@ -1678,20 +1756,56 @@ def _build_wrapper(
     with open(config_path, 'r', encoding='utf-8') as file:
         config_data = json.load(file)
     if neutral_generation_job is not None:
-        from core.neutral_generation import admit_neutral_sv_generation
+        from core.neutral_generation import (admit_neutral_sv_generation,
+                                             admit_neutral_neorv32_generation)
         if neutral_generation_projection is None:
             raise ValueError('neutral generation projection is missing')
-        admit_neutral_sv_generation(neutral_generation_job, neutral_generation_projection,
-                                    config_data, processor)
+        if sv_overlay is not None:
+            # The outer admission already pinned authored neutral bytes. The
+            # projection here is immutable and rechecked before promotion.
+            if (processor != 'ibex' or
+                    neutral_generation_job.raw.get('config_key') != 'ibex'):
+                raise ValueError('neutral selected SV overlay identity changed')
+        elif processor == 'neorv32' and typed_receipt is None:
+            admit_neutral_neorv32_generation(
+                neutral_generation_job, neutral_generation_projection,
+                config_data)
+        elif typed_receipt is None:
+            admit_neutral_sv_generation(neutral_generation_job, neutral_generation_projection,
+                                        config_data, processor)
+        else:
+            if (neutral_generation_job.raw['frontend'] != 'ghdl' or
+                    neutral_generation_job.raw['rtl_files'] !=
+                    [path for path, _ in typed_receipt.selected_source_hashes] or
+                    neutral_generation_projection['top_module'] != 'processorci_top' or
+                    neutral_generation_job.raw.get('integration_wrapper_vhdl_generics') !=
+                    dict(typed_receipt.generic_map)):
+                raise ValueError('neutral typed VHDL job differs from admitted binding')
+            selected_flags = [flag for flag in config_data.get('extra_flags', [])
+                              if flag != '--latches']
+            if neutral_generation_projection['flags'] != selected_flags:
+                raise ValueError('neutral typed VHDL frontend flags differ from selected flat job')
+            legacy_latches = [flag for flag in config_data.get('extra_flags', [])
+                              if flag == '--latches']
         # The flat document remains the reviewed port/bus mapping. These
         # compiler inputs now come from the immutable EffectiveJob.
         config_data = dict(config_data)
-        config_data['files'] = list(neutral_generation_projection['files'])
-        config_data['include_dirs'] = list(neutral_generation_projection['include_dirs'])
-        config_data['top_module'] = neutral_generation_projection['top_module']
-        config_data['extra_flags'] = list(neutral_generation_projection['flags'])
-        config_data['simulation_extra_flags'] = [
-            f'-D{name}' for name in neutral_generation_projection['defines']]
+        if processor != 'neorv32':
+            # Its source-bound record preflight consumes the exact reviewed
+            # flat shape. Admission proved source equality, and the neutral
+            # job supplies the final GHDL libraries and execution policy.
+            config_data['files'] = list(neutral_generation_projection['files'])
+            config_data['include_dirs'] = list(neutral_generation_projection['include_dirs'])
+            if typed_receipt is None:
+                config_data['top_module'] = neutral_generation_projection['top_module']
+                config_data['extra_flags'] = list(neutral_generation_projection['flags'])
+                config_data['simulation_extra_flags'] = [
+                    f'-D{name}' for name in neutral_generation_projection['defines']]
+            else:
+                # Retain the typed route's explicit legacy --latches omission;
+                # the remaining GHDL flags come from the effective job.
+                config_data['extra_flags'] = [*neutral_generation_projection['flags'],
+                                              *legacy_latches]
     from core.neorv32_record_binding import preflight as preflight_neorv32_record
     selected_neorv32_record = preflight_neorv32_record(
         config_data, processor, Path(processor_path),
@@ -1842,6 +1956,16 @@ def _build_wrapper(
     else:
         files = [f for f in files if f.endswith('.sv') or f.endswith('.v')]
         files = _order_sv_files(files, repo_root=processor_path)
+    if neutral_generation_job is not None and selected_sv_overlay is not None:
+        selected_order = list(neutral_generation_job.raw['rtl_files'])
+        if len(files) != len(selected_order) or set(files) != set(selected_order):
+            raise ValueError('neutral overlay source closure differs from effective job')
+        files = selected_order
+    if neutral_generation_job is not None and processor == 'neorv32':
+        selected_order = list(neutral_generation_job.raw['rtl_files'])
+        if len(files) != len(selected_order) or set(files) != set(selected_order):
+            raise ValueError('neutral NEORV32 source closure differs from effective job')
+        files = selected_order
 
     # Validation must use the complete, dependency-ordered list computed above.
     # Passing ``other_files`` here discarded discovered dependencies and also
@@ -1896,6 +2020,12 @@ def _build_wrapper(
         shutil.copyfile(selected_sv_overlay, rendered)
         if hashlib.sha256(rendered.read_bytes()).hexdigest() != PINNED_SV_OVERLAYS[processor][1]:
             raise ValueError(f'Pinned SV overlay changed while rendering {processor}')
+        if neutral_generation_job is not None:
+            return _validate_neutral_generated_candidate(
+                neutral_generation_job, candidate=rendered,
+                source_root=Path(processor_path), processor=processor,
+                output=output, simulation_files=simulation_files,
+                second_memory=True, snapshots=candidate_validation_hashes)
         _validate_staged_wrapper(rendered, candidate_validation_hashes,
             processor, simulation_files, include_flags, output,
             second_memory=True, is_vhdl=False,
@@ -1926,6 +2056,13 @@ def _build_wrapper(
         }
         if selected_vhdl_generics:
             vhdl_kwargs['vhdl_generics'] = selected_vhdl_generics
+        if neutral_generation_job is not None:
+            return _validate_neutral_generated_candidate(
+                neutral_generation_job, candidate=rendered,
+                source_root=Path(processor_path), processor=processor,
+                output=output, simulation_files=simulation_files,
+                second_memory=overlay_second_memory,
+                snapshots=candidate_validation_hashes)
         _validate_staged_wrapper(rendered, candidate_validation_hashes,
             processor, simulation_files, include_flags, output,
             second_memory=overlay_second_memory, is_vhdl=True,
@@ -2177,40 +2314,11 @@ def _build_wrapper(
         if candidate_validation_hashes is not None:
             candidate_validation_hashes[candidate] = _regular_candidate_digest(candidate)
     elif neutral_generation_job is not None:
-        from core.neutral_validation import plan_neutral_validation, snapshot_include_dirs
-        from core.hdl_process import capture_validation_commands
-        inputs, neutral_receipt = plan_neutral_validation(
-            neutral_generation_job, source_root=Path(processor_path), wrapper=candidate)
-        if (inputs['rtl_file'] != simulation_files or
-                inputs['second_memory'] != second_memory):
-            raise ValueError('neutral generation source or memory topology differs from rendered wrapper')
-        before = _regular_candidate_digest(candidate)
-        with capture_validation_commands() as commands:
-            verdict = validate_wrapper_simulation(
-                cpu_name=processor, files_list=inputs['rtl_file'],
-                include_flags=[f'-I{path}' for path in inputs['include_dir'] or []],
-                extra_flags=inputs['extra_flag'], wrapper_path=candidate,
-                output_dir=output, build_dir=Path(output) / 'neutral-build',
-                second_memory=inputs['second_memory'], is_vhdl=False,
-                simulation_cycles=inputs['simulation_cycles'], timeout=inputs['timeout'],
-                memory_file=inputs['memory_file'], data_memory_file=inputs['data_memory_file'],
-                simulation_mode=inputs['simulation_mode'],
-            )
-        if (_regular_candidate_digest(candidate) != before or
-                snapshot_include_dirs(neutral_receipt['include_dirs']) != neutral_receipt['include_tree']):
-            raise RuntimeError('neutral generation candidate or include tree changed during validation')
-        if verdict.get('status') != 'pass':
-            raise RuntimeError('neutral generation staged validation failed: '
-                               f"{verdict.get('status')} / {verdict.get('stage')}: "
-                               f"{str(verdict.get('reason', ''))[:300]}")
-        if candidate_validation_hashes is not None:
-            candidate_validation_hashes[candidate] = before
-        selected_validation_verdict = neutral_receipt | {
-            'schema': 'wrapper-neutral-generation/v1',
-            'commands': commands,
-            'validation': {key: verdict.get(key) for key in
-                           ('status', 'stage', 'signature_found', 'smoke_only')},
-        }
+        selected_validation_verdict = _validate_neutral_generated_candidate(
+            neutral_generation_job, candidate=candidate,
+            source_root=Path(processor_path), processor=processor,
+            output=output, simulation_files=simulation_files,
+            second_memory=second_memory, snapshots=candidate_validation_hashes)
     else:
         _validate_staged_wrapper(candidate,
             candidate_validation_hashes,
@@ -2804,11 +2912,13 @@ def main() -> None:
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
-                        help='Authored core-config/v1 config for typed VHDL generation or --neutral-validation')
+                        help='Authored core-config/v1 config for selected neutral generation, '
+                             'typed VHDL generation or --neutral-validation')
     parser.add_argument('--neutral-validation', action='store_true',
                         help='(--validate only) Resolve sources and execution policy from one neutral EffectiveJob')
     parser.add_argument('--neutral-generation', action='store_true',
-                        help='(generation only) Use one matched neutral SV Wishbone Single job for sources and staged validation policy')
+                        help='(generation only) Use a matched neutral job for selected '
+                             'generated SV, Ibex overlay, F03x typed VHDL or NEORV32 record routes')
     parser.add_argument('--neutral-execution-defaults', type=str,
                         help='(--neutral-validation only) Versioned JSON execution-policy defaults')
     parser.add_argument('--expected-wrapper-sha256', type=_lower_sha256_arg,
