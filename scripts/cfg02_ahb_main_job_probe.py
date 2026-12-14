@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +43,9 @@ def _child(root: Path, shared: Path, name: str, result_path: Path) -> None:
         return completed
 
     def validate(*args, **kwargs):
+        candidate = Path(kwargs['output_dir']) / f'{name}.vhd'
+        captured_result['candidate_wrapper_sha256'] = hashlib.sha256(
+            candidate.read_bytes()).hexdigest()
         result = real_validate(*args, **kwargs)
         captured_result.update(result)
         return result
@@ -67,6 +71,10 @@ def _child(root: Path, shared: Path, name: str, result_path: Path) -> None:
                     (str(Path(__file__).resolve().parents[1]), '{WRAPPER_ROOT}'))
 
     def normalize(value: str) -> str:
+        value = re.sub(r'/var/tmp/wrapper-source-[^/]+/source',
+                       '{SOURCE_ROOT}', value)
+        value = re.sub(re.escape(str(shared / name)) + r'/\.wrapper-candidate-[^/]+',
+                       '{OUTPUT_DIR}', value)
         for old, new in replacements:
             value = value.replace(old, new)
         return value
@@ -75,12 +83,20 @@ def _child(root: Path, shared: Path, name: str, result_path: Path) -> None:
         call['argv'] = [normalize(token) for token in call['argv']]
         call['cwd'] = normalize(call['cwd'])
     rendered = output / f'{name}.vhd'
+    published = rendered.is_file()
+    if published:
+        wrapper_sha = hashlib.sha256(rendered.read_bytes()).hexdigest()
+    else:
+        if captured_result['status'] != 'runtime_error':
+            raise AssertionError('Wrapper was not promoted after a non-runtime result')
+        wrapper_sha = captured_result['candidate_wrapper_sha256']
     result_path.write_text(json.dumps({
         'status': captured_result['status'],
         'stage': captured_result['stage'],
         'signature_found': captured_result['signature_found'],
         'smoke_only': captured_result['smoke_only'],
-        'wrapper_sha256': hashlib.sha256(rendered.read_bytes()).hexdigest(),
+        'wrapper_sha256': wrapper_sha,
+        'published_wrapper': published,
         'calls': calls,
     }, indent=2) + '\n')
 
@@ -138,7 +154,20 @@ def main_cli() -> None:
                               for key in ('status', 'stage', 'signature_found',
                                           'smoke_only', 'wrapper_sha256'))
             if not same_commands or not same_result:
-                raise AssertionError(f'{name} main.py final job differs from direct validator')
+                first = next((index for index, (left, right) in enumerate(zip(
+                    main_job['calls'], direct_job['calls']))
+                    if any(left[key] != right[key] for key in ('argv', 'cwd', 'returncode'))), None)
+                raise AssertionError(
+                    f'{name} main.py final job differs from direct validator: '
+                    f'first_command={first}, main_status={main_job["status"]}, '
+                    f'direct_status={direct_job["status"]}, '
+                    f'main_calls={len(main_job["calls"])}, '
+                    f'direct_calls={len(direct_job["calls"])}, '
+                    f'main_sha={main_job["wrapper_sha256"]}, '
+                    f'direct_sha={direct_job["wrapper_sha256"]}, '
+                    f'main_first={main_job["calls"][first] if first is not None else None}, '
+                    f'direct_first={direct_job["calls"][first] if first is not None else None}'
+                )
             cases[name] = {
                 'same_final_commands_and_returncodes_as_direct': same_commands,
                 'same_result_as_direct': same_result,

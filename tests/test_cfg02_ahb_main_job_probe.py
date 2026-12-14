@@ -76,6 +76,7 @@ class PinnedAhbMainJobTests(unittest.TestCase):
                 self.assertEqual(case['config_sha256'], baseline[name]['file_sha256'])
                 self.assertEqual(case['main']['wrapper_sha256'],
                                  case['overlay_wrapper_sha256'])
+                self.assertFalse(case['main']['published_wrapper'])
                 self.assertEqual(case['main']['status'], 'runtime_error')
                 self.assertFalse(case['main']['signature_found'])
                 self.assertTrue(all(call['returncode'] == 0
