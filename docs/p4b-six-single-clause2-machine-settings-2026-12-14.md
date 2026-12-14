@@ -61,12 +61,17 @@ unknown settings unsupported for a finite job and make that policy explicit
 at admission, or provide matching source-backed transaction evidence. A
 receipt with unknown fields alone cannot close the original clause.
 
-**Owner scope decision, 2026-12-14:** keep P4-B Open until CPU physical
-backing, system endianness, startup, and reset behavior during traffic are
-source-backed and exercised for the approved eight route types. Do not turn
-an `unknown` receipt field into an unsupported-setting policy to close this
-gate. The selected harness facts above remain valid at their exact pins;
-they do not substitute for the missing machine evidence.
+**Owner scope decision, 2026-12-14:** keep P4-B Open until the remaining
+wrapper-facing machine settings, including system byte order, startup and
+reset behavior during traffic, are source-backed and exercised for the
+approved eight route types. Do not turn an `unknown` receipt field into an
+unsupported-setting policy to close this gate. The earlier question also
+named CPU physical backing; that was overbroad. The frozen P4-B clause asks
+for the **external ports' verified backing arrangement**, which the selected
+harness receipts establish at their exact pins. A core's internal RAM or
+cache layout is not a separate closure criterion unless it changes an
+observable external role or transaction. The selected harness facts above
+do not substitute for the still-missing machine evidence.
 
 **Pico selected startup and byte-order continuation, 2026-12-14:** the exact
 Pico public `pico32-single-harness-v1` receipt now pins `soc_main.cpp` SHA-256
