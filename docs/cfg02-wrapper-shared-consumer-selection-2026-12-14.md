@@ -1,5 +1,11 @@
 # CFG-02 Wrapper shared consumer selection
 
+The later [published-Ibex final-job comparison](cfg02-published-ibex-final-job-comparison-2026-12-14.md)
+executes the complete Discover Wrapper stage against the pinned overlay and
+matches both normalized final argv lists and outcome to the earlier flat job.
+Its frozen historical final-job equality remains unavailable, and CFG-02
+remains Open for the other cases documented there.
+
 `main.py --validate --neutral-core-config CORE.json` now selects the existing
 shared `EffectiveJob` resolver directly. The earlier
 `--validate --neutral-validation --neutral-core-config CORE.json` command

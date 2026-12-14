@@ -1,6 +1,7 @@
 """Saved real-core neutral generation command comparisons."""
 
 import json
+import hashlib
 import re
 import tempfile
 from pathlib import Path
@@ -126,6 +127,43 @@ def test_ibex_published_job_supplies_complete_validation_inputs():
         with pytest.raises(ValueError, match='base/final source transition'):
             admit_neutral_ibex_overlay(incomplete_job, incomplete_projection,
                                        flat, incomplete)
+
+
+def test_ibex_published_final_job_matches_executed_flat_job():
+    """Compare the newly published stage with the same-wrapper flat final job."""
+    published = Path('/home/gabcro/Code/Processor_CI/processor_ci_discover/'
+                     'published/core-config/wrapper/v1/ibex.json')
+    actual = _load('cfg02-ibex-published-final-job-2026-12-14.json')
+    flat = _load('cfg02-wrapper-ibex-main-actual-job.json')
+    previous_neutral = _load('wrap02-ibex-neutral-executed-2026-12-14.json')['neutral_job']
+    job = actual['neutral_job']
+    assert hashlib.sha256(published.read_bytes()).hexdigest() == job['config']['sha256']
+    assert actual['status'] == flat['result']['status'] == 'pass'
+    assert actual['stage'] == flat['result']['stage'] == 'runtime'
+    assert actual['signature_found'] and actual['smoke_only']
+    assert job['stage'] == 'wrapper_validation'
+    assert job['wrapper']['sha256'] == flat['overlay_sha256']
+    assert job['source_revision'] == flat['source_revision']
+    assert job['source_list_digest'] == previous_neutral['source_list_digest']
+    for key in ('rtl', 'include_tree', 'include_dirs', 'program',
+                'data_program', 'execution', 'applied_execution'):
+        assert job[key] == previous_neutral[key], key
+    source = str(RV / 'cores/ibex')
+    assert [Path(item['path']).relative_to(source).as_posix()
+            for item in job['rtl']] == flat['selected_compile_sources']
+    assert len(job['rtl']) == 65 and len(job['include_dirs']) == 6
+    assert len(job['commands']) == len(flat['final_calls']) == 2
+    for current, previous in zip(job['commands'], flat['final_calls']):
+        argv = []
+        for token in current['argv']:
+            token = re.sub(r'/tmp/processorci-validate-[^/]+', '{BUILD_DIR}', token)
+            token = token.replace(str(ROOT / 'tests/fixtures/p1b_ibex_original_overlay.sv'),
+                                  '{OUTPUT_DIR}/ibex.sv')
+            token = token.replace(str(ROOT / 'tests/fixtures'), '{OUTPUT_DIR}')
+            token = token.replace(str(ROOT), '{WRAPPER_ROOT}').replace(source, '{SOURCE_ROOT}')
+            argv.append(token)
+        assert current['returncode'] == previous['returncode'] == 0
+        assert argv == previous['argv']
 
 
 def test_neorv32_generated_neutral_job_matches_selected_ghdl_stages():
