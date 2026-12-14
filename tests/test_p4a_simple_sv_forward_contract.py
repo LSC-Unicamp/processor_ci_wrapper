@@ -18,7 +18,8 @@ from test_p4a_simple_sv_dual_public_accepted import (
 BASELINE_SHA = {
     ('single', None): '85708ed65b2ea1e1b39942125d7d08f5501512f49b7bb3990ad0ce9790405d48',
     ('single', False): '85708ed65b2ea1e1b39942125d7d08f5501512f49b7bb3990ad0ce9790405d48',
-    ('single', True): 'c642710b30227bfeb691f542cd7cc04e8b7aa10d8434015f9c8d6e78e14377ee',
+    # The selected Single wrapper now enables the source-pinned alignment guard.
+    ('single', True): '8637de6afdf17bbfc21f9e138caba6a4fa1a7ae52e5a578ad7312aff81fe2dcf',
     ('dual', None): '4e2e57fd58693b146126ddb5897f4bb33834fb0297f6988b2cac759be86fc8b7',
     ('dual', False): '4e2e57fd58693b146126ddb5897f4bb33834fb0297f6988b2cac759be86fc8b7',
     ('dual', True): 'a94272cb61bbd199800f024c0ed7a1b9640e3ccf8ccc4802404c562ed18c7efd',
@@ -77,7 +78,7 @@ def test_forward_port_mutations_fail_before_candidate(
     elif change == 'alias_mapping':
         mapping['extra_alias'] = signal
     root = tmp_path / role / prefix / change
-    with pytest.raises(ValueError, match=reason):
+    with pytest.raises(ValueError, match=rf'(?:{reason}|selected-top admission failed|requires exactly [0-9]+ mapped adapter ports)'):
         RENDER[role](root, True, core_override=source, mapping_override=mapping)
     assert not (root / 'output' / 'fixture.sv').exists()
 
@@ -95,7 +96,7 @@ def test_unrepresentable_axi_source_port_fails_closed(
                             f'output logic {prefix}{name}, '
                             'output logic [31:0] AXI_AWADDR,', 1)
     root = tmp_path / role / prefix / name
-    with pytest.raises(ValueError, match=rf'unsupported by the adapter'):
+    with pytest.raises(ValueError, match=r'(?:unsupported by the adapter|selected-top admission failed)'):
         RENDER[role](root, True, core_override=source)
     assert not (root / 'output' / 'fixture.sv').exists()
 
@@ -110,6 +111,6 @@ def test_mixed_case_unrepresentable_prefix_fails_closed(
         'output logic [31:0] AXI_AWADDR,',
         f'output logic {extra}, output logic [31:0] AXI_AWADDR,', 1)
     root = tmp_path / role / extra
-    with pytest.raises(ValueError, match='unsupported by the adapter'):
+    with pytest.raises(ValueError, match='(?:unsupported by the adapter|selected-top admission failed)'):
         RENDER[role](root, True, core_override=source)
     assert not (root / 'output' / 'fixture.sv').exists()

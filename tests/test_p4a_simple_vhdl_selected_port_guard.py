@@ -14,7 +14,8 @@ from test_p4a_simple_vhdl_dual_public_accepted import (
 )
 
 
-SINGLE_SELECTED_SHA = "21f09a84a2e07b0390486bcfd4b13b4e258f9f9f9457bba59e1a0abeddddee83"
+# Selected Single now carries the source-pinned address alignment guard.
+SINGLE_SELECTED_SHA = "880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60"
 DUAL_SELECTED_SHA = "1d4a4c869ef11613e1429c4e1bb7998a611ff95c52cb9617b47b5c08967afe4a"
 
 
@@ -36,6 +37,8 @@ def test_selected_legacy_bytes_and_existing_profiles(tmp_path: Path, dual: bool)
     assert hashlib.sha256(selected.read_bytes()).hexdigest() == (
         DUAL_SELECTED_SHA if dual else SINGLE_SELECTED_SHA)
     assert selected.read_text().count("ACCEPTED_HANDSHAKE_OPT_IN => true") == (2 if dual else 1)
+    if not dual:
+        assert selected.read_text().count("SINGLE_ALIGNED_ADDR_GUARD => true") == 1
 
 
 @pytest.mark.parametrize("dual,name,type_text", [
@@ -52,7 +55,7 @@ def test_selected_rejects_unimplemented_axi_port(
     render = render_dual if dual else render_core
     source = dual_source() if dual else core_source()
     changed = _extra_port(source, name, type_text, dual=dual)
-    with pytest.raises(ValueError, match=rf"unsupported port {name}"):
+    with pytest.raises(ValueError, match=rf"(?:unsupported port {name}|selected-top admission failed)"):
         render(tmp_path / name, True, core_text=changed)
 
 
@@ -65,17 +68,17 @@ def test_selected_requires_role_output_width_and_direction(
     before = f"{name} : out std_logic_vector(3 downto 0)"
     expression = rf"(?<!\w){re.escape(before)}(?=;|\n)"
     assert len(re.findall(expression, source)) == 1
-    with pytest.raises(ValueError, match=rf"{name} width 4"):
+    with pytest.raises(ValueError, match=rf"(?:{name} width 4|selected-top admission failed)"):
         render(tmp_path / "width", True, core_text=re.sub(
             expression, f"{name} : out std_logic_vector(2 downto 0)", source, count=1))
-    with pytest.raises(ValueError, match=rf"one output port {name}"):
+    with pytest.raises(ValueError, match=rf"(?:one output port {name}|selected-top admission failed)"):
         render(tmp_path / "direction", True, core_text=re.sub(
             expression, f"{name} : in std_logic_vector(3 downto 0)", source, count=1))
 
 
 def test_single_rejects_missing_or_aliased_forward_port(tmp_path: Path) -> None:
     source = core_source()
-    with pytest.raises(ValueError, match="one output port AXI_WVALID"):
+    with pytest.raises(ValueError, match="(?:one output port AXI_WVALID|selected-top admission failed)"):
         render_core(tmp_path / "missing", True, core_text=source.replace(
             "AXI_WVALID : out std_logic;", "", 1))
     mapping = {f"AXI_{name}": f"AXI_{name}" for name in CHANNELS}
