@@ -899,7 +899,12 @@ def generate_instance(
         lines[-1] = lines[-1].rstrip(',')
     lines.append(');')
 
-    return '\n'.join(lines), '\n'.join(assign_list), '\n'.join(create_list)
+    instance_code = '\n'.join(lines)
+    if axi4lite_core_feedback and not second_memory:
+        from core.axi4lite_sv_core_operations import admit_selected_axi4lite_sv_core_operations
+        admit_selected_axi4lite_sv_core_operations(
+            instance_code, AXI4LITE_FORWARD_WIDTHS, AXI4LITE_CORE_FEEDBACK_WIDTHS)
+    return instance_code, '\n'.join(assign_list), '\n'.join(create_list)
 
 
 def generate_instance_vhdl(
