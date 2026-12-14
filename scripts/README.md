@@ -6,6 +6,15 @@ saved capture, replay, and qualification commands. Their paths and bytes can
 be part of immutable evidence, so moving or rewriting them requires a new
 receipt; an old receipt must keep describing its original command.
 
+The [runnable command catalog](commands.md) lists all 65 current entry files
+by role. Preserve the invocation and environment recorded in each receipt.
+For a consistent invocation from this repository root, use
+`PYTHONPATH=.:scripts python scripts/<name>.py ...`: some existing commands
+import `core`, while others import sibling scripts. Many commands derive the
+repository root from `__file__`; grouping their source files under a deeper
+directory would change that root and invalidate both the command and its
+historical source pin.
+
 | Role | Location | Examples |
 | --- | --- | --- |
 | Legacy and CFG-02 final-job capture | `scripts/cfg02_*.py`, `scripts/legacy_wrapper_capture.py` | Effective argv and source comparisons. |
