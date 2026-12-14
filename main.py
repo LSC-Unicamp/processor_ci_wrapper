@@ -495,6 +495,30 @@ def _validate_staged_wrapper(candidate: Path, snapshots: dict[Path, str] | None,
     snapshots[candidate] = before
 
 
+def _validate_selected_adapter_candidate(candidate: Path, *, family: str,
+                                         is_vhdl: bool,
+                                         source_files: tuple[Path, ...]) -> None:
+    """Run the selected family's bounded executable check on staged bytes."""
+    validators = {
+        'ahb_single': ('core.ahb_single_staged_validation',
+                       'validate_staged_ahb_single'),
+        'axi4lite_single': ('core.axi4lite_single_staged_validation',
+                            'validate_staged_axi4lite_single'),
+        'simple_axi4_single': ('core.simple_axi4_single_staged_validation',
+                               'validate_staged_simple_axi4_single'),
+    }
+    if family not in validators:
+        raise ValueError(f'Unsupported selected adapter validation: {family}')
+    import importlib
+    module_name, function_name = validators[family]
+    validator = getattr(importlib.import_module(module_name), function_name)
+    before = _regular_candidate_digest(candidate)
+    validator(candidate, candidate.parent / 'selected-validation',
+              is_vhdl=is_vhdl, source_files=source_files)
+    if _regular_candidate_digest(candidate) != before:
+        raise RuntimeError('Selected adapter candidate changed during validation')
+
+
 def _strict_preflight_output_is_vhdl(config_data: dict,
                                      override_hdl_type: bool) -> bool:
     """Mirror the deterministic HDL-type selection of ``_build_wrapper``.
@@ -1031,7 +1055,10 @@ def build_wrapper(
     require_selected_p2b_binding: bool = False,
     vexriscv_dual_simulation: VexRiscvDualSimulationSelection | None = None,
     vexriscv_dual_validate: bool = False,
+    selected_adapter_validate: bool = False,
 ) -> None:
+    if type(selected_adapter_validate) is not bool:
+        raise ValueError('selected_adapter_validate must be a Boolean')
     if type(vexriscv_dual_validate) is not bool:
         raise ValueError('vexriscv_dual_validate must be a Boolean')
     if vexriscv_dual_validate and vexriscv_dual_simulation is None:
@@ -1045,7 +1072,8 @@ def build_wrapper(
                 typed_vhdl_binding is not None or neutral_core_config is not None or
                 strict_bus_type or strict_mapping or expected_wrapper_sha256 is not None or
                 source_tree_integrity or t02x_bundled_sink_contract or
-                typed_sv_direct is not None or typed_sv_direct_validate):
+                typed_sv_direct is not None or typed_sv_direct_validate or
+                selected_adapter_validate):
             raise ValueError('VexRiscv Dual simulation conflicts with other generation selections')
         _build_vexriscv_dual_simulation_wrapper(
             config, processor, processor_path, output, vexriscv_dual_simulation,
@@ -1062,7 +1090,8 @@ def build_wrapper(
                 typed_vhdl_binding is not None or neutral_core_config is not None or
                 strict_bus_type or strict_mapping or
                 expected_wrapper_sha256 is not None or source_tree_integrity or
-                t02x_bundled_sink_contract or require_selected_p2b_binding):
+                t02x_bundled_sink_contract or require_selected_p2b_binding or
+                selected_adapter_validate):
             raise ValueError('typed_sv_direct conflicts with other generation selections')
         _build_typed_sv_direct_wrapper(config, processor, processor_path, output,
                                        typed_sv_direct,
@@ -1203,6 +1232,21 @@ def build_wrapper(
         )
         if ahb_admission.status != 'admitted':
             raise ValueError(f'AHB Single selected-top admission failed: {ahb_admission.reason}')
+    selected_adapter_family = None
+    if selected_adapter_validate:
+        if (typed_route or vhdl_overlay is not None or sv_overlay is not None or
+                f03x_checked_binding):
+            raise ValueError('selected_adapter_validate requires generated selected adapter')
+        families = (
+            ('ahb_single', ahb_single_opt_in),
+            ('axi4lite_single', axi4lite_named_single),
+            ('simple_axi4_single', simple_axi4_named_single),
+        )
+        selected = [name for name, enabled in families if enabled]
+        if len(selected) != 1:
+            raise ValueError('selected_adapter_validate requires one named AHB, AXI4-Lite '
+                             'or simple AXI4 Single profile')
+        selected_adapter_family = selected[0]
     _preflight_vhdl_axi4_dual_source(
         config_data, processor_path, accepted_handshake_opt_in)
     t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(
@@ -1370,6 +1414,7 @@ def build_wrapper(
                 **({'t02x_bundled_sink_contract': True}
                    if t02x_bundled_sink_contract else {}),
                 neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
+                selected_adapter_validate=selected_adapter_family,
             )
         finally:
             assert_input_hashes(canonical_hashes)
@@ -1465,6 +1510,7 @@ def _build_wrapper(
     t02x_readonly_instruction_opt_in: bool = False,
     t02x_bundled_sink_contract: bool = False,
     neorv32_record_binding_opt_in: bool = False,
+    selected_adapter_validate: str | None = None,
 ) -> None:
     logging.info('Reading processor configuration...')
 
@@ -1952,6 +1998,12 @@ def _build_wrapper(
         **({'sv_dual_bundled_sink_contract': True}
            if decoupled_write_opt_in and not is_vhdl and second_memory else {}),
     )
+    if selected_adapter_validate is not None:
+        _validate_selected_adapter_candidate(
+            Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}',
+            family=selected_adapter_validate, is_vhdl=is_vhdl,
+            source_files=tuple(Path(path) for path in simulation_files),
+        )
 
 
 def _positive_int(value: str) -> int:
@@ -2383,6 +2435,9 @@ def main() -> None:
     parser.add_argument('--vexriscv-dual-validate', action='store_true',
                         help='Compile and run the exact pinned Vex Dual staged store/load '
                              'candidate before promotion; requires Vex Dual selection')
+    parser.add_argument('--selected-adapter-validate', action='store_true',
+                        help='Run the bounded staged validator for an exact selected '
+                             'AHB, AXI4-Lite or simple AXI4 Single profile before promotion')
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -2557,6 +2612,8 @@ def main() -> None:
             parser.error('--strict-mapping applies to generation, not --validate')
         if args.require_selected_p2b_binding:
             parser.error('--require-selected-p2b-binding applies to generation, not --validate')
+        if args.selected_adapter_validate:
+            parser.error('--selected-adapter-validate applies to generation, not --validate')
         if any(value is not None for value in (
                 args.vexriscv_dual_stage, args.vexriscv_sink_policy,
                 args.vexriscv_core_sink_quiescence_input,
@@ -2635,6 +2692,7 @@ def main() -> None:
         require_selected_p2b_binding=args.require_selected_p2b_binding,
         vexriscv_dual_simulation=vex_selection,
         vexriscv_dual_validate=args.vexriscv_dual_validate,
+        selected_adapter_validate=args.selected_adapter_validate,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
         source_tree_integrity=args.source_tree_integrity,
         t02x_bundled_sink_contract=args.t02x_bundled_sink_contract,
