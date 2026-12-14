@@ -22,7 +22,7 @@ RENDERER = ROOT / 'core/vexriscv_dual_selected_renderer.py'
 PRIOR = ROOT / 'tests/test_p2a_vexriscv_generated_dual_hdl.py'
 FIXED_SHA = 'af1499bc47f9de177a48ba4a9c47745db7d82923ae5cee4152602a5838547a22'
 PINS = {
-    ROOT / 'main.py': 'ed83317cc6f80bfcc9a526ed5fb62e2be69b378a108add79098f88ddbd6eb499',
+    ROOT / 'main.py': '479e0ad6fa14eaa15767d5acb072e14e5c7e20509ac6a3db2b6fbae71f33625f',
     pin._CONFIG: '0b93b78d9e513a3dc690a4b1ab4616cf1e240725966b4d42f13a3f72b9c05ce6',
     VEX: '465818cbe2ff15dce9fc73f1508b9513eb5eefdaa8700ed75757ca7001167b8f',
     ENDPOINT: 'c47db3fb7c8fbd87c5371a1cc60b868fd81b9a5de59f208a0445b9ab2ff3a540',

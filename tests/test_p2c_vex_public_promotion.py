@@ -1,7 +1,9 @@
 """Public Vex candidate promotion and known-good preservation, without HDL."""
 
 import hashlib
+import json
 from pathlib import Path
+import shutil
 from unittest import mock
 
 import pytest
@@ -28,7 +30,7 @@ def _pins() -> dict[str, str]:
     )}
 
 
-def _invoke(output: Path) -> None:
+def _invoke(output: Path, *, validate: bool = False) -> None:
     # The selected public route must bypass model, SBT and HDL execution.
     with mock.patch.object(main, 'process_verilog', side_effect=AssertionError('preprocess')), \
          mock.patch.object(main, 'extract_interface_and_memory_ports',
@@ -40,6 +42,7 @@ def _invoke(output: Path) -> None:
             str(pin._CONFIG.parent), 'VexRiscv', 10, 'unused',
             str(pin._CHECKOUT), str(output), False, False,
             vexriscv_dual_simulation=SELECTION,
+            vexriscv_dual_validate=validate,
         )
 
 
@@ -105,3 +108,54 @@ def test_public_vex_pre_promotion_drift_preserves_known_good(tmp_path, mutation)
     assert tuple(path.name for path in output.iterdir()) == ('VexRiscv.sv',)
     assert not list(output.parent.glob('.wrapper-vex-simulation-*'))
     assert _pins() == before
+
+
+def test_public_vex_staged_verdict_failure_preserves_known_good(tmp_path):
+    from core import vexriscv_dual_staged_validation as staged
+
+    output = tmp_path / 'output'
+    output.mkdir()
+    known = output / 'VexRiscv.sv'
+    known.write_bytes(b'known-good-wrapper\n')
+    with mock.patch.object(staged, 'validate_staged_vexriscv_dual',
+                           side_effect=RuntimeError('bounded run failed')) as validator:
+        with pytest.raises(RuntimeError, match='bounded run failed'):
+            _invoke(output, validate=True)
+    assert validator.call_count == 1
+    assert known.read_bytes() == b'known-good-wrapper\n'
+    assert tuple(path.name for path in output.iterdir()) == ('VexRiscv.sv',)
+    assert not list(output.parent.glob('.wrapper-vex-simulation-*'))
+
+
+def test_two_validated_public_vex_jobs_reproduce_candidate_and_verdict(tmp_path):
+    from core import vexriscv_dual_staged_validation as staged
+
+    original = staged.validate_staged_vexriscv_dual
+    reports = []
+
+    def capture(candidate, build_root):
+        report = original(candidate, build_root)
+        saved = tmp_path / f'job{len(reports) + 1}-logs'
+        shutil.copytree(build_root, saved, ignore=shutil.ignore_patterns('obj'))
+        reports.append(report)
+        return report
+
+    before = _pins()
+    digests = []
+    with mock.patch.object(staged, 'validate_staged_vexriscv_dual', side_effect=capture):
+        for number in (1, 2):
+            output = tmp_path / f'job{number}' / 'output'
+            output.mkdir(parents=True)
+            known = output / 'VexRiscv.sv'
+            known.write_bytes(b'known-good-wrapper\n')
+            _invoke(output, validate=True)
+            digests.append(_sha(known))
+            assert tuple(path.name for path in output.iterdir()) == ('VexRiscv.sv',)
+            assert not list(output.parent.glob('.wrapper-vex-simulation-*'))
+    assert _pins() == before
+    assert len(reports) == 2
+    assert digests[0] == digests[1] == staged._CANDIDATE_SHA256
+    assert reports[0]['result'] == reports[1]['result']
+    assert reports[0]['status'] == reports[1]['status'] == 'pass'
+    (tmp_path / 'validated-results.json').write_text(
+        json.dumps({'candidate_sha256': digests, 'reports': reports}, indent=2) + '\n')

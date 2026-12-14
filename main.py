@@ -950,6 +950,7 @@ def _build_typed_sv_direct_wrapper(
 def _build_vexriscv_dual_simulation_wrapper(
     config: str, processor: str, processor_path: str, output: str,
     selection: VexRiscvDualSimulationSelection,
+    validate_staged: bool = False,
 ) -> None:
     """Select only the exact pinned simulation candidate, without preparation."""
     from core import vexriscv_dual_admission as vex_pin
@@ -994,6 +995,9 @@ def _build_vexriscv_dual_simulation_wrapper(
         candidate = Path(staging) / 'VexRiscv.sv'
         candidate.write_text(text)
         digest = _regular_candidate_digest(candidate)
+        if validate_staged:
+            from core.vexriscv_dual_staged_validation import validate_staged_vexriscv_dual
+            validate_staged_vexriscv_dual(candidate, Path(staging) / 'validation')
         if checked_text() != text or _regular_candidate_digest(candidate) != digest:
             raise RuntimeError('VexRiscv Dual selected source or candidate changed before promotion')
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -1026,7 +1030,12 @@ def build_wrapper(
     typed_sv_direct_validate: bool = False,
     require_selected_p2b_binding: bool = False,
     vexriscv_dual_simulation: VexRiscvDualSimulationSelection | None = None,
+    vexriscv_dual_validate: bool = False,
 ) -> None:
+    if type(vexriscv_dual_validate) is not bool:
+        raise ValueError('vexriscv_dual_validate must be a Boolean')
+    if vexriscv_dual_validate and vexriscv_dual_simulation is None:
+        raise ValueError('vexriscv_dual_validate requires VexRiscv Dual selection')
     if type(require_selected_p2b_binding) is not bool:
         raise ValueError('require_selected_p2b_binding must be a Boolean')
     if vexriscv_dual_simulation is not None:
@@ -1039,7 +1048,8 @@ def build_wrapper(
                 typed_sv_direct is not None or typed_sv_direct_validate):
             raise ValueError('VexRiscv Dual simulation conflicts with other generation selections')
         _build_vexriscv_dual_simulation_wrapper(
-            config, processor, processor_path, output, vexriscv_dual_simulation)
+            config, processor, processor_path, output, vexriscv_dual_simulation,
+            validate_staged=vexriscv_dual_validate)
         return
     if type(typed_sv_direct_validate) is not bool:
         raise ValueError('typed_sv_direct_validate must be a Boolean')
@@ -2370,6 +2380,9 @@ def main() -> None:
                         help='Explicit instruction sink attestation input: core_sink_quiesced_i')
     parser.add_argument('--vexriscv-data-sink-quiescence-input', type=str, default=None,
                         help='Explicit data sink attestation input: data_mem_sink_quiesced_i')
+    parser.add_argument('--vexriscv-dual-validate', action='store_true',
+                        help='Compile and run the exact pinned Vex Dual staged store/load '
+                             'candidate before promotion; requires Vex Dual selection')
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -2547,7 +2560,7 @@ def main() -> None:
         if any(value is not None for value in (
                 args.vexriscv_dual_stage, args.vexriscv_sink_policy,
                 args.vexriscv_core_sink_quiescence_input,
-                args.vexriscv_data_sink_quiescence_input)):
+                args.vexriscv_data_sink_quiescence_input)) or args.vexriscv_dual_validate:
             parser.error('VexRiscv Dual simulation selection applies to generation, not --validate')
         if args.expected_wrapper_sha256 is not None:
             parser.error('--expected-wrapper-sha256 applies to generation, not --validate')
@@ -2621,6 +2634,7 @@ def main() -> None:
         strict_mapping=args.strict_mapping,
         require_selected_p2b_binding=args.require_selected_p2b_binding,
         vexriscv_dual_simulation=vex_selection,
+        vexriscv_dual_validate=args.vexriscv_dual_validate,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
         source_tree_integrity=args.source_tree_integrity,
         t02x_bundled_sink_contract=args.t02x_bundled_sink_contract,
