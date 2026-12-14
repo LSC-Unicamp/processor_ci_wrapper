@@ -955,6 +955,10 @@ def generate_instance(
     lines.append(');')
 
     instance_code = '\n'.join(lines)
+    if axi4lite_dual_complete:
+        from core.axi4lite_dual_operations import admit_selected_sv_dual_operations
+        admit_selected_sv_dual_operations(
+            instance_code, AXI4LITE_FORWARD_WIDTHS, AXI4LITE_CORE_FEEDBACK_WIDTHS)
     if axi4_core_feedback and not second_memory:
         from core.simple_axi4_sv_single_operations import (
             admit_selected_simple_axi4_sv_single_operations,
@@ -1522,6 +1526,10 @@ def generate_instance_vhdl(
 
     component_declarations = '' if named_library else '\n'.join(comp_lines)
     instance_code = '\n'.join(lines)
+    if axi4lite_dual_complete:
+        from core.axi4lite_dual_operations import admit_selected_vhdl_dual_operations
+        admit_selected_vhdl_dual_operations(
+            instance_code, AXI4LITE_FORWARD_WIDTHS, AXI4LITE_CORE_FEEDBACK_WIDTHS)
     if t02x_readonly_instruction_opt_in:
         from core.t02x_typed_operations import admit_selected_t02x_pure_operations
         admit_selected_t02x_pure_operations(instance_code, '\n'.join(assign_list))
