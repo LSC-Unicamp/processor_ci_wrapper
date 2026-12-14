@@ -31,10 +31,13 @@ The focused saved-receipt, neutral generated SV, neutral validation and typed
 VHDL suites passed 18 tests and 7 subtests. The NEORV32 public generation
 command additionally passed its four real GHDL stages. These are command
 and signature checks. They do not establish independent response behavior,
-full protocol acceptance, machine settings or ISA correctness. The eight
-P2-certified public route types remain the declared P4-A/P4-B support set;
-these three real-core compatibility routes do not expand it. P4-A and P4-B
-remain open, so parent WRAP-02 remains open. The frozen checklist, criteria,
+full protocol acceptance, machine settings or ISA correctness for these
+three compatibility routes. The eight P2-certified public route types remain
+the declared support set; [P4-A](p4a-eight-route-closure-decision-2026-12-14.md),
+[P4-B](p4b-eight-route-closure-decision-2026-12-14.md) and the selected P4-C
+profile are already Closed at their documented finite boundaries. This
+checkpoint does not expand those certificates. Parent WRAP-02 remains Open
+for its production neutral-job migration; the frozen checklist, criteria,
 gate IDs and denominator are unchanged.
 
 T02x and the NOEL-V/ReonV overlays are outside this positive migration:
