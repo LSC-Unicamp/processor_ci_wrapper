@@ -1069,6 +1069,13 @@ def build_wrapper(
             if simple_admission.status != 'admitted':
                 raise ValueError('Simple AXI4 Single selected-top admission failed: '
                                  + simple_admission.reason)
+        if simple_interface.get('memory_interface') == 'Dual':
+            from core.simple_axi4_dual_selected_observation import observe_selected_simple_axi4_dual
+            dual_admission = observe_selected_simple_axi4_dual(
+                config_data, Path(processor_path), is_vhdl=simple_is_vhdl)
+            if dual_admission.status != 'admitted':
+                raise ValueError('Simple AXI4 Dual selected-top admission failed: '
+                                 + dual_admission.reason)
     ahb_single_opt_in = _preflight_ahb_single_opt_in(
         config_data, override_hdl_type,
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
