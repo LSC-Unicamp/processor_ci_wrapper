@@ -181,6 +181,9 @@ def test_public_vex_source_bound_receipt_proves_split_harness_only(tmp_path):
     assert profile['endpoint_address_unit'] == 'byte'
     assert profile['endpoint_alignment'] == 'word_shift_4_byte_aligned'
     assert profile['harness_address_base_bytes'] == 'unknown'
+    assert profile['memory_reset'] == 'initial_reset_images_retained'
+    assert profile['clock_enable'] == 'direct_clk_no_enable'
+    assert profile['startup_sequence'] == 'reset_high_8_rising_edges_then_release'
     assert hashlib.sha256(known.read_bytes()).hexdigest() == staged._CANDIDATE_SHA256
 
     known.write_text('known good again\n')

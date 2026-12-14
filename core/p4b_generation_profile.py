@@ -171,7 +171,8 @@ def admit_vex_dual_profile(
         (('core', 'instruction'), ('data_mem', 'data')),
         'dual_separate', 'unknown', 32, 32, 'identity', 'byte',
         'byte', 'unknown', 'unknown', 'word_shift_4_byte_aligned', 4, 'unknown', 'unknown',
-        'unknown', 'active_high', 'unknown', 'unknown', 'unknown', pins,
+        'unknown', 'active_high', 'initial_reset_images_retained',
+        'direct_clk_no_enable', 'reset_high_8_rising_edges_then_release', pins,
     )
 
 

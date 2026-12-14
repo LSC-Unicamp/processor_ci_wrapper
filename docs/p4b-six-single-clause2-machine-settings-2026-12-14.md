@@ -88,6 +88,19 @@ storage, or the other seven routes' unknown settings. One focused real
 Verilator test passed in 11.26 s and 13 focused pure profile tests passed;
 syntax and diff checks passed. P4-B stays Open under the owner's decision.
 
+**Vex selected initial-reset continuation, 2026-12-14:** the already pinned
+`vexriscv_dual_store_load_tb.sv` initializes separate instruction and data
+images, holds `reset=1` across eight clock ticks, checks both sinks and
+external requests quiescent after the first two reset edges, and then releases reset
+before the same-address split-image load and IO store/load. The public
+two-promotion [requalification](p4b-vex-selected-split-image-requalification-2026-12-14.md)
+executed that exact bench and source. Its opt-in receipt now records the
+exercised initial-reset sequence, direct clock with no enable, and retained
+initial images. This is **initial** reset evidence; it does not establish
+pending-request cancellation or memory contents after reset during traffic.
+The Vex system byte order, physical CPU backing and harness base remain
+unknown. No new HDL run was needed for these unchanged, source-pinned bytes.
+
 `python3 -m pytest -q tests/test_p4b_pico_generation_profile.py` passed
 13 focused pure cases. Python syntax and `git diff --check` passed. No HDL
 run was needed for these receipt and preflight facts.
