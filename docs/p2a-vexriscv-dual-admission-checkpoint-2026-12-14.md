@@ -1,0 +1,11 @@
+# Saved VexRiscv Dual original-top admission
+
+Foundation: Wrapper `df84806`. Risk: medium fixture-specific evidence admission. Budget: one focused pure test, syntax and diff checks; no new Verilator, simulator, public Wrapper generation, or model call.
+
+`core/vexriscv_dual_admission.py` replays the committed [original-top JSON checkpoint](p2a-vex-top-observation-2026-12-14.json) only when its bytes and the current one-file config, generated `VexRiscv.v`, local checkout HEAD, and `/usr/bin/verilator` match their exact SHA-256/identity pins. It checks the saved tool argv and raw JSON/meta hashes, all 27 ordered selected top ports including direction, width, range, source location and Verilator datatype ID, and no overridable top parameter. The generator settings in the RV-Bench config are provenance; they are not module overrides.
+
+The source trace uses fixed assignments in the pinned file: the iBus command comes from `IBusCachedPlugin_cache_io_mem_cmd_*` and its CPU fetch path; the dBus command comes from the data-memory pipe and data-cache memory valid path. Caller-proposed roles must match that exact partition. The returned `TopologyEvidence` has 11 instruction and 11 data port names, one clock, one reset, three interrupt ports as other, `legacy_two_memory=True`, `legacy_role_disagreement=False`, and `physical_storage='unknown'`. This reconciles **two CPU request origins** with the config flag; it makes no claim about backing RAM count.
+
+The focused replay passed one test with ten saved-record mutations and a swapped role proposal. Name, direction, width, location, datatype ID, source/tool hash, argv, parameter override, and config mutations reject. Source rehash and saved-record digest also make stale selected inputs fail closed. Python syntax and staged diff checks passed. No tool run is repeated here; the original saved observation retained 13 `UNOPTPUBLIC` and three `WIDTHTRUNC` warnings.
+
+This admits only the **original** VexRiscv top's pinned source/topology. Its Wishbone addresses are 30-bit word addresses, with CTI/BTE/ERR and cache bursts. No public Wrapper route, 32-bit byte-address conversion, error/burst policy, generated binding, or transaction behavior is admitted. P2-A remains Open.
