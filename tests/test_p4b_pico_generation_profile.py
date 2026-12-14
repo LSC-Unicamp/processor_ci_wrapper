@@ -255,7 +255,7 @@ def test_six_single_receipts_pin_selected_source_candidate_and_backing(
                     'staged_verdict': bad_verdict,
                 }))
     assert receipt.cpu_physical_backing == 'unknown'
-    assert receipt.system_endianness == 'unknown'
+    assert receipt.system_endianness == 'little'
     assert receipt.cpu_reset_polarity == 'active_low'
     assert receipt.memory_reset == 'none'
     assert receipt.clock_enable == 'direct_sys_clk_no_enable'
