@@ -157,7 +157,7 @@ def admit_vex_dual_profile(
         'source-and-independent-sink-receipt', source_sha256,
         config_sha256, plan_sha256, candidate_sha256,
         (('core', 'instruction'), ('data_mem', 'data')),
-        'unknown', 'unknown', 32, 32, 'identity', 'word30_shift_left_2_byte32',
+        'unknown', 'unknown', 32, 32, 'identity', 'byte',
         'byte', 'unknown', 'unknown', 'unknown', 4, 'unknown', 'unknown',
         'unknown', 'active_high', 'unknown', 'unknown', 'unknown', pins,
     )

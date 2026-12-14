@@ -169,7 +169,7 @@ def test_public_vex_source_bound_receipt_leaves_storage_unknown(tmp_path):
     assert profile['external_roles'] == (('core', 'instruction'), ('data_mem', 'data'))
     assert profile['verified_harness_backing'] == 'unknown'
     assert profile['cpu_physical_backing'] == 'unknown'
-    assert profile['endpoint_address_unit'] == 'word30_shift_left_2_byte32'
+    assert profile['endpoint_address_unit'] == 'byte'
     assert profile['harness_address_base_bytes'] == 'unknown'
     assert hashlib.sha256(known.read_bytes()).hexdigest() == staged._CANDIDATE_SHA256
 
