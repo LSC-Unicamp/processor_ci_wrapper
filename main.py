@@ -1776,6 +1776,14 @@ def _build_wrapper(
         is_vhdl=is_vhdl,
         **wrapper_options,
     )
+    if is_vhdl and (axi4lite_named_single or axi4lite_named_dual or
+                    simple_axi4_named_single or simple_axi4_named_dual):
+        from core.axi_vhdl_scalar_operations import admit_named_vhdl_axi_adapter_scalars
+        admit_named_vhdl_axi_adapter_scalars(
+            Path(output) / f'{processor}.vhd',
+            family='axi4lite' if decoupled_write_opt_in else 'simple_axi4',
+            dual=second_memory,
+        )
     if ahb_single_opt_in:
         from core.ahb_rendered_binding import admit_rendered_ahb_single
         admit_rendered_ahb_single(

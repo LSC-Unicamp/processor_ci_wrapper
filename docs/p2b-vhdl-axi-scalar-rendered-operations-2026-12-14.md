@@ -34,3 +34,34 @@ emitted association, and the focused module then passed. No HDL compiler,
 simulator or model ran. P2-B remains Open; SV clock/reset receipt and the
 separate stateful adapters are outside this VHDL change. The frozen checklist
 and ledger criteria are unchanged.
+
+## Follow-up: emitted adapter scalar bindings
+
+At accepted Wrapper `c305d39`, the Processor receipt above did not inspect
+the adapter instances emitted by `generate_wrapper`. The named VHDL public
+route now checks the completed candidate before validation. It requires one
+expected core adapter in Single and exactly the expected core/data pair in
+Dual; a stray or duplicated known AXI adapter fails. For AXI4-Lite, the core
+adapter must bind `ACLK => clk_core` and `ARESETN => not rst_core`. The Dual
+data adapter must bind `ACLK => DATA_ACLK` and
+`ARESETN => DATA_ARESETN`, with exactly one concurrent driver from
+`clk_core` and `not rst_core` respectively. For simple AXI4, each selected
+adapter must bind `clk => clk_core` and `rst_n => not rst_core`. These are
+exact scalar association and driver checks; the Processor's separate
+`typed-operation-plan/v1` receipt remains intact.
+
+The directly related pure module rendered all four selected profiles and
+rejected same-width reset changes, missing and duplicated scalar edges, a
+data adapter in Single, and a changed AXI4-Lite Dual data reset driver. A
+public named Single mutation after wrapper generation rejected before
+simulation validation and preserved the known-good destination. The existing
+unprofiled true and omitted/false bypass control remained in the same module.
+
+```text
+python -m pytest -q --tb=short tests/test_p2b_vhdl_axi_scalar_operations.py
+12 passed
+```
+
+No HDL compiler, simulator or model ran. This receipt is limited to the
+four selected named VHDL profiles and their emitted scalar edges. Adapter
+state and protocol timing remain separate; P2-B stays Open.
