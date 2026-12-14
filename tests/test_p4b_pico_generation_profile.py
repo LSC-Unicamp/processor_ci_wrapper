@@ -15,8 +15,10 @@ import pytest
 
 import main
 from core.hdl_process import _validation_harness_machine_profile
-from core.p4b_generation_profile import PICO_SINGLE, admit_pico_single_profile
+from core.p4b_generation_profile import (PICO_SINGLE, VEX_DUAL,
+                                         admit_pico_single_profile)
 from test_p2b_public_typed_sv_direct import _pico_inputs
+from test_p2c_vex_public_promotion import SELECTION as VEX_SELECTION
 
 
 PICO_SHA = '0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622'
@@ -141,3 +143,39 @@ def test_cli_opt_in_emits_only_selected_profile(tmp_path, monkeypatch, capsys):
     assert received['p4b_profile'] == PICO_SINGLE
     assert json.loads(capsys.readouterr().out) == {
         'schema_version': 'p4b-generation-machine-profile/v1'}
+
+
+def test_public_vex_source_bound_receipt_leaves_storage_unknown(tmp_path):
+    from core import vexriscv_dual_admission as pin
+    from core import vexriscv_dual_staged_validation as staged
+
+    output = tmp_path / 'output'
+    output.mkdir()
+    known = output / 'VexRiscv.sv'
+    known.write_text('known good\n')
+    call = dict(config=str(pin._CONFIG.parent), processor='VexRiscv',
+                context=0, model='unused', processor_path=str(pin._CHECKOUT),
+                output=str(output), convert=False, format=False,
+                vexriscv_dual_simulation=VEX_SELECTION,
+                vexriscv_dual_validate=True)
+    with mock.patch.object(staged, 'validate_staged_vexriscv_dual',
+                           return_value={'status': 'pass'}) as validate:
+        profile = main.build_wrapper(**call, p4b_profile=VEX_DUAL)
+        assert validate.call_count == 1
+    assert profile['candidate_sha256'] == staged._CANDIDATE_SHA256
+    assert profile['source_sha256'] == pin._SOURCE_SHA256
+    assert profile['external_roles'] == (('core', 'instruction'), ('data_mem', 'data'))
+    assert profile['verified_harness_backing'] == 'unknown'
+    assert profile['cpu_physical_backing'] == 'unknown'
+    assert profile['endpoint_address_unit'] == 'word30_shift_left_2_byte32'
+    assert profile['harness_address_base_bytes'] == 'unknown'
+    assert hashlib.sha256(known.read_bytes()).hexdigest() == staged._CANDIDATE_SHA256
+
+    known.write_text('known good again\n')
+    with mock.patch.object(staged, 'validate_staged_vexriscv_dual',
+                           return_value={'status': 'failed'}):
+        with pytest.raises(ValueError, match='P4-B Vex selected source'):
+            main.build_wrapper(**call, p4b_profile=VEX_DUAL)
+    assert known.read_text() == 'known good again\n'
+    with pytest.raises(ValueError, match='P4-B Vex profile'):
+        main.build_wrapper(**call, p4b_profile='vex64-dual-v1')

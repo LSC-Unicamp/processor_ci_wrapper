@@ -11,7 +11,7 @@ import re
 import tempfile
 import stat
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Mapping
 from core import BUILD_DIR
@@ -998,12 +998,18 @@ def _build_vexriscv_dual_simulation_wrapper(
     config: str, processor: str, processor_path: str, output: str,
     selection: VexRiscvDualSimulationSelection,
     validate_staged: bool = False,
-) -> None:
+    p4b_profile: str | None = None,
+) -> dict | None:
     """Select only the exact pinned simulation candidate, without preparation."""
     from core import vexriscv_dual_admission as vex_pin
     from core.vexriscv_dual_protocol import classify_pinned_vexriscv_dual
     from core.vexriscv_dual_direct_plan import build_pinned_vexriscv_dual_direct_plan
     from core.vexriscv_dual_selected_renderer import render_selected_vexriscv_dual_simulation
+    if p4b_profile is not None:
+        from core.p4b_generation_profile import VEX_DUAL
+        if p4b_profile != VEX_DUAL or not validate_staged:
+            raise ValueError('P4-B Vex profile requires the supported 32-bit Dual '
+                             'independent-sink profile and staged validation')
 
     if (type(selection) is not VexRiscvDualSimulationSelection or
             selection.stage != 'SIMULATION' or
@@ -1020,7 +1026,7 @@ def _build_vexriscv_dual_simulation_wrapper(
         raise ValueError('VexRiscv Dual config or selected top differs')
 
     saved = Path(__file__).resolve().parent / 'docs/p2a-vex-top-observation-2026-12-14.json'
-    def checked_text() -> str:
+    def checked_render() -> tuple[str, object]:
         top = vex_pin.admit_pinned_vexriscv_dual(
             vex_pin._CONFIG, vex_pin._CHECKOUT, saved, vex_pin.pinned_vexriscv_roles())
         protocol = classify_pinned_vexriscv_dual(
@@ -1029,10 +1035,10 @@ def _build_vexriscv_dual_simulation_wrapper(
             top, protocol, interrupt_policy='interrupts-low-v1',
             error_policy=selection.sink_policy,
             burst_policy='linear-cti-bte-per-beat-v1')
-        return render_selected_vexriscv_dual_simulation(
-            plan, sink_policy=selection.sink_policy)
+        return (render_selected_vexriscv_dual_simulation(
+            plan, sink_policy=selection.sink_policy), plan)
 
-    text = checked_text()  # All source, tool, plan and endpoint pins precede staging.
+    text, plan = checked_render()  # All source, tool, plan and endpoint pins precede staging.
     output_dir = Path(output).resolve()
     if output_dir.is_relative_to(vex_pin._CHECKOUT):
         raise ValueError('VexRiscv Dual output must be outside the pinned source checkout')
@@ -1042,13 +1048,30 @@ def _build_vexriscv_dual_simulation_wrapper(
         candidate = Path(staging) / 'VexRiscv.sv'
         candidate.write_text(text)
         digest = _regular_candidate_digest(candidate)
+        verdict = None
         if validate_staged:
             from core.vexriscv_dual_staged_validation import validate_staged_vexriscv_dual
-            validate_staged_vexriscv_dual(candidate, Path(staging) / 'validation')
-        if checked_text() != text or _regular_candidate_digest(candidate) != digest:
+            verdict = validate_staged_vexriscv_dual(candidate, Path(staging) / 'validation')
+        if checked_render() != (text, plan) or _regular_candidate_digest(candidate) != digest:
             raise RuntimeError('VexRiscv Dual selected source or candidate changed before promotion')
+        profile = None
+        if p4b_profile is not None:
+            from core.p4b_generation_profile import admit_vex_dual_profile
+            plan_sha256 = hashlib.sha256(json.dumps(
+                asdict(plan), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            profile = admit_vex_dual_profile(
+                p4b_profile, source_sha256=plan.source_sha256,
+                config_sha256=vex_pin._CONFIG_SHA256,
+                plan_sha256=plan_sha256, candidate_sha256=digest,
+                plan=plan, staged_verdict=verdict,
+            )
         output_dir.mkdir(parents=True, exist_ok=True)
         os.replace(candidate, output_dir / candidate.name)
+        if profile is not None:
+            if _regular_existing_wrapper_digest(output_dir / candidate.name) != digest:
+                raise RuntimeError('P4-B promoted Vex candidate differs from machine profile')
+            return profile.projection()
+    return None
 
 
 def build_wrapper(
@@ -1090,8 +1113,6 @@ def build_wrapper(
     if type(require_selected_p2b_binding) is not bool:
         raise ValueError('require_selected_p2b_binding must be a Boolean')
     if vexriscv_dual_simulation is not None:
-        if p4b_profile is not None:
-            raise ValueError('P4-B requested profile or width conversion is unsupported for VexRiscv')
         if (convert or format or override_hdl_type or vhdl_overlay is not None or
                 sv_overlay is not None or ghdl_omit_verilator_latches or
                 ghdl_pipelined_wishbone_generic or f03x_checked_binding or
@@ -1101,10 +1122,9 @@ def build_wrapper(
                 typed_sv_direct is not None or typed_sv_direct_validate or
                 selected_adapter_validate):
             raise ValueError('VexRiscv Dual simulation conflicts with other generation selections')
-        _build_vexriscv_dual_simulation_wrapper(
+        return _build_vexriscv_dual_simulation_wrapper(
             config, processor, processor_path, output, vexriscv_dual_simulation,
-            validate_staged=vexriscv_dual_validate)
-        return
+            validate_staged=vexriscv_dual_validate, p4b_profile=p4b_profile)
     if type(typed_sv_direct_validate) is not bool:
         raise ValueError('typed_sv_direct_validate must be a Boolean')
     if typed_sv_direct_validate and typed_sv_direct is None:

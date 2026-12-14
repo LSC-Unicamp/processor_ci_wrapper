@@ -7,11 +7,14 @@ plan and explicit validation harness. Unknown CPU properties stay unknown.
 from __future__ import annotations
 
 import re
+import hashlib
+import json
 from dataclasses import asdict, dataclass
 from typing import Mapping
 
 
 PICO_SINGLE = 'pico32-single-harness-v1'
+VEX_DUAL = 'vex32-dual-independent-sinks-v1'
 _SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 
 
@@ -32,7 +35,7 @@ class GenerationMachineProfile:
     width_conversion: str
     endpoint_address_unit: str
     harness_address_unit: str
-    harness_address_base_bytes: int
+    harness_address_base_bytes: int | str
     endpoint_address_base: str
     endpoint_alignment: str
     mask_lanes: int
@@ -93,4 +96,60 @@ def admit_pico_single_profile(
         'single_shared', 'unknown', 32, 32, 'identity', 'byte', 'byte', 0,
         'unknown', 'unknown', 4, 'byte_select', 'unknown', 'rising',
         'unknown', 'unknown', 'unknown', 'unknown', pins,
+    )
+
+
+def admit_vex_dual_profile(
+    profile_id: str, *, source_sha256: str, config_sha256: str,
+    plan_sha256: str, candidate_sha256: str, plan: object,
+    staged_verdict: Mapping[str, object],
+) -> GenerationMachineProfile:
+    """Bind the exact Vex plan and independent-sink verdict, without RAM claims."""
+    if profile_id != VEX_DUAL:
+        raise ValueError('P4-B requested Vex profile or width conversion is unsupported')
+    if any(not isinstance(value, str) or _SHA256.fullmatch(value) is None
+           for value in (source_sha256, config_sha256, plan_sha256,
+                         candidate_sha256)):
+        raise ValueError('P4-B Vex source/config/plan/candidate SHA-256 is missing')
+    from core import vexriscv_dual_admission as pin
+    from core.vexriscv_dual_direct_plan import VexRiscvDualDirectPlan
+    from core import vexriscv_dual_staged_validation as staged
+    actual_plan_sha256 = hashlib.sha256(json.dumps(
+        asdict(plan), sort_keys=True, separators=(',', ':')).encode()).hexdigest() \
+        if isinstance(plan, VexRiscvDualDirectPlan) else None
+    if (source_sha256 != pin._SOURCE_SHA256 or
+            config_sha256 != pin._CONFIG_SHA256 or
+            candidate_sha256 != staged._CANDIDATE_SHA256 or
+            plan_sha256 != actual_plan_sha256 or
+            not isinstance(plan, VexRiscvDualDirectPlan) or
+            plan.schema_version != 'vexriscv-dual-direct-plan/v1' or
+            plan.source_sha256 != source_sha256 or
+            plan.physical_storage != 'unknown' or
+            plan.protocol_profile != 'vexriscv-dual-word30-v1' or
+            staged_verdict.get('status') != 'pass'):
+        raise ValueError('P4-B Vex selected source, plan or staged verdict differs')
+    for role in ('instruction', 'data'):
+        address = next((row for row in plan.bindings
+                        if row.role == role and row.port.endswith('_ADR')), None)
+        if (address is None or address.width != 30 or
+                address.operation != 'word30_shift_left_2_byte32' or
+                address.target_width != 32):
+            raise ValueError(f'P4-B Vex {role} address conversion differs')
+        rows = [row for row in plan.bindings if row.role == role]
+        if not any(row.port.endswith('_SEL') and row.width == 4 for row in rows):
+            raise ValueError(f'P4-B Vex {role} mask width differs')
+        if not any(row.port.endswith('_DAT_MISO') and row.width == 32 for row in rows):
+            raise ValueError(f'P4-B Vex {role} data width differs')
+    pins = (
+        ('vexriscv_wb_word30_endpoint.sv', staged._ENDPOINT_SHA256),
+        ('vexriscv_dual_store_load_tb.sv', staged._BENCH_SHA256),
+    )
+    return GenerationMachineProfile(
+        'p4b-generation-machine-profile/v1', VEX_DUAL,
+        'source-and-independent-sink-receipt', source_sha256,
+        config_sha256, plan_sha256, candidate_sha256,
+        (('core', 'instruction'), ('data_mem', 'data')),
+        'unknown', 'unknown', 32, 32, 'identity', 'word30_shift_left_2_byte32',
+        'byte', 'unknown', 'unknown', 'unknown', 4, 'unknown', 'unknown',
+        'unknown', 'active_high', 'unknown', 'unknown', 'unknown', pins,
     )
