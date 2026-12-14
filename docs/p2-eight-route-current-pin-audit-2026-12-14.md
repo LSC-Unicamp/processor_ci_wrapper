@@ -14,3 +14,28 @@ Source-only audit at Wrapper `e06f9c7`. The approved denominator is still exactl
 | Simple AXI4 VHDL Single | Generated source `d816c5fc…ef1489`, bench `f7029fd4…e4a41c8`, adapter `00cee624…415ddf08` match staged pins; promoted candidate `21f09a84…dddee83` matches the repeat. | Same [current-source requalification](p2c-simple-axi4-single-stateful-requalification-2026-12-14.md), with its own VHDL source/sink and two promotions. | Same earlier distinct-address receipt is historical. |
 
 The current validators checked here are `core/checked_sv_instance.py` and `core/observed_protocol.py` for Pico, `core/vexriscv_dual_admission.py` and `core/vexriscv_dual_staged_validation.py` for Vex, and the three `core/*_single_staged_validation.py` family modules for AHB, AXI4-Lite and simple AXI4. The current generated-candidate digests stayed unchanged through the four fixture replacements, but that fact alone did not transfer the older P2-C verdicts; the cited real public repeats supplied new verdicts on the new pins. `main.py` and `core/make_wrapper.py` did not change between the later Pico current-candidate run at `1b38e92` and this audit tip. No current source/bench/adapter pin mismatch or missing P2-C repeat was found for these eight exact selections. The older documents above remain valid historical evidence at their recorded bytes. P4-A/B and the bounded P4-C status are separate.
+
+## Dated AXI4-Lite Single alignment-guard addendum — 2026-12-14
+
+The later [selected-only guard correction](p4a-axi4lite-single-alignment-guard-2026-12-14.md)
+changes the two AXI4-Lite Single adapter and generated candidate pins,
+while retaining their current selected core, bench, profile ID and P2-A
+observed port shapes. The SV adapter is now
+`f239f2b687ba6e43b3d58a0581521e62a6bef857c34bd8d9ba0ebd6fcc837cca`
+and candidate is
+`c459118c48047c088f15505f98c86791454350e8844704e0fc43d94207447caf`;
+the VHDL adapter is
+`ca5e2a21208703d514f8ac23d8475e7b977d6aa03dd6ea9fe4605c9a1db3a3e9`
+and candidate is
+`c903f84e7825339a064591dbb92e410e229ba1a4885b573955903d11e4eeb908`.
+The prior two AXI4-Lite table rows remain the audit's historical `e06f9c7`
+snapshot, not current adapter/candidate pins.
+
+On the rebased source atop Wrapper `d7409c5`, the directly implicated
+P2-C public repeat passed both language cases. Each case performed two
+serial real staged promotions and the selected-source drift rejection,
+preserving its first known-good wrapper. The selected generated binding
+receipts check the added named Single guard parameter. Focused P4-B
+current-pin receipt controls passed for the two AXI4-Lite Single cases.
+Neither the original audit nor older source-pinned P2 receipts were
+rewritten. No ninth route or broader P4 protocol certificate follows.
