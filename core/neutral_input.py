@@ -3,6 +3,9 @@
 This is a pure projection increment for WRAP-02/CFG-02: load one authored
 core document, resolve it through the shared neutral resolver, and return the
 immutable ``EffectiveJob`` plus a detached Wrapper-facing projection. The
+projection carries the resolved execution policy with its job digest so a
+future consumer can bind timeout, program and backend choices to the same
+source selection.
 legacy flat ``files``/``sim_files`` shape is rejected by ``load_core`` rather
 than fallen back to; ``main.py`` still reads the flat shape until a separate
 production switch. Nothing here invents legacy ``work_library`` or
@@ -104,6 +107,7 @@ def resolve_wrapper_inputs(
         "stage": raw["stage"],
         "frontend": raw["frontend"],
         "frontend_version": raw["frontend_version"],
+        "execution": raw["execution"],
     }
     if "integration_wrapper_vhdl_generics" in raw:
         # A detached copy keeps callers from changing the effective job or

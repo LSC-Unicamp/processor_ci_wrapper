@@ -22,6 +22,7 @@ PROJECTION_KEYS = {
     "generator_inputs", "defines", "flags", "vhdl_libraries",
     "source_list_digest", "core_digest", "effective_job_digest",
     "source_revision", "stage", "frontend", "frontend_version",
+    "execution",
 }
 
 
@@ -122,6 +123,7 @@ class VhdlOrderingProjectionTests(unittest.TestCase):
             self.assertEqual(projection["stage"], "simulation")
             self.assertEqual(projection["frontend"], "ghdl")
             self.assertEqual(projection["frontend_version"], "5.0.0")
+            self.assertEqual(projection["execution"], job.raw["execution"])
             self.assertEqual(projection["core_digest"], job.raw["core_digest"])
             self.assertEqual(projection["source_list_digest"],
                              job.raw["source_list_digest"])
@@ -313,6 +315,9 @@ class SelectedValueProjectionTests(unittest.TestCase):
             self.assertEqual(projection["defines"], ["WIDTH=32", "TRACE", "FIFO"])
             # Only the requested frontend's flags enter the projection.
             self.assertEqual(projection["flags"], ["-Wall", "--trace"])
+            self.assertEqual(job.raw["execution"], {"timeout_s": 120})
+            self.assertEqual(projection["execution"], {"timeout_s": 120})
+            projection["execution"]["timeout_s"] = 1
             self.assertEqual(job.raw["execution"], {"timeout_s": 120})
             self.assertEqual(projection["effective_job_digest"], job.digest)
 
