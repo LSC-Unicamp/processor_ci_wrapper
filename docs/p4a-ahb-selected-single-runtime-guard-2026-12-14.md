@@ -104,3 +104,31 @@ The historical stalled-burst negative fixture remains pinned to the prior
 adapter SHA and is not relabeled as a current-source result. The frozen P4-A
 gate remains **In progress**; this is one runtime exclusion and recovery
 schedule, not a complete AHB support matrix or a wider protocol closure.
+
+## P2-C selected public promotion requalification
+
+After the guard commit `33bc045`, the unchanged
+`tests/test_p2c_ahb_single_public_promotion.py` was run with exactly its two
+parameterized cases. Immediately before the run, `MemAvailable=14,542,860 KiB`
+and `/tmp` available was `5,900,548 KiB`. `TMPDIR` and pytest's `--basetemp`
+were isolated under `/tmp/wrapper-p4a-ahb-p2c-requal-build`; `MAKEFLAGS=-j1`
+was set, the SV validator itself used Verilator `-j 1`, and an outer
+`timeout --signal=TERM 600s` bounded the command:
+
+```sh
+TMPDIR=/tmp/wrapper-p4a-ahb-p2c-requal-build MAKEFLAGS=-j1 \
+  /usr/bin/time -f 'wall_seconds=%e peak_rss_kb=%M exit=%x' \
+  timeout --signal=TERM 600s python3 -m pytest -q -s \
+  --basetemp=/tmp/wrapper-p4a-ahb-p2c-requal-build/pytest \
+  tests/test_p2c_ahb_single_public_promotion.py
+```
+
+Result: `2 passed in 11.07s`; timed command
+`wall_seconds=11.35 peak_rss_kb=399828 exit=0`. The test performs two serial
+selected public promotions and source-drift rejection with preservation of
+the existing output for each language. Both persisted SV candidate wrappers
+hashed `97659c1090ea307a65ad613055aaf573b1a7a409f2a49ed9e47902a955c4e1cb`;
+both VHDL candidates hashed
+`7463735b0d01269fe1ad9bc1a969002e94f902d2d70f87b31db50f882351f449`.
+These equal the refreshed live pins above. No assertions, production source,
+or historical receipt pins changed for this requalification.
