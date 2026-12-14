@@ -17,6 +17,17 @@ from core.interface_plan import InterfaceSpec, PortSpec
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _RANGE = re.compile(r"([0-9]+):([0-9]+)\Z")
 _ROLES = frozenset({"instruction", "data", "unified", "clock", "reset", "other"})
+_CONST = re.compile(r"([1-9][0-9]*)'([sS]?)([hHdDbBoO])([0-9a-fA-F_]+)\Z")
+_INTEGRAL_DTYPES = frozenset({"bit", "logic", "reg", "byte", "shortint", "int",
+                             "integer", "longint", "time"})
+
+
+@dataclass(frozen=True)
+class ResolvedParameter:
+    name: str
+    dtype: str
+    literal: str
+    value: int
 
 
 @dataclass(frozen=True)
@@ -26,6 +37,51 @@ class PortEvidence:
     interface: InterfaceSpec | None = None
     argv: tuple[str, ...] = ()
     source_hashes: tuple[tuple[str, str], ...] = ()
+    # None means no parameter proof was requested; () proves the selected top
+    # has no parameter records in the Verilator MODULE.
+    resolved_parameters: tuple[ResolvedParameter, ...] | None = None
+
+
+def _resolved_top_parameters(statements: list[object]) -> tuple[ResolvedParameter, ...]:
+    """Read finite, fully known numeric parameter values from the selected MODULE."""
+    result: list[ResolvedParameter] = []
+    seen: set[str] = set()
+    for item in statements:
+        if not isinstance(item, dict):
+            raise ValueError("top statement is not an object")
+        if item.get("type") != "VAR" or not (item.get("isParam") is True or
+                item.get("isGParam") is True or item.get("varType") in ("GPARAM", "LPARAM")):
+            continue
+        name = item.get("name")
+        if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name) or name in seen:
+            raise ValueError(f"invalid or duplicate top parameter {name!r}")
+        seen.add(name)
+        dtype = item.get("dtypeName")
+        values = item.get("valuep")
+        if (item.get("isParam") is not True or item.get("isConst") is not True or
+                not isinstance(dtype, str) or dtype not in _INTEGRAL_DTYPES or
+                not isinstance(values, list) or len(values) != 1 or
+                not isinstance(values[0], dict) or values[0].get("type") != "CONST"):
+            raise ValueError(f"top parameter {name!r} has no resolved constant")
+        literal = values[0].get("name")
+        match = _CONST.fullmatch(literal) if isinstance(literal, str) else None
+        if match is None:
+            raise ValueError(f"top parameter {name!r} has unsupported or unknown value")
+        width, signed, radix, digits = match.groups()
+        base = {"h": 16, "d": 10, "b": 2, "o": 8}[radix.lower()]
+        try:
+            value = int(digits.replace("_", ""), base)
+        except ValueError as exc:
+            raise ValueError(f"top parameter {name!r} has invalid digits") from exc
+        bits = int(width)
+        if bits > 4096:
+            raise ValueError(f"top parameter {name!r} has unsupported width")
+        if value >= (1 << bits):
+            raise ValueError(f"top parameter {name!r} exceeds its width")
+        if signed and value >= (1 << (bits - 1)):
+            value -= 1 << bits
+        result.append(ResolvedParameter(name, dtype, literal, value))
+    return tuple(result)
 
 
 def _hash_regular_source(path: Path) -> str:
@@ -51,6 +107,7 @@ def observe_sv_top(
     protocol: str | None = None,
     roles: Mapping[str, str] | None = None,
     parameter_overrides: Mapping[str, int] | None = None,
+    require_resolved_parameters: bool = False,
     timeout: float = 30,
 ) -> PortEvidence:
     """Observe the named SystemVerilog top; never infer protocol or port roles.
@@ -134,6 +191,17 @@ def observe_sv_top(
         except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError) as exc:
             return PortEvidence("error", f"Malformed Verilator JSON: {exc}.", argv=argv)
 
+        resolved_parameters = None
+        if require_resolved_parameters:
+            try:
+                resolved_parameters = _resolved_top_parameters(statements)
+            except ValueError as exc:
+                return PortEvidence("unsupported", f"Selected top parameter evidence: {exc}.", argv=argv)
+            if overrides:
+                actual = {item.name: item.value for item in resolved_parameters}
+                if any(actual.get(name) != value for name, value in overrides.items()):
+                    return PortEvidence("unsupported", "Selected top parameter override differs from resolved value.", argv=argv)
+
         ports: list[PortSpec] = []
         seen: set[str] = set()
         for statement in statements:
@@ -179,4 +247,4 @@ def observe_sv_top(
             return PortEvidence("unsupported", f"Role map names no selected top port: {sorted(unused_roles)!r}.", argv=argv)
         interface = InterfaceSpec("interface-spec/v1", protocol, tuple(ports))
         return PortEvidence("ok", "Observed named top ports from Verilator JSON.", interface, argv,
-                            source_hashes)
+                            source_hashes, resolved_parameters)

@@ -88,7 +88,8 @@ def observe_selected_axi4lite_single(
         if not is_vhdl and b'`include' in paths[0].read_bytes():
             return reject('Selected AXI4-Lite SV source includes are unsupported.')
         observed = (observe_vhdl_top(paths, top, protocol='unclassified', generic_overrides={})
-                    if is_vhdl else observe_sv_top(paths, top, protocol='unclassified'))
+                    if is_vhdl else observe_sv_top(paths, top, protocol='unclassified',
+                                                      require_resolved_parameters=True))
     except (OSError, ValueError, TypeError) as error:
         return reject(f'Selected AXI4-Lite observation input failed: {error}')
     return admit_axi4lite_single_observation(observed, legacy_two_memory=config.get('two_memory'))

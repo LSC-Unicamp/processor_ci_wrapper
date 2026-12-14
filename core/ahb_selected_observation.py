@@ -86,7 +86,8 @@ def observe_selected_ahb_single(
         if is_vhdl:
             observed = observe_vhdl_top(paths, top, protocol='unclassified', generic_overrides={})
         else:
-            observed = observe_sv_top(paths, top, protocol='unclassified')
+            observed = observe_sv_top(paths, top, protocol='unclassified',
+                                                      require_resolved_parameters=True)
     except (OSError, ValueError, TypeError) as error:
         return reject(f'Selected AHB observation input failed: {error}')
     return admit_ahb_single_observation(
