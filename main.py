@@ -1778,6 +1778,20 @@ def _build_wrapper(
             Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}',
             is_vhdl=is_vhdl,
         )
+    if not is_vhdl:
+        scalar_family = None
+        if (decoupled_write_opt_in and
+                interface_and_ports.get('axi4lite_capability_profile') ==
+                'lite32-serial-okay-cancel-v1'):
+            scalar_family = 'axi4lite'
+        elif (accepted_handshake_opt_in and
+                interface_and_ports.get('axi4_capability_profile') ==
+                'simple32-id4-onebeat-okay-v1'):
+            scalar_family = 'simple_axi4'
+        if scalar_family is not None:
+            from core.axi_sv_scalar_receipt import admit_named_sv_scalar
+            admit_named_sv_scalar(Path(output) / f'{processor}.sv',
+                                  family=scalar_family, dual=second_memory)
     if selected_vhdl_generics:
         _require_pipelined_vhdl_generic(Path(output) / f'{processor}.vhd')
 
