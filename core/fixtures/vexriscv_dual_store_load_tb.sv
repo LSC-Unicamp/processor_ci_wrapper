@@ -34,6 +34,9 @@ module tb;
   int load_writebacks = 0, reset_edges = 0;
   int execution_markers = 0;
   logic [31:0] held_i_addr, held_i_wdata, held_d_addr, held_d_wdata;
+  logic [29:0] held_i_word_addr;
+  logic [2:0] held_i_cti;
+  logic [1:0] held_i_bte;
   logic [3:0] held_i_sel, held_d_sel;
   logic held_i_we, held_d_we;
 
@@ -105,6 +108,9 @@ module tb;
         if (i_wait == 0) begin
           i_sink_requests++;
           held_i_addr = core_addr;
+          held_i_word_addr = iBusWishbone_ADR;
+          held_i_cti = iBusWishbone_CTI;
+          held_i_bte = iBusWishbone_BTE;
           core_rdata = program_word(iBusWishbone_ADR);
           held_i_wdata = core_wdata;
           held_i_sel = core_sel;
@@ -117,9 +123,11 @@ module tb;
                 iBusWishbone_BTE == 0))
             $fatal(1, "instruction beat %0d shape/word/byte/CTI mismatch: word=%h byte=%h cti=%b",
                    i_sink_requests, iBusWishbone_ADR, core_addr, iBusWishbone_CTI);
-        end else if ({core_addr, core_wdata, core_sel, core_we} !==
-                     {held_i_addr, held_i_wdata, held_i_sel, held_i_we})
-          $fatal(1, "instruction request changed before response");
+        end else if ({core_addr, core_wdata, core_sel, core_we,
+                      iBusWishbone_ADR, iBusWishbone_CTI, iBusWishbone_BTE} !==
+                     {held_i_addr, held_i_wdata, held_i_sel, held_i_we,
+                      held_i_word_addr, held_i_cti, held_i_bte})
+          $fatal(1, "instruction request or CTI/BTE changed before response");
         i_wait++;
         if (i_wait == 3) begin
           core_ack = 1;
@@ -177,6 +185,9 @@ module tb;
                cpu_i_responses + 1, iBusWishbone_ADR, iBusWishbone_CTI,
                iBusWishbone_ERR);
       cpu_i_responses++;
+      if (cpu_i_responses == 8)
+        $display("VEX_PUBLIC_I_LINE_PHASE_PASS beats=8 last_word=%h last_byte=%h cti=%b bte=%b",
+                 iBusWishbone_ADR, core_addr, iBusWishbone_CTI, iBusWishbone_BTE);
     end
     if (dut.Processor.lastStageIsFiring && dut.Processor.lastStagePc == 32'h8000_0010 &&
         dut.Processor.lastStageInstruction == 32'h0000_0013)

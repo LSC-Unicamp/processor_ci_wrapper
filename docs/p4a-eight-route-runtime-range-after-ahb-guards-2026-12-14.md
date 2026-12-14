@@ -13,7 +13,7 @@ corrections. It changes no acceptance clause or public selection.
 | Exact route | Source-backed range that could be declared for P4-A | Evidence limit at this tip |
 | --- | --- | --- |
 | 1 PicoRV32 SV Wishbone Single | Pinned `picorv32_wb` source, 32-bit data, direct checked classic Wishbone endpoint, its selected parameter/plan values and no separate protocol adapter. This is the real core's reachable bus, not arbitrary Wishbone masters ([P2 finite decision](p2-frozen-finite-profile-closure-2026-12-14.md)). | P2 staged verdict is signature smoke. One generated delayed response plus synthetic classic monitors do not cover all reachable masks, waits, reset and ordering for that selected core ([repeat](p2c-pico-staged-repeat-2026-12-14.md)). |
-| 2 VexRiscv SV Wishbone Dual | Pinned `SIMULATION` source and two independent error-free sinks; each original role has 30-bit **word** address, 32-bit data, SEL4, CTI3, BTE2 and ERR input. The wrapper maps word addresses to bytes; the source uses instruction cache-line CTI `010` then `111` and BTE `00` ([shape](p2a-vexriscv-dual-protocol-checkpoint-2026-12-14.md), [first line](p2a-vexriscv-cache-line-checkpoint-2026-12-14.md)). | CTI progression cannot be excluded while retaining the approved real Vex route: its first instruction line uses it. The public fixed program observes eight instruction and two data responses but does not establish every CTI/SEL/stall/reset schedule or ERR behavior ([promotion](p2c-vex-validated-public-promotion-2026-12-14.md)). The selected policy ties ERR to an error-free sink; an ERR-capable claim needs a separate decision and oracle. |
+| 2 VexRiscv SV Wishbone Dual | Pinned `SIMULATION` source and two independent error-free sinks; each original role has 30-bit **word** address, 32-bit data, SEL4, CTI3, BTE2 and ERR input. The wrapper maps word addresses to bytes; the source uses instruction cache-line CTI `010` then `111` and BTE `00` ([shape](p2a-vexriscv-dual-protocol-checkpoint-2026-12-14.md), [first line](p2a-vexriscv-cache-line-checkpoint-2026-12-14.md)). | CTI progression cannot be excluded while retaining the approved real Vex route. The selected public fixed program already checked first-line word/byte/CTI/BTE at request start and CPU ACK; the [current strengthened run](p4a-vex-public-first-line-phase-2026-12-14.md) additionally checks held sidebands on every delayed sink sample and requires a validator-consumed phase marker. Other CTI/SEL/stall/reset schedules and ERR behavior remain unqualified. The selected policy uses error-free sinks; an ERR-capable claim needs a separate decision and oracle. |
 | 3–4 AHB-Lite Single, SV/VHDL | Exact `ahb32-nonseq-single-okay-v1`: 32-bit, one endpoint, NONSEQ/SINGLE, valid byte at any lane, halfword at even lanes and word at a four-byte boundary. The selected adapters hold WB while ACK is absent, return OKAY for valid requests, and now reject live nonzero burst, SEQ/SINGLE and the three size/alignment classes with a bounded non-OKAY response. Unsupported HSIZE values yield no WB request in this selected mode ([source](../internal/ahblite_to_wishbone.sv), [paired source](../internal/ahblite_to_wishbone.vhd)). | Generated public reads, byte/halfword writes, alternating order, pending reset and the new negative/recovery schedules are finite ([alternating](p1a-ahb-public-alternating-2026-12-13.md), [write/reset](p1a-ahb-public-write-reset-2026-12-13.md)). BUSY/IDLE are ignored by the start predicate rather than error-reported; broader HREADY phase, no-ACK/late-ACK and error timing ranges remain unproved. No WB error input exists. |
 | 5–6 AXI4-Lite Single, SV/VHDL | Exact `lite32-serial-okay-cancel-v1`: 32-bit, one endpoint, serial AW/W write or AR read, four WSTRB bits, success response and cooperative cancellation of a pending sink request on reset. The opt-in FSM saves AW and W separately and holds B/R until READY ([SV source](../internal/axi4lite_to_wishbone.sv), [VHDL source](../internal/axi4lite_to_wishbone.vhd), [preflight](../main.py)). | Public named-profile delayed write/read and pending-write reset/fresh read exist in **both** languages ([SV reset](p1a-axi4lite-profiled-single-reset-2026-12-13.md), [VHDL reset](p1a-axi4lite-profiled-vhdl-single-reset-2026-12-13.md)). Other masks/alignment, channel-arrival/serialization fairness, repeated requests and reset phases remain finite or direct-only. Authored W-before-AW, overlap, width and error requests are rejected; opt-in RTL capability alone does not extend this declared profile. Untagged old ACK after a fresh launch cannot be identified without a sink contract. |
 | 7–8 simple AXI4 Single, SV/VHDL | Exact `simple32-id4-onebeat-okay-v1`: 32-bit data, 4-bit ID, one beat, one selected adapter, split accepted AW/W or AR, four WSTRB bits, held B/R and success-only response. There are no burst/LAST or WB error ports ([profile](p4a-public-simple-axi4-capability-profile-2026-12-13.md), [SV source](../internal/axi4_to_wishbone.sv), [VHDL source](../internal/axi4_to_wishbone.vhd)). | Public staged delayed write/read, one-hot low/high mask sequences and selected reset fixtures cover chosen schedules, not every accepted mask, arrival order, alignment, repeated request or stale ACK identity. Full AXI4 cannot be inferred ([P4 gate review](p4a-frozen-gate-decision-2026-12-13.md)). |
@@ -30,18 +30,14 @@ live masks and addresses cannot be excluded solely by a config string
 while their pins remain accepted; the selected AHB fix is an example of
 the runtime rejection needed for a real exclusion.
 
-The most consequential remaining **route-specific** P4-A clause-1/2
-check is Vex's public eight-beat instruction cache line: an independent
-sink must check the selected wrapper's byte-address translation, held
-fields, CTI `010` progression and terminal `111`, BTE `00`, eight
-ordered ACKs and no unsolicited data-bus write under varied ACK delay.
-The direct original-top first-line probe checks that sequence but is
-not the public selected wrapper; the public fixed program checks counts
-but not the full CTI/byte-address phase oracle. This is a protocol
-qualification gap, not a proven Vex RTL defect. Excluding CTI bursts
-from route 2 would conflict with the approved real Vex instruction
-traffic; it would require removing Vex from the eight routes or a
-separately checked bridge/policy that changes its observable bus.
+The selected public Vex first-line run now checks the eight-beat
+word/byte-address and CTI/BTE phase oracle through each three-sample
+wait, with one validator-consumed phase marker. The next Vex protocol
+gap is behavior beyond that one line and fixed program: changed ACK
+delays, reset during a request, other SEL/CTI sequences and ERR. This is
+not a proven Vex RTL defect. Excluding CTI bursts from route 2 would
+conflict with its approved real instruction traffic; it would require
+removing Vex from the eight routes or a separately checked bridge/policy.
 
 Remaining clause-3 work also includes precise runtime/selection
 exclusions for requested unsupported variants and the documented
