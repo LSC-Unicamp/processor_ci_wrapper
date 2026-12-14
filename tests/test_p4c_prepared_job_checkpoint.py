@@ -72,7 +72,11 @@ def test_prepared_source_bytes_are_a_pinned_patch_reconstruction(tmp_path: Path)
     source = BENCH / 'cores/F03x'
     config = BENCH / 'config/cores/F03x.json'
     assert sha(config) == receipt['config_sha256']
-    assert sha(ROOT / 'main.py') == receipt['main_py_sha256']
+    historical_main = subprocess.run(
+        ['git', 'show', f'{receipt["foundation"]}:main.py'], cwd=ROOT,
+        capture_output=True, check=True,
+    ).stdout
+    assert hashlib.sha256(historical_main).hexdigest() == receipt['main_py_sha256']
     assert sha(ROOT / 'internal/memory.hex') == receipt['memory_image_sha256']
     assert sha(BENCH / 'overlay/F03x/wrappers/F03x.vhd') == receipt['wrapper_sha256']
     authored = json.loads(config.read_text())
