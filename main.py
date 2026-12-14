@@ -832,7 +832,8 @@ def _preflight_t02x_readonly_instruction_opt_in(config_data: dict,
 def _build_typed_sv_direct_wrapper(
     config: str, processor: str, processor_path: str, output: str,
     selection: TypedSVDirectSelection, *, validate_staged: bool = False,
-) -> None:
+    p4b_profile: str | None = None,
+) -> dict | None:
     """Generate one explicit SV Wishbone Single candidate without model inference."""
     if not isinstance(processor, str) or re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', processor) is None:
         raise ValueError('typed_sv_direct requires a simple processor name')
@@ -873,6 +874,11 @@ def _build_typed_sv_direct_wrapper(
     top = config_data['top_module']
     pinned_pico = (top == 'picorv32_wb' and
                    selection.expected_source_sha256 == _PICO_WB_SHA256)
+    if p4b_profile is not None:
+        from core.p4b_generation_profile import PICO_SINGLE
+        if p4b_profile != PICO_SINGLE or not pinned_pico or not validate_staged:
+            raise ValueError('P4-B profile requires pinned PicoRV32, staged validation '
+                             'and the supported 32-bit Single harness profile')
     if (not isinstance(files, list) or len(files) != 1 or
             not isinstance(files[0], str) or
             not (files[0].endswith('.sv') or (pinned_pico and files[0].endswith('.v'))) or
@@ -950,6 +956,8 @@ def _build_typed_sv_direct_wrapper(
                     processor, [str(source)], [], wrapper_path=candidate,
                     build_dir=Path(staging) / 'build', simulation_cycles=256,
                     timeout=120,
+                    **({'validation_backing': 'single_shared'}
+                       if p4b_profile is not None else {}),
                 )
             finally:
                 assert_staged_inputs()
@@ -967,8 +975,23 @@ def _build_typed_sv_direct_wrapper(
                 raise RuntimeError('typed_sv_direct config changed before promotion')
             if hashlib.sha256(source.read_bytes()).hexdigest() != selection.expected_source_sha256:
                 raise RuntimeError('typed_sv_direct source changed before promotion')
+        profile = None
+        if p4b_profile is not None:
+            from core.p4b_generation_profile import admit_pico_single_profile
+            profile = admit_pico_single_profile(
+                p4b_profile, source_sha256=selection.expected_source_sha256,
+                config_sha256=hashlib.sha256(config_bytes).hexdigest(),
+                plan_sha256=hashlib.sha256(contract_to_json(selection.plan)).hexdigest(),
+                candidate_sha256=candidate_digest,
+                harness=verdict.get('validation_machine_profile'),
+            )
         output_dir.mkdir(parents=True, exist_ok=True)
         os.replace(candidate, output_dir / candidate.name)
+        if profile is not None:
+            if _regular_existing_wrapper_digest(output_dir / candidate.name) != candidate_digest:
+                raise RuntimeError('P4-B promoted candidate differs from machine profile')
+            return profile.projection()
+    return None
 
 
 def _build_vexriscv_dual_simulation_wrapper(
@@ -1056,7 +1079,8 @@ def build_wrapper(
     vexriscv_dual_simulation: VexRiscvDualSimulationSelection | None = None,
     vexriscv_dual_validate: bool = False,
     selected_adapter_validate: bool = False,
-) -> None:
+    p4b_profile: str | None = None,
+) -> dict | None:
     if type(selected_adapter_validate) is not bool:
         raise ValueError('selected_adapter_validate must be a Boolean')
     if type(vexriscv_dual_validate) is not bool:
@@ -1066,6 +1090,8 @@ def build_wrapper(
     if type(require_selected_p2b_binding) is not bool:
         raise ValueError('require_selected_p2b_binding must be a Boolean')
     if vexriscv_dual_simulation is not None:
+        if p4b_profile is not None:
+            raise ValueError('P4-B requested profile or width conversion is unsupported for VexRiscv')
         if (convert or format or override_hdl_type or vhdl_overlay is not None or
                 sv_overlay is not None or ghdl_omit_verilator_latches or
                 ghdl_pipelined_wishbone_generic or f03x_checked_binding or
@@ -1093,10 +1119,11 @@ def build_wrapper(
                 t02x_bundled_sink_contract or require_selected_p2b_binding or
                 selected_adapter_validate):
             raise ValueError('typed_sv_direct conflicts with other generation selections')
-        _build_typed_sv_direct_wrapper(config, processor, processor_path, output,
-                                       typed_sv_direct,
-                                       validate_staged=typed_sv_direct_validate)
-        return
+        return _build_typed_sv_direct_wrapper(
+            config, processor, processor_path, output, typed_sv_direct,
+            validate_staged=typed_sv_direct_validate, p4b_profile=p4b_profile)
+    if p4b_profile is not None:
+        raise ValueError('P4-B requested profile or width conversion is unsupported for this route')
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
     if expected_wrapper_sha256 is not None:
         if (not isinstance(expected_wrapper_sha256, str) or
@@ -2443,6 +2470,9 @@ def main() -> None:
     parser.add_argument('--selected-adapter-validate', action='store_true',
                         help='Run the bounded staged validator for an exact selected '
                              'AHB, AXI4-Lite or simple AXI4 Single profile before promotion')
+    parser.add_argument('--p4b-profile', type=str,
+                        help='Generation only: emit a source/candidate-bound P4-B '
+                             'machine receipt; currently pico32-single-harness-v1 only')
     parser.add_argument('--typed-vhdl-binding', type=str,
                         help='Opt in to a typed-vhdl-binding/v1 manifest for this build')
     parser.add_argument('--neutral-core-config', type=str,
@@ -2615,6 +2645,8 @@ def main() -> None:
             )
         if args.strict_mapping:
             parser.error('--strict-mapping applies to generation, not --validate')
+        if args.p4b_profile is not None:
+            parser.error('--p4b-profile applies only to selected generation')
         if args.require_selected_p2b_binding:
             parser.error('--require-selected-p2b-binding applies to generation, not --validate')
         if args.selected_adapter_validate:
@@ -2675,7 +2707,7 @@ def main() -> None:
             args.vexriscv_core_sink_quiescence_input,
             args.vexriscv_data_sink_quiescence_input)
 
-    build_wrapper(
+    profile = build_wrapper(
         config=args.config,
         processor=args.processor,
         context=args.context,
@@ -2698,10 +2730,13 @@ def main() -> None:
         vexriscv_dual_simulation=vex_selection,
         vexriscv_dual_validate=args.vexriscv_dual_validate,
         selected_adapter_validate=args.selected_adapter_validate,
+        p4b_profile=args.p4b_profile,
         expected_wrapper_sha256=args.expected_wrapper_sha256,
         source_tree_integrity=args.source_tree_integrity,
         t02x_bundled_sink_contract=args.t02x_bundled_sink_contract,
     )
+    if args.p4b_profile is not None:
+        print(json.dumps(profile, sort_keys=True))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,143 @@
+"""Pure admission and public dispatch checks for the selected Pico P4-B receipt."""
+
+from __future__ import annotations
+
+from dataclasses import FrozenInstanceError, asdict
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+
+import main
+from core.hdl_process import _validation_harness_machine_profile
+from core.p4b_generation_profile import PICO_SINGLE, admit_pico_single_profile
+from test_p2b_public_typed_sv_direct import _pico_inputs
+
+
+PICO_SHA = '0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622'
+
+
+def _harness() -> dict:
+    return asdict(_validation_harness_machine_profile(
+        'single_shared', is_vhdl=False, vhdl_memory_byte_select=False,
+        sv_dual_bundled_sink_contract=False))
+
+
+def test_pico_receipt_preserves_unknowns_and_rejects_unproved_requests():
+    inputs = dict(profile_id=PICO_SINGLE, source_sha256=PICO_SHA,
+                  config_sha256='a' * 64, plan_sha256='b' * 64,
+                  candidate_sha256='c' * 64, harness=_harness())
+    receipt = admit_pico_single_profile(**inputs)
+    projection = receipt.projection()
+    assert projection['schema_version'] == 'p4b-generation-machine-profile/v1'
+    assert projection['source_sha256'] == PICO_SHA
+    assert projection['candidate_sha256'] == 'c' * 64
+    assert projection['verified_harness_backing'] == 'single_shared'
+    assert projection['cpu_physical_backing'] == 'unknown'
+    assert projection['endpoint_data_bits'] == projection['backing_data_bits'] == 32
+    assert projection['width_conversion'] == 'identity'
+    assert projection['system_endianness'] == 'unknown'
+    assert projection['cpu_reset_polarity'] == 'unknown'
+    assert projection['startup_sequence'] == 'unknown'
+    with pytest.raises(FrozenInstanceError):
+        receipt.cpu_physical_backing = 'shared'
+    for changed in (
+        {'profile_id': 'pico64-single-harness-v1'},
+        {'source_sha256': '0' * 64},
+        {'candidate_sha256': 'not-a-digest'},
+        {'harness': {**_harness(), 'cpu_physical_backing': 'shared'}},
+        {'harness': {**_harness(), 'data_width_bits': 64}},
+    ):
+        with pytest.raises(ValueError, match='P4-B'):
+            admit_pico_single_profile(**(inputs | changed))
+
+
+def test_public_pico_opt_in_routes_and_unsupported_route_rejects_before_staging(tmp_path):
+    selection = SimpleNamespace()
+    call = dict(config=str(tmp_path / 'missing-config'), processor='pico', context=0,
+                model='unused', processor_path=str(tmp_path / 'missing-source'),
+                output=str(tmp_path / 'output'), convert=False, format=False,
+                typed_sv_direct=selection, typed_sv_direct_validate=True)
+    with mock.patch.object(main, '_build_typed_sv_direct_wrapper',
+                           return_value={'profile_id': PICO_SINGLE}) as build:
+        assert main.build_wrapper(**call, p4b_profile=PICO_SINGLE) == {
+            'profile_id': PICO_SINGLE}
+    assert build.call_args.kwargs['p4b_profile'] == PICO_SINGLE
+    with pytest.raises(ValueError, match='P4-B requested profile'):
+        main.build_wrapper(**(call | {'typed_sv_direct': None,
+                                    'typed_sv_direct_validate': False}),
+                           p4b_profile=PICO_SINGLE)
+    assert not (tmp_path / 'output').exists()
+
+
+def test_public_pico_candidate_receipt_and_missing_harness_preserve_known_good(tmp_path):
+    config, source_root, selection, _, _ = _pico_inputs(tmp_path)
+    source = source_root / 'picorv32.v'
+    output = tmp_path / 'output'
+    output.mkdir()
+    known_good = output / 'pico.sv'
+    known_good.write_text('known good\n')
+    observed = SimpleNamespace(source_hashes=((str(source), PICO_SHA),))
+    checked = SimpleNamespace(instance='selected instance', assignments='',
+                              declarations='')
+    verdict = {'status': 'pass', 'stage': 'runtime', 'signature_found': True,
+               'validation_machine_profile': _harness()}
+    seen = []
+
+    def render_candidate(*args, **kwargs):
+        staging = args[4]
+        candidate = Path(staging) / 'pico.sv'
+        candidate.write_text('selected candidate\n')
+
+    def validate(*args, **kwargs):
+        seen.append(kwargs)
+        return verdict
+
+    call = dict(config=str(config), processor='pico', context=0, model='unused',
+                processor_path=str(source_root), output=str(output), convert=False,
+                format=False, typed_sv_direct=selection,
+                typed_sv_direct_validate=True)
+    with mock.patch.object(main, 'observe_sv_top', return_value=observed), \
+         mock.patch.object(main, 'admit_typed_wishbone_single',
+                           return_value=SimpleNamespace(status='admitted')), \
+         mock.patch.object(main, 'render_checked_sv_instance', return_value=checked), \
+         mock.patch.object(main, 'generate_wrapper', side_effect=render_candidate), \
+         mock.patch.object(main.subprocess, 'run',
+                           return_value=subprocess.CompletedProcess([], 0, '', '')), \
+         mock.patch.object(main, 'validate_wrapper_simulation', side_effect=validate):
+        profile = main.build_wrapper(**call, p4b_profile=PICO_SINGLE)
+        assert profile['candidate_sha256'] == hashlib.sha256(
+            b'selected candidate\n').hexdigest()
+        assert profile['verified_harness_backing'] == 'single_shared'
+        assert seen[-1]['validation_backing'] == 'single_shared'
+        assert known_good.read_text() == 'selected candidate\n'
+
+        known_good.write_text('known good again\n')
+        verdict.pop('validation_machine_profile')
+        with pytest.raises(ValueError, match='P4-B selected Single validation harness'):
+            main.build_wrapper(**call, p4b_profile=PICO_SINGLE)
+        assert known_good.read_text() == 'known good again\n'
+
+        assert main.build_wrapper(**call) is None
+        assert 'validation_backing' not in seen[-1]
+        assert known_good.read_text() == 'selected candidate\n'
+
+
+def test_cli_opt_in_emits_only_selected_profile(tmp_path, monkeypatch, capsys):
+    received = {}
+    monkeypatch.setattr(main, 'build_wrapper',
+                        lambda **kwargs: received.update(kwargs) or
+                        {'schema_version': 'p4b-generation-machine-profile/v1'})
+    monkeypatch.setattr(sys, 'argv', [
+        'main.py', '-p', 'pico', '-P', str(tmp_path),
+        '--p4b-profile', PICO_SINGLE,
+    ])
+    main.main()
+    assert received['p4b_profile'] == PICO_SINGLE
+    assert json.loads(capsys.readouterr().out) == {
+        'schema_version': 'p4b-generation-machine-profile/v1'}
