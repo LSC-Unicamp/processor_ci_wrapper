@@ -178,8 +178,9 @@ def admit_vex_dual_profile(
         config_sha256, plan_sha256, candidate_sha256,
         (('core', 'instruction'), ('data_mem', 'data')),
         'dual_separate', 'unknown', 32, 32, 'identity', 'byte',
-        'byte', 'unknown', 'unknown', 'word_shift_4_byte_aligned', 4, 'unknown', 'little',
-        'unknown', 'active_high', 'initial_reset_images_retained',
+        'byte', 'role_specific', 'no_base_offset', 'word_shift_4_byte_aligned', 4,
+        'selected_byte_lane_1', 'little', 'falling', 'active_high',
+        'initial_reset_images_retained',
         'direct_clk_no_enable', 'reset_high_8_rising_edges_then_release', pins,
     )
 

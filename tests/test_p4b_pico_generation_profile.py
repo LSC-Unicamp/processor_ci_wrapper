@@ -181,7 +181,10 @@ def test_public_vex_source_bound_receipt_proves_split_harness_only(tmp_path):
     assert profile['endpoint_address_unit'] == 'byte'
     assert profile['endpoint_alignment'] == 'word_shift_4_byte_aligned'
     assert profile['system_endianness'] == 'little'
-    assert profile['harness_address_base_bytes'] == 'unknown'
+    assert profile['harness_address_base_bytes'] == 'role_specific'
+    assert profile['endpoint_address_base'] == 'no_base_offset'
+    assert profile['memory_clock_edge'] == 'falling'
+    assert profile['harness_write_mask'] == 'selected_byte_lane_1'
     assert profile['memory_reset'] == 'initial_reset_images_retained'
     assert profile['clock_enable'] == 'direct_clk_no_enable'
     assert profile['startup_sequence'] == 'reset_high_8_rising_edges_then_release'
@@ -348,6 +351,9 @@ def test_selected_single_authored_machine_assumptions_reject_before_staging(tmp_
     for key, value in (('memory_backing', 'dual_separate'),
                        ('endianness', 'big'), ('byte_order', 'big'),
                        ('unaligned', True)):
+        rejection = ('axi4_capability_profile conflicts with authored capability unaligned'
+                     if key == 'unaligned' else
+                     'P4-B unsupported authored machine assumption')
         authored['interface'][key] = value
         config_file.write_text(json.dumps(authored))
         with mock.patch('core.simple_axi4_selected_observation.observe_selected_simple_axi4',
@@ -357,7 +363,7 @@ def test_selected_single_authored_machine_assumptions_reject_before_staging(tmp_
              mock.patch('core.simple_axi4_single_staged_validation.validate_staged_simple_axi4_single',
                         return_value={'status': 'pass',
                                       'result': _FIXTURES[False]['backing_result']}) as validate, \
-             pytest.raises(ValueError, match='P4-B unsupported authored machine assumption'):
+             pytest.raises(ValueError, match=rejection):
             main.build_wrapper(**call)
         validate.assert_not_called()
         assert known_good.read_text() == 'known good\n'
