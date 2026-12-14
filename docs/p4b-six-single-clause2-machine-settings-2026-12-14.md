@@ -108,10 +108,22 @@ rising edges, fails if a request or ACK appears during the second, and then
 runs the unchanged masked write/readback program. Its two-promotion public
 P2-C repeat and source-drift control passed on the new bench SHA-256
 `33067c66b333d684db09a1dd72ef119c8f7e11d1818b7a9a836f3c9a5fa812ff`.
-The SV opt-in P4-B receipt now states that exercised initial startup;
-the VHDL receipt retains `unknown` startup and neither language gains a
-mid-transaction reset claim. The source, adapter, candidate and approved
-route type are unchanged. P4-B remains Open.
+The SV opt-in P4-B receipt first stated that exercised initial startup;
+the VHDL receipt remained `unknown` until the six-route review below.
+Neither language gains a mid-transaction reset claim. The source, adapter,
+candidate and approved route type are unchanged. P4-B remains Open.
+
+**Six Single initial-startup receipts, 2026-12-14:** the unchanged, pinned
+AHB SV bench holds reset for two rising edges; AXI4-Lite SV holds it for
+three. The three selected VHDL benches release active-low reset at 12 ns,
+after the 5 ns rising edge and before the 15 ns rising edge. The corrected
+simple AXI4 SV bench holds it for two rising edges. All six benches then
+completed their selected stateful transactions in the already accepted P2-C
+public runs (with the simple SV repeat refreshed above). Their opt-in
+receipts now state these **initial** startup schedules instead of `unknown`.
+This uses the exact source and bench pins in their staged validators; it
+does not certify quiescence at every initial edge, reset during traffic,
+arbitrary startup timing or CPU physical memory. P4-B remains Open.
 
 `python3 -m pytest -q tests/test_p4b_pico_generation_profile.py` passed
 13 focused pure cases. Python syntax and `git diff --check` passed. No HDL

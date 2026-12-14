@@ -25,6 +25,14 @@ _SINGLE_IDS = {
     ('simple_axi4_single', False): 'simple-axi4-32-single-sv-v1',
     ('simple_axi4_single', True): 'simple-axi4-32-single-vhdl-v1',
 }
+_SINGLE_STARTUP = {
+    ('ahb_single', False): 'rst_n_low_2_rising_edges_then_release',
+    ('ahb_single', True): 'rst_n_low_1_rising_edge_release_at_12ns',
+    ('axi4lite_single', False): 'rst_n_low_3_rising_edges_then_release',
+    ('axi4lite_single', True): 'rst_n_low_1_rising_edge_release_at_12ns',
+    ('simple_axi4_single', False): 'rst_n_low_2_rising_edges_then_release',
+    ('simple_axi4_single', True): 'rst_n_low_1_rising_edge_release_at_12ns',
+}
 _SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 
 
@@ -267,6 +275,7 @@ def admit_single_adapter_profile(
             harness_write_mask='byte_select', memory_clock_edge='falling',
             cpu_reset_polarity='active_low', memory_reset='none',
             clock_enable='direct_sys_clk_no_enable',
+            startup_sequence=_SINGLE_STARTUP[family, is_vhdl],
         )
     if family == 'ahb_single':
         if staged_verdict.get('result') != pins['marker']:
@@ -280,6 +289,7 @@ def admit_single_adapter_profile(
             harness_write_mask='selected_byte_lane_1',
             memory_clock_edge='rising', cpu_reset_polarity='active_low',
             memory_reset='none', clock_enable='direct_sys_clk_no_enable',
+            startup_sequence=_SINGLE_STARTUP[family, is_vhdl],
         )
     if family == 'simple_axi4_single':
         if staged_verdict.get('result') != pins['backing_result']:
@@ -293,7 +303,6 @@ def admit_single_adapter_profile(
             harness_write_mask='byte_select', memory_clock_edge='falling',
             cpu_reset_polarity='active_low', memory_reset='none',
             clock_enable='direct_sys_clk_no_enable',
-            startup_sequence=('rst_n_low_2_rising_edges_then_release'
-                              if not is_vhdl else 'unknown'),
+            startup_sequence=_SINGLE_STARTUP[family, is_vhdl],
         )
     return receipt
