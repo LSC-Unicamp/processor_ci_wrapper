@@ -2440,7 +2440,7 @@ def _prepare_neutral_validate_route(
         implementation_paths = (
             Path(__file__).resolve(),
             Path(__file__).resolve().parent / 'core/hdl_process.py',
-            Path(__file__).resolve().parent / 'core/neutral_input.py',
+            Path(__file__).resolve().parent / 'core/inputs/neutral_input.py',
             Path(__file__).resolve().parent / 'core/neutral_validation.py',
         )
         implementation_pins = [
