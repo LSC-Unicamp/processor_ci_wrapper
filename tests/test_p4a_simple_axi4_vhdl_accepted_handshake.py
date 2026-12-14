@@ -17,7 +17,9 @@ library ieee;
 use ieee.std_logic_1164.all;
 use std.env.all;
 
-entity tb is end entity;
+entity tb is
+  generic (W_FIRST : boolean := false);
+end entity;
 architecture sim of tb is
   signal clk, rst_n : std_logic := '0';
   signal lawvalid, lwvalid, awvalid, wvalid, arvalid : std_logic := '0';
@@ -136,17 +138,25 @@ begin
       wait for 5 ns; clk<='1'; wait for 1 ns; clk<='0'; wait for 4 ns;
     end procedure;
   begin
-    tick; rst_n<='1'; lawvalid<='1'; lwvalid<='1'; awvalid<='1';
+    tick; rst_n<='1'; lawvalid<='1'; lwvalid<='1';
+    if W_FIRST then wvalid<='1'; else awvalid<='1'; end if;
     tick;
     assert lrequests=1 and law_count=0 and lw_count=0
       report "legacy first-request phase mismatch" severity failure;
-    assert aw_count=1 and w_count=0 and requests=0 and cyc='0'
-      report "selected AW-only request leak" severity failure;
-    awvalid<='0'; wvalid<='1'; lawvalid<='0'; lwvalid<='0';
+    if W_FIRST then
+      assert aw_count=0 and w_count=1 and requests=0 and cyc='0'
+        report "selected W-only request leak" severity failure;
+      wvalid<='0'; awvalid<='1';
+    else
+      assert aw_count=1 and w_count=0 and requests=0 and cyc='0'
+        report "selected AW-only request leak" severity failure;
+      awvalid<='0'; wvalid<='1';
+    end if;
+    lawvalid<='0'; lwvalid<='0';
     tick;
     assert aw_count=1 and w_count=1 and requests=1 and cyc='1'
-      report "separate W acceptance mismatch" severity failure;
-    wvalid<='0';
+      report "separate AW/W acceptance mismatch" severity failure;
+    awvalid<='0'; wvalid<='0';
     tick;
     assert acks=0 and bvalid='0' report "B before ACK" severity failure;
     tick;
@@ -194,7 +204,8 @@ def test_simple_vhdl_axi4_accepted_handshake_once(tmp_path: Path):
     bench.write_text(BENCH)
     commands = ([ghdl, '-a', '--std=08', str(ADAPTER), str(bench)],
                 [ghdl, '-e', '--std=08', 'tb'],
-                [ghdl, '-r', '--std=08', 'tb', '--assert-level=error', '--stop-time=200ns'])
+                [ghdl, '-r', '--std=08', 'tb', '-gW_FIRST=false', '--assert-level=error', '--stop-time=200ns'],
+                [ghdl, '-r', '--std=08', 'tb', '-gW_FIRST=true', '--assert-level=error', '--stop-time=200ns'])
     record = {'source_sha256': PIN, 'commands': [], 'results': []}
     for command in commands:
         metric = tmp_path / f'time_{len(record["results"])}.txt'
@@ -209,5 +220,6 @@ def test_simple_vhdl_axi4_accepted_handshake_once(tmp_path: Path):
         assert result.returncode == 0, record
     record['scratch_bytes'] = sum(p.stat().st_size for p in tmp_path.rglob('*') if p.is_file())
     (tmp_path / 'receipt.json').write_text(json.dumps(record, indent=2) + '\n')
-    assert 'VHDL_SIMPLE_AXI_ACCEPTED legacy_early=1 aw=1 w=1 ar=1 wb=2 ack=2 b=1 r=1' in record['results'][-1]['stdout']
+    for result in record['results'][-2:]:
+        assert 'VHDL_SIMPLE_AXI_ACCEPTED legacy_early=1 aw=1 w=1 ar=1 wb=2 ack=2 b=1 r=1' in result['stdout']
     assert hashlib.sha256(ADAPTER.read_bytes()).hexdigest() == PIN

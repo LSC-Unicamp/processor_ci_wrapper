@@ -125,15 +125,23 @@ module case_selected(output bit done);
   endtask
   initial begin
     tick(); rst_n=1;
-    awvalid=1;
-    tick();
-    if (aw_count!=1 || w_count!=0 || requests!=0 || wb_cyc)
-      $fatal(1,"AW-only phase launched WB");
-    awvalid=0; wvalid=1;
-    tick();
-    if (aw_count!=1 || w_count!=1 || requests!=1 || !wb_cyc)
-      $fatal(1,"separate W acceptance did not launch one WB write");
-    wvalid=0;
+    if ($test$plusargs("w_first")) begin
+      wvalid=1; tick();
+      if (aw_count!=0 || w_count!=1 || requests!=0 || wb_cyc)
+        $fatal(1,"W-only phase launched WB");
+      wvalid=0; awvalid=1; tick();
+      if (aw_count!=1 || w_count!=1 || requests!=1 || !wb_cyc)
+        $fatal(1,"W-first AW acceptance did not launch one WB write");
+      awvalid=0;
+    end else begin
+      awvalid=1; tick();
+      if (aw_count!=1 || w_count!=0 || requests!=0 || wb_cyc)
+        $fatal(1,"AW-only phase launched WB");
+      awvalid=0; wvalid=1; tick();
+      if (aw_count!=1 || w_count!=1 || requests!=1 || !wb_cyc)
+        $fatal(1,"separate W acceptance did not launch one WB write");
+      wvalid=0;
+    end
     tick();
     if (acks!=0 || bvalid) $fatal(1,"B response before delayed ACK");
     tick();
@@ -201,14 +209,17 @@ def test_simple_sv_axi4_accepted_handshake_once(tmp_path: Path):
               'build_stderr_tail': build.stderr[-2000:]}
     (tmp_path / 'receipt.json').write_text(json.dumps(record, indent=2) + '\n')
     assert build.returncode == 0, record
-    run = subprocess.run([str(obj / 'Vtb')], cwd=tmp_path,
-                         capture_output=True, text=True, timeout=10)
-    record.update(run_argv=[str(obj / 'Vtb')], run_returncode=run.returncode,
-                  run_stdout=run.stdout, run_stderr=run.stderr,
-                  scratch_bytes=sum(p.stat().st_size for p in tmp_path.rglob('*') if p.is_file()))
+    for option in ((), ('+w_first',)):
+        argv = [str(obj / 'Vtb'), *option]
+        run = subprocess.run(argv, cwd=tmp_path,
+                             capture_output=True, text=True, timeout=10)
+        record.setdefault('runs', []).append({'argv': argv, 'returncode': run.returncode,
+                                               'stdout': run.stdout, 'stderr': run.stderr})
+        (tmp_path / 'receipt.json').write_text(json.dumps(record, indent=2) + '\n')
+        assert run.returncode == 0, record
+        assert 'LEGACY_EARLY requests=1 aw=0 w=0' in run.stdout
+        assert 'SELECTED_ACCEPTED aw=1 w=1 ar=1 wb=2 ack=2 b=1 r=1' in run.stdout
+        assert 'SV_SIMPLE_AXI_ACCEPTED_HANDSHAKE_PASS' in run.stdout
+    record['scratch_bytes'] = sum(p.stat().st_size for p in tmp_path.rglob('*') if p.is_file())
     (tmp_path / 'receipt.json').write_text(json.dumps(record, indent=2) + '\n')
-    assert run.returncode == 0, record
-    assert 'LEGACY_EARLY requests=1 aw=0 w=0' in run.stdout
-    assert 'SELECTED_ACCEPTED aw=1 w=1 ar=1 wb=2 ack=2 b=1 r=1' in run.stdout
-    assert 'SV_SIMPLE_AXI_ACCEPTED_HANDSHAKE_PASS' in run.stdout
     assert hashlib.sha256(ADAPTER.read_bytes()).hexdigest() == EXPECTED_SHA
