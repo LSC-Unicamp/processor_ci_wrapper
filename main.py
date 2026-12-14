@@ -1027,6 +1027,8 @@ def build_wrapper(
     require_selected_p2b_binding: bool = False,
     vexriscv_dual_simulation: VexRiscvDualSimulationSelection | None = None,
 ) -> None:
+    if type(require_selected_p2b_binding) is not bool:
+        raise ValueError('require_selected_p2b_binding must be a Boolean')
     if vexriscv_dual_simulation is not None:
         if (convert or format or override_hdl_type or vhdl_overlay is not None or
                 sv_overlay is not None or ghdl_omit_verilator_latches or
@@ -1034,14 +1036,11 @@ def build_wrapper(
                 typed_vhdl_binding is not None or neutral_core_config is not None or
                 strict_bus_type or strict_mapping or expected_wrapper_sha256 is not None or
                 source_tree_integrity or t02x_bundled_sink_contract or
-                typed_sv_direct is not None or typed_sv_direct_validate or
-                require_selected_p2b_binding):
+                typed_sv_direct is not None or typed_sv_direct_validate):
             raise ValueError('VexRiscv Dual simulation conflicts with other generation selections')
         _build_vexriscv_dual_simulation_wrapper(
             config, processor, processor_path, output, vexriscv_dual_simulation)
         return
-    if type(require_selected_p2b_binding) is not bool:
-        raise ValueError('require_selected_p2b_binding must be a Boolean')
     if type(typed_sv_direct_validate) is not bool:
         raise ValueError('typed_sv_direct_validate must be a Boolean')
     if typed_sv_direct_validate and typed_sv_direct is None:
@@ -2357,8 +2356,9 @@ def main() -> None:
     )
     parser.add_argument(
         '--require-selected-p2b-binding', action='store_true',
-        help='Generation route only: require an admitted named AXI4-Lite or '
-             'simple AXI4 selected binding and its existing generated receipts; '
+        help='Generation route only: require an admitted named AXI4-Lite, '
+             'simple AXI4, or exact pinned VexRiscv Dual simulation binding '
+             'and its generated receipts; '
              'does not qualify adapter protocol timing',
     )
     parser.add_argument('--vexriscv-dual-stage', type=str, default=None,
