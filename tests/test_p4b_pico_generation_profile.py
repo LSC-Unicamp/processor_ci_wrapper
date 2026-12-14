@@ -180,6 +180,7 @@ def test_public_vex_source_bound_receipt_proves_split_harness_only(tmp_path):
     assert profile['cpu_physical_backing'] == 'unknown'
     assert profile['endpoint_address_unit'] == 'byte'
     assert profile['endpoint_alignment'] == 'word_shift_4_byte_aligned'
+    assert profile['system_endianness'] == 'little'
     assert profile['harness_address_base_bytes'] == 'unknown'
     assert profile['memory_reset'] == 'initial_reset_images_retained'
     assert profile['clock_enable'] == 'direct_clk_no_enable'
