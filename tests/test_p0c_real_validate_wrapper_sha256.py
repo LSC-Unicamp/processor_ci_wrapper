@@ -56,7 +56,9 @@ def _single_record(stdout: str) -> dict:
 
 
 def test_wrong_digest_rejects_before_any_hdl_launch(tmp_path: Path) -> None:
-    _preflight()
+    # This negative check exercises the current preflight route. The full
+    # historical source pins below belong to the separate opt-in real run.
+    assert _sha(WRAPPER) == WRAPPER_SHA
     marker = tmp_path / 'verilator_was_launched'
     binary = tmp_path / 'verilator'
     binary.write_text('#!/bin/sh\ntouch "' + str(marker) + '"\nexit 99\n')
