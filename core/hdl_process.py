@@ -7,6 +7,7 @@ import stat
 import subprocess
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from core import BUILD_DIR, INTERNAL_DIR
 from core.defines import KEYWORDS
@@ -28,6 +29,76 @@ logger = logging.getLogger(__name__)
 
 
 EXPECTED_SIGNATURE = (0x3C, 0x5)
+
+_VALIDATION_HARNESS_SHA256 = {
+    'sv': (
+        ('verification_top.sv', '3b86c2f115d5dfde03dd95c5989a10554881880dcd501fa625810c685eb389bb'),
+        ('memory.sv', 'eb742c59324e1ac6435ce8bc1cea5055eb83f79a443f65b7293c5fd82bc2ad4a'),
+    ),
+    'vhdl': (
+        ('verification_top.vhd', '08b9ce18ae6b655025c697bc263d382780922b09eedf0f19726d4e0f2fec52dc'),
+        ('memory.vhd', '6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4'),
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationHarnessMachineProfile:
+    """Source-pinned harness facts, separate from CPU physical storage."""
+
+    schema_version: str
+    language: str
+    external_roles: tuple[tuple[str, str], ...]
+    validation_backing: str
+    cpu_physical_backing: str
+    data_width_bits: int
+    address_unit: str
+    address_base_bytes: int
+    backing_word_bytes: int
+    capacity_bytes_per_instance: int
+    strict_address_checks: bool
+    write_mask: str
+    system_endianness: str
+    memory_clock_edge: str
+    wrapper_reset_wire: str
+    memory_reset: str
+    startup_sequence: str
+    harness_source_sha256: tuple[tuple[str, str], ...]
+
+
+def _validation_harness_machine_profile(
+    backing: str, *, is_vhdl: bool, vhdl_memory_byte_select: bool,
+    sv_dual_bundled_sink_contract: bool,
+) -> ValidationHarnessMachineProfile:
+    language = 'vhdl' if is_vhdl else 'sv'
+    sources = _VALIDATION_HARNESS_SHA256[language]
+    for name, expected in sources:
+        if hashlib.sha256((Path(INTERNAL_DIR) / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f'validation backing harness source changed: {name}')
+    dual = backing == 'dual_separate'
+    return ValidationHarnessMachineProfile(
+        schema_version='validation-harness-machine-profile/v1',
+        language=language,
+        external_roles=(('core', 'instruction'), ('data_mem', 'data')) if dual
+                       else (('core', 'unified'),),
+        validation_backing=backing,
+        cpu_physical_backing='unknown',
+        data_width_bits=32,
+        address_unit='byte',
+        address_base_bytes=0,
+        backing_word_bytes=4,
+        capacity_bytes_per_instance=4096,
+        strict_address_checks=False,
+        write_mask=('byte_select' if not is_vhdl or vhdl_memory_byte_select
+                    else 'full_word'),
+        system_endianness='unknown',
+        memory_clock_edge='rising',
+        wrapper_reset_wire='rst_n',
+        memory_reset=('active_low_pending_cancel' if sv_dual_bundled_sink_contract
+                      else 'none'),
+        startup_sequence='unknown',
+        harness_source_sha256=sources,
+    )
 
 # Strict simulation-mode policy for validate_wrapper_simulation: the built-in
 # Verilator controls that strict mode omits from the compatibility command.
@@ -749,6 +820,9 @@ def validate_wrapper_simulation(
     For VHDL, strict supports only the VHDL-2008 default-library job without
     caller tool flags, library maps or generic overrides, and runs GHDL with
     ``--assert-level=error``. Compatibility retains its historical GHDL argv.
+    An explicit ``validation_backing`` adds a versioned 32-bit harness machine
+    profile to each result. CPU physical backing and system endianness remain
+    unknown. Omitted ``validation_backing`` keeps the original result shape.
     """
     current_dir = Path.cwd()
     if simulation_mode not in ('compatibility', 'strict'):
@@ -816,6 +890,7 @@ def validate_wrapper_simulation(
             raise ValueError(f'VHDL {role} memory wait requires (positive cycles, natural seed)')
     if vhdl_data_memory_wait is not None and not second_memory:
         raise ValueError('VHDL DATA memory wait requires second_memory=True')
+    machine_profile = None
     if validation_backing is not None:
         if validation_backing not in ('single_shared', 'dual_separate'):
             raise ValueError('validation_backing must be single_shared or dual_separate; '
@@ -835,6 +910,19 @@ def validate_wrapper_simulation(
             raise ValueError('VHDL dual_separate backing requires an existing data image')
         if not dual and data_memory_file is not None:
             raise ValueError('single_shared backing has one image')
+        for flag in (*(extra_flags or ()), *(include_flags or ())):
+            if flag in ('-D', '-U', '-f', '-F') or flag.startswith(('-f', '-F')):
+                raise ValueError('validation backing cannot audit caller response files or split macro switches')
+            if flag.startswith(('-D', '-U')):
+                definitions = (flag[2:],)
+            elif flag.startswith('+define+'):
+                definitions = tuple(flag[len('+define+'):].split('+'))
+            else:
+                definitions = ()
+            if any(definition.split('=', 1)[0] in
+                   ('ENABLE_SECOND_MEMORY', 'RVBENCH_DATA_MEM_WIDTH')
+                   for definition in definitions):
+                raise ValueError('validation backing owns the harness role and width defines')
         selected_wrapper = Path(wrapper_path) if wrapper_path else (
             current_dir / output_dir / f'{cpu_name}.{"vhd" if is_vhdl else "sv"}')
         if not selected_wrapper.is_absolute():
@@ -843,6 +931,23 @@ def validate_wrapper_simulation(
             _require_vhdl_validation_backing_roles(selected_wrapper, dual)
         else:
             _require_sv_validation_backing_roles(selected_wrapper, dual)
+        machine_profile = _validation_harness_machine_profile(
+            validation_backing, is_vhdl=is_vhdl,
+            vhdl_memory_byte_select=vhdl_memory_byte_select,
+            sv_dual_bundled_sink_contract=sv_dual_bundled_sink_contract,
+        )
+
+    def finish(*args, **kwargs):
+        result = _result(*args, **kwargs)
+        if machine_profile is not None:
+            if _validation_harness_machine_profile(
+                validation_backing, is_vhdl=is_vhdl,
+                vhdl_memory_byte_select=vhdl_memory_byte_select,
+                sv_dual_bundled_sink_contract=sv_dual_bundled_sink_contract,
+            ) != machine_profile:
+                raise ValueError('validation backing harness profile changed during validation')
+            result['validation_machine_profile'] = asdict(machine_profile)
+        return result
     for source_name, caller_flags in (
         ('extra_flags', extra_flags), ('include_flags', include_flags),
     ):
@@ -967,7 +1072,7 @@ def validate_wrapper_simulation(
     vcd_path.parent.mkdir(parents=True, exist_ok=True)
 
     if not wrapper.exists():
-        return _result(
+        return finish(
             cpu_name,
             wrapper,
             config_path,
@@ -1032,7 +1137,7 @@ def validate_wrapper_simulation(
             bundled_sink_sources[name] = source_bytes.decode('utf-8')
     test_memory = Path(memory_file).resolve() if memory_file else Path(INTERNAL_DIR) / 'memory.hex'
     if not test_memory.is_file():
-        return _result(
+        return finish(
             cpu_name, wrapper, config_path, 'missing_memory_file', 'setup',
             f'Signature test memory file does not exist: {test_memory}', vcd_path=vcd_path,
         )
@@ -1041,7 +1146,7 @@ def validate_wrapper_simulation(
             char in str(test_data_memory) for char in '"\r\n'):
         raise ValueError('VHDL data_memory_file path contains an invalid character')
     if test_data_memory is not None and not test_data_memory.is_file():
-        return _result(
+        return finish(
             cpu_name, wrapper, config_path, 'missing_memory_file', 'setup',
             f'Data memory file does not exist: {test_data_memory}', vcd_path=vcd_path,
         )
@@ -1257,7 +1362,7 @@ def validate_wrapper_simulation(
                     status = 'timeout'
                 else:
                     status = 'compile_error' if stage == 'compile' else 'runtime_error'
-                return _result(
+                return finish(
                     cpu_name,
                     wrapper,
                     config_path,
@@ -1322,7 +1427,7 @@ def validate_wrapper_simulation(
                 'completion_count': completion_count,
                 'report_path': str(report_path),
             })
-            return _result(
+            return finish(
                 cpu_name, wrapper, config_path,
                 'pass' if passed else 'directed_failed', 'directed', reason,
                 stdout, '\n'.join(stderr_all), commands[-1][1], vcd_path,
@@ -1334,7 +1439,7 @@ def validate_wrapper_simulation(
             # VHDL signature success is smoke-only / signature-only: behavioral
             # validation remains unsupported until an equivalent
             # accepted-transaction oracle exists.
-            return _result(
+            return finish(
                 cpu_name,
                 wrapper,
                 config_path,
@@ -1354,7 +1459,7 @@ def validate_wrapper_simulation(
                 ),
                 bundled_sink_receipt=bundled_sink_receipt,
             )
-        return _result(
+        return finish(
             cpu_name,
             wrapper,
             config_path,
@@ -1565,7 +1670,7 @@ Memory #(
     compile_proc = _run_capture(verilator_cmd, build_path, env=env, timeout=timeout)
     if compile_proc.returncode != 0:
         status = 'timeout' if compile_proc.returncode == 124 else 'compile_error'
-        return _result(
+        return finish(
             cpu_name,
             wrapper,
             config_path,
@@ -1580,7 +1685,7 @@ Memory #(
 
     sim_executable = build_path / 'build' / 'Vverification_top'
     if not sim_executable.exists():
-        return _result(
+        return finish(
             cpu_name,
             wrapper,
             config_path,
@@ -1599,7 +1704,7 @@ Memory #(
     )
     if sim_proc.returncode != 0:
         status = 'timeout' if sim_proc.returncode == 124 else 'runtime_error'
-        return _result(
+        return finish(
             cpu_name,
             wrapper,
             config_path,
@@ -1633,7 +1738,7 @@ Memory #(
         # by the caller's workload ID; it is never re-derived from the ID or
         # from simulation content, and no per-ID branch is needed here.
         profile = workload_label(directed_workload) or 'unknown'
-        return _result(
+        return finish(
             cpu_name, wrapper, config_path, 'pass', 'directed',
             f'Named synthetic {profile} directed workload passed; '
             'not real-core qualification.',
@@ -1643,7 +1748,7 @@ Memory #(
             directed_validation=directed_validation,
         )
     if directed_validation['status'] == 'failed':
-        return _result(
+        return finish(
             cpu_name, wrapper, config_path, 'directed_failed', 'directed',
             directed_validation['reason'], sim_proc.stdout, sim_proc.stderr,
             [str(sim_executable)], vcd_path,
@@ -1663,7 +1768,7 @@ Memory #(
             if transaction_validation['trace_consistent']
             else 'trace-level validation not satisfied'
         )
-        return _result(
+        return finish(
             cpu_name,
             wrapper,
             config_path,
@@ -1680,7 +1785,7 @@ Memory #(
             directed_validation=directed_validation,
         )
 
-    return _result(
+    return finish(
         cpu_name,
         wrapper,
         config_path,

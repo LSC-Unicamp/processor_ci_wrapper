@@ -6,7 +6,9 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest import mock
 
@@ -18,6 +20,7 @@ from core.wishbone_response_monitor import monitor
 ROOT = Path(__file__).resolve().parents[1]
 SINGLE = ROOT / 'tests/fixtures/directed_workload/processorci_top.sv'
 DUAL = ROOT / 'tests/fixtures/separate_memory/processorci_top.sv'
+VHDL_SINGLE = ROOT / 'tests/fixtures/vhdl_response_parity/processorci_top.vhd'
 
 
 def test_backing_choice_roles_images_and_cli_fail_closed(tmp_path, monkeypatch, capsys):
@@ -61,6 +64,103 @@ def test_backing_choice_roles_images_and_cli_fail_closed(tmp_path, monkeypatch, 
     assert forwarded['validation_backing'] == 'dual_separate'
     assert forwarded['data_memory_file'] == str(image)
     assert json.loads(capsys.readouterr().out)['status'] == 'pass'
+
+
+def test_explicit_backing_returns_pinned_machine_profile_only(tmp_path, monkeypatch):
+    data_image = tmp_path / 'data.hex'
+    data_image.write_text('@08\n11223344\n')
+    monkeypatch.setattr(hdl_process, '_run_capture', lambda *args, **kwargs:
+                        subprocess.CompletedProcess(args[0], 1, '', 'stopped before HDL'))
+
+    selected = (
+        (SINGLE, False, None, 'single_shared', (('core', 'unified'),)),
+        (DUAL, True, data_image, 'dual_separate',
+         (('core', 'instruction'), ('data_mem', 'data'))),
+    )
+    for wrapper, second, image, backing, roles in selected:
+        result = hdl_process.validate_wrapper_simulation(
+            'fixture', [], [], wrapper_path=wrapper,
+            build_dir=tmp_path / backing, second_memory=second,
+            data_memory_file=image, validation_backing=backing)
+        assert result['status'] == 'compile_error'
+        profile = result['validation_machine_profile']
+        assert profile['schema_version'] == 'validation-harness-machine-profile/v1'
+        assert profile['external_roles'] == roles
+        assert profile['validation_backing'] == backing
+        assert profile['cpu_physical_backing'] == 'unknown'
+        assert profile['data_width_bits'] == 32
+        assert (profile['address_unit'], profile['address_base_bytes'],
+                profile['backing_word_bytes'], profile['capacity_bytes_per_instance']) == (
+                    'byte', 0, 4, 4096)
+        assert profile['write_mask'] == 'byte_select'
+        assert profile['strict_address_checks'] is False
+        assert profile['system_endianness'] == 'unknown'
+        assert profile['memory_clock_edge'] == 'rising'
+        assert profile['wrapper_reset_wire'] == 'rst_n'
+        assert profile['memory_reset'] == 'none'
+        assert profile['startup_sequence'] == 'unknown'
+        assert len(profile['harness_source_sha256']) == 2
+
+    default = hdl_process.validate_wrapper_simulation(
+        'fixture', [], [], wrapper_path=SINGLE, build_dir=tmp_path / 'default')
+    assert default['status'] == 'compile_error'
+    assert 'validation_machine_profile' not in default
+
+    vhdl = hdl_process.validate_wrapper_simulation(
+        'fixture', [], [], wrapper_path=VHDL_SINGLE,
+        build_dir=tmp_path / 'vhdl', is_vhdl=True,
+        validation_backing='single_shared')
+    assert vhdl['status'] == 'compile_error'
+    assert vhdl['validation_machine_profile']['language'] == 'vhdl'
+    assert vhdl['validation_machine_profile']['write_mask'] == 'full_word'
+    assert vhdl['validation_machine_profile']['cpu_physical_backing'] == 'unknown'
+
+    frozen = hdl_process._validation_harness_machine_profile(
+        'dual_separate', is_vhdl=True, vhdl_memory_byte_select=True,
+        sv_dual_bundled_sink_contract=False)
+    assert frozen.language == 'vhdl'
+    assert frozen.write_mask == 'byte_select'
+    assert frozen.cpu_physical_backing == 'unknown'
+    assert frozen.memory_reset == 'none'
+    try:
+        frozen.cpu_physical_backing = 'dual_separate'
+    except FrozenInstanceError:
+        pass
+    else:
+        raise AssertionError('validation machine profile was mutable')
+
+
+def test_explicit_backing_rejects_harness_source_drift_before_build(tmp_path, monkeypatch):
+    source_root = tmp_path / 'source'
+    source_root.mkdir()
+    for name, _ in hdl_process._VALIDATION_HARNESS_SHA256['sv']:
+        (source_root / name).write_bytes((Path(hdl_process.INTERNAL_DIR) / name).read_bytes())
+    (source_root / 'memory.sv').write_bytes(
+        (source_root / 'memory.sv').read_bytes() + b'\n// drift\n')
+    monkeypatch.setattr(hdl_process, 'INTERNAL_DIR', str(source_root))
+    build = tmp_path / 'must_not_build'
+    try:
+        hdl_process.validate_wrapper_simulation(
+            'fixture', [], [], wrapper_path=SINGLE, build_dir=build,
+            validation_backing='single_shared')
+    except ValueError as error:
+        assert 'validation backing harness source changed: memory.sv' in str(error)
+    else:
+        raise AssertionError('drifted harness source admitted')
+    assert not build.exists()
+
+    for flag in ('-DENABLE_SECOND_MEMORY', '-DRVBENCH_DATA_MEM_WIDTH=64',
+                 '+define+ENABLE_SECOND_MEMORY', '-fhidden.args'):
+        blocked = tmp_path / 'blocked'
+        try:
+            hdl_process.validate_wrapper_simulation(
+                'fixture', [], [], extra_flags=[flag], wrapper_path=SINGLE,
+                build_dir=blocked, validation_backing='single_shared')
+        except ValueError as error:
+            assert 'validation backing' in str(error)
+        else:
+            raise AssertionError(f'harness control flag admitted: {flag}')
+        assert not blocked.exists()
 
 
 def test_real_same_address_shared_vs_separate_harness_control(tmp_path):
