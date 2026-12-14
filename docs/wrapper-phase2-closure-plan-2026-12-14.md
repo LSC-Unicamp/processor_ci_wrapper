@@ -1,5 +1,9 @@
 # Wrapper Phase 2 closure plan from the accepted December 14 tip
 
+The [later finite-profile closure decision](p2-frozen-finite-profile-closure-2026-12-14.md)
+supersedes the open-gate status and next-step statements below. This plan
+remains the historical implementation order and gap record.
+
 This plan applies the unchanged P2-A, P2-B and P2-C clauses in
 [the fixed ledger](active-phase0-1-2-4-freeze-ledger.md) to Wrapper
 `7990f08`. It updates the earlier

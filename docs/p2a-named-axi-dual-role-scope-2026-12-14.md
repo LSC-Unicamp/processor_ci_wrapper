@@ -1,5 +1,11 @@
 # Named AXI Dual P2-A role scope
 
+The later [Phase 2 finite-profile decision](p2-frozen-finite-profile-closure-2026-12-14.md)
+classifies both named AXI Dual variants as unsupported for Phase 2
+certification. The source and role findings below remain valid; the earlier
+statement about public support records the historical state before that
+support-scope decision. Existing commands remain compatibility paths.
+
 The current RV-Bench `config/cores` directory contains 202 JSON configs. A
 read-only scan of both authored `interface` keys finds **no selected AXI or
 AXI4-Lite Dual config**. The existing named AXI4-Lite and simple AXI4 Dual
