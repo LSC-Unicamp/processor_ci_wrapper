@@ -7,6 +7,7 @@ clients can pass only returned record IDs and a catalog adapter ID.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -36,15 +37,20 @@ def create_server(*, config: str, source_root: str, state_dir: str,
 
     def call(operation: str, *, project_id: str | None = None,
              interface_id: str | None = None, detection_id: str | None = None,
-             adapter_id: str | None = None) -> str:
+             adapter_id: str | None = None, selection_id: str | None = None,
+             binding_id: str | None = None,
+             connections: list[dict[str, str]] | None = None) -> str:
         argv = [*prefix, operation, "--state-dir", str(state)]
         if operation == "inspect-project":
             argv += ["--config", str(selected_config), "--source-root", str(source),
                      "--stage", stage, "--frontend", frontend]
         for name, value in (("project-id", project_id), ("interface-id", interface_id),
-                            ("detection-id", detection_id), ("adapter-id", adapter_id)):
+                            ("detection-id", detection_id), ("adapter-id", adapter_id),
+                            ("selection-id", selection_id), ("binding-id", binding_id)):
             if value is not None:
                 argv.extend((f"--{name}", value))
+        if connections is not None:
+            argv.extend(("--connections-json", json.dumps(connections, separators=(",", ":"))))
         completed = subprocess.run(argv, stdin=subprocess.DEVNULL,
                                    capture_output=True, timeout=45, check=False,
                                    env={key: value for key, value in os.environ.items()
@@ -80,6 +86,18 @@ def create_server(*, config: str, source_root: str, state_dir: str,
         """Record a checked candidate adapter choice for later binding."""
         return call("select-adapter", detection_id=detection_id,
                     adapter_id=adapter_id)
+
+    @server.tool
+    def propose_connections(selection_id: str,
+                            connections: list[dict[str, str]] | None = None) -> str:
+        """Admit a complete named-adapter binding, or derive its exact mapping."""
+        return call("propose-connections", selection_id=selection_id,
+                    connections=connections)
+
+    @server.tool
+    def render_wrapper(binding_id: str) -> str:
+        """Render a private, pinned candidate without compiling or publishing it."""
+        return call("render-wrapper", binding_id=binding_id)
 
     return server
 

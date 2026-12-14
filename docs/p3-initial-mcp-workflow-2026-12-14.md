@@ -15,7 +15,7 @@ python -m core.workflow_cli inspect-project \
   --frontend verilator
 ```
 
-The response has an `id`. Pass it as `--project-id` to `inspect-interface`; pass that result's `id` as `--interface-id` to `detect-bus`; pass the detection `id` as `--detection-id` to `list-adapters` and `select-adapter --adapter-id ID`. Use `--frontend ghdl` for a selected VHDL job. Every operation returns JSON. Input errors return exit status 2 and `status: input_error`.
+The response has an `id`. Pass it as `--project-id` to `inspect-interface`; pass that result's `id` as `--interface-id` to `detect-bus`; pass the detection `id` as `--detection-id` to `list-adapters` and `select-adapter --adapter-id ID`. Pass the selection `id` as `--selection-id` to `propose-connections`; pass the binding `id` as `--binding-id` to `render-wrapper`. Use `--frontend ghdl` for a selected VHDL job. Every operation returns JSON. Input errors return exit status 2 and `status: input_error`. The [binding and rendering checkpoint](p3-binding-render-checkpoint-2026-12-14.md) documents the added operations.
 
 For a stdio MCP server, install the optional `fastmcp==4.2.6` dependency and run:
 
@@ -27,15 +27,15 @@ python -m core.workflow_mcp \
   --frontend verilator
 ```
 
-The MCP tools are `inspect_project`, `inspect_interface`, `detect_bus`, `list_adapters`, and `select_adapter`. The config, checkout, frontend and state directory are fixed at server startup. MCP calls the same CLI operations through subprocesses and has no provider or model setting. An external agent may use these tools at the start of creation, but a model is not required for recognized profiles.
+The MCP tools are `inspect_project`, `inspect_interface`, `detect_bus`, `list_adapters`, `select_adapter`, `propose_connections`, and `render_wrapper`. The config, checkout, frontend and state directory are fixed at server startup. MCP calls the same CLI operations through subprocesses and has no provider or model setting. An external agent may use these tools at the start of creation, but a model is not required for recognized profiles.
 
 ## Current evidence boundary
 
 `inspect-project` resolves a neutral job, pins its effective-job digest, config bytes, clean Git revision, selected source bytes and frontend version. `inspect-interface` calls Verilator or GHDL to observe the selected top. This initial port observer does not consume job includes, generated sources, defines, extra flags, generators or nondefault VHDL libraries; it returns `unsupported` for those jobs. Source or config drift invalidates subsequent operations.
 
-`detect-bus` uses the existing finite signature detectors and selected Single/Dual profile admission. It reports unknown or unsupported interfaces without a guessed fallback. `list-adapters` returns only catalog entries for the detected profile and frontend. `select-adapter` records a source-pinned **candidate for binding**, with no qualification claim. It does not yet verify connection roles, requested optional features, generated wrapper syntax or transaction behavior.
+`detect-bus` uses the existing finite signature detectors and selected Single/Dual profile admission. It reports unknown or unsupported interfaces without a guessed fallback. `list-adapters` returns only catalog entries for the detected profile and frontend. `select-adapter` records a source-pinned **candidate for binding**, with no qualification claim. Binding and rendering now cover exact named adapter endpoints; requested optional features and transaction behavior remain outside this slice.
 
-The next implementation slice is a typed, evidence-backed connection plan, followed by candidate rendering and fixed validation. Ambiguous bus hypotheses and adapter state-machine repair remain separate proposal paths under the Phase 3 plan.
+The next implementation slice is fixed candidate compilation and behavioral validation. Ambiguous bus hypotheses and adapter state-machine repair remain separate proposal paths under the Phase 3 plan.
 
 ## Focused verification
 

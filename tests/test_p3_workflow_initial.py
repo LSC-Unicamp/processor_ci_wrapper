@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from core.workflow import initial
+from core.workflow.binding import propose_connections, render_wrapper
 from core.workflow_mcp import create_server
 
 
@@ -127,8 +128,12 @@ def test_mcp_facade_uses_same_cli_operations(tmp_path):
                 "detection_id": detection["id"],
                 "adapter_id": listed["adapters"][0]["adapter_id"],
             })
+            binding = await call("propose_connections", {"selection_id": selected["id"]})
+            candidate = await call("render_wrapper", {"binding_id": binding["id"]})
             assert selected["status"] == "selected_for_binding"
             assert detection["profile"] == "axi4lite-master32-single"
+            assert binding["status"] == "admitted_for_render"
+            assert candidate["status"] == "rendered_unvalidated"
 
     asyncio.run(check())
 
@@ -204,3 +209,143 @@ def test_unconsumed_include_inputs_do_not_produce_bus_selection(tmp_path):
     detected = initial.detect_bus(state_dir=state, interface_id=interface["id"])
     assert detected["status"] == "unsupported"
     assert initial.list_adapters(state_dir=state, detection_id=detected["id"])["adapters"] == []
+
+
+def _selected_case(tmp_path: Path, frontend: str) -> tuple[Path, Path, Path, dict]:
+    suffix = "vhd" if frontend == "ghdl" else "sv"
+    source, config, state = _case(tmp_path, suffix)
+    project = initial.inspect_project(config_path=config, source_root=source,
+                                      state_dir=state, stage="validation", frontend=frontend)
+    interface = initial.inspect_interface(state_dir=state, project_id=project["id"])
+    detection = initial.detect_bus(state_dir=state, interface_id=interface["id"])
+    adapters = initial.list_adapters(state_dir=state, detection_id=detection["id"])
+    assert len(adapters["adapters"]) == 1
+    selected = initial.select_adapter(state_dir=state, detection_id=detection["id"],
+                                      adapter_id=adapters["adapters"][0]["adapter_id"])
+    return source, config, state, selected
+
+
+@pytest.mark.skipif(shutil.which("verilator") is None, reason="Verilator required")
+def test_sv_binding_and_private_rendered_candidate_compile(tmp_path):
+    source, _, state, selected = _selected_case(tmp_path, "verilator")
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    assert binding["status"] == "admitted_for_render"
+    assert len(binding["connections"]) == 21
+    assert {row["core_port"]: (row["wrapper_signal"], row["operation"])
+            for row in binding["connections"]}["rst_ni"] == ("rst_core", "invert")
+    wrong = [dict(row) for row in binding["connections"]]
+    wrong[2]["wrapper_signal"] = "unrelated_same_width"
+    with pytest.raises(initial.WorkflowInputError, match="exact selected binding"):
+        propose_connections(state_dir=state, selection_id=selected["id"], connections=wrong)
+    assert propose_connections(state_dir=state, selection_id=selected["id"],
+                               connections=binding["connections"])["id"] == binding["id"]
+    code, via_cli_binding = _cli(
+        "propose-connections", "--state-dir", str(state), "--selection-id", selected["id"],
+        "--connections-json", json.dumps(binding["connections"]))
+    assert code == 0 and via_cli_binding["id"] == binding["id"]
+    code, rejected = _cli(
+        "propose-connections", "--state-dir", str(state), "--selection-id", selected["id"],
+        "--connections-json", json.dumps(wrong))
+    assert code == 2 and rejected["status"] == "input_error"
+    code, via_cli = _cli("render-wrapper", "--state-dir", str(state),
+                         "--binding-id", binding["id"])
+    assert code == 0 and via_cli["status"] == "rendered_unvalidated"
+    candidate = state / via_cli["artifact"]
+    assert candidate.is_file() and candidate.stat().st_mode & 0o077 == 0
+    import hashlib
+    assert hashlib.sha256(candidate.read_bytes()).hexdigest() == via_cli["sha256"]
+    result = subprocess.run(("verilator", "--lint-only", "-Wno-fatal",
+                             "--top-module", "processorci_top", "-DSIMULATION",
+                             str(source / "rtl/fixture_core.sv"),
+                             str(ROOT / "internal/axi4lite_to_wishbone.sv"),
+                             str(candidate)), capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr[:1000]
+    (source / "rtl/fixture_core.sv").write_text("module fixture_core; endmodule\n")
+    with pytest.raises(initial.WorkflowInputError, match="selected source changed"):
+        render_wrapper(state_dir=state, binding_id=binding["id"])
+
+
+@pytest.mark.skipif(shutil.which("ghdl") is None, reason="GHDL required")
+def test_vhdl_binding_and_private_rendered_candidate_analyze(tmp_path):
+    source, _, state, selected = _selected_case(tmp_path, "ghdl")
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    candidate_record = render_wrapper(state_dir=state, binding_id=binding["id"])
+    candidate = state / candidate_record["artifact"]
+    assert candidate.is_file() and "u_processor" in candidate.read_text()
+    result = subprocess.run(("ghdl", "-a", "--std=08",
+                             str(source / "rtl/fixture_core.vhd"),
+                             str(ROOT / "internal/axi4lite_to_wishbone.vhd"),
+                             str(candidate)), cwd=tmp_path, capture_output=True,
+                            text=True, timeout=30)
+    assert result.returncode == 0, result.stderr[:1000]
+
+
+@pytest.mark.parametrize("frontend,profile,adapter", (
+    ("verilator", "lite_dual", "axi4lite_to_wishbone.sv"),
+    ("ghdl", "lite_dual", "axi4lite_to_wishbone.vhd"),
+    ("verilator", "simple_single", "axi4_to_wishbone.sv"),
+    ("ghdl", "simple_single", "axi4_to_wishbone.vhd"),
+    ("verilator", "simple_dual", "axi4_to_wishbone.sv"),
+    ("ghdl", "simple_dual", "axi4_to_wishbone.vhd"),
+    ("verilator", "ahb_single", "ahblite_to_wishbone.sv"),
+    ("ghdl", "ahb_single", "ahblite_to_wishbone.vhd"),
+))
+def test_other_named_adapter_profiles_render_and_analyze(tmp_path, frontend, profile, adapter):
+    if shutil.which(frontend) is None:
+        pytest.skip(f"{frontend} required")
+    from core.axi4lite_dual_selected_observation import _EXPECTED as lite_dual
+    from core.simple_axi4_selected_observation import _EXPECTED as simple_single
+    from core.simple_axi4_dual_selected_observation import _EXPECTED as simple_dual
+    from core.make_wrapper import AHB_SINGLE_PORTS
+
+    selected_ports = {
+        "lite_dual": lite_dual, "simple_single": simple_single,
+        "simple_dual": simple_dual, "ahb_single": AHB_SINGLE_PORTS,
+    }[profile]
+    suffix = "vhd" if frontend == "ghdl" else "sv"
+    source, config, state = _case(tmp_path, suffix)
+    if suffix == "sv":
+        declarations = []
+        for name, (direction, width) in selected_ports.items():
+            vector = f" [{width - 1}:0]" if width > 1 else ""
+            declarations.append(f"{direction} logic{vector} {name}")
+        code = "module fixture_core (\n  " + ",\n  ".join(declarations) + "\n);\nendmodule\n"
+    else:
+        declarations = []
+        for name, (direction, width) in selected_ports.items():
+            kind = "std_logic" if width == 1 else f"std_logic_vector({width - 1} downto 0)"
+            declarations.append(f"{name} : {'in' if direction == 'input' else 'out'} {kind}")
+        code = ("library ieee; use ieee.std_logic_1164.all;\n"
+                "entity fixture_core is port (\n  " + ";\n  ".join(declarations) +
+                "\n); end entity;\narchitecture rtl of fixture_core is begin end architecture;\n")
+    selected_source = source / f"rtl/fixture_core.{suffix}"
+    selected_source.write_text(code)
+    _git(source, "add", ".")
+    _git(source, "-c", "user.name=Workflow", "-c", "user.email=workflow@example.invalid",
+         "commit", "-qm", "pin other profile")
+    document = json.loads(config.read_text())
+    document["source_revision"] = _git(source, "rev-parse", "HEAD")
+    config.write_text(json.dumps(document))
+    project = initial.inspect_project(config_path=config, source_root=source,
+                                      state_dir=state, stage="validation", frontend=frontend)
+    interface = initial.inspect_interface(state_dir=state, project_id=project["id"])
+    detection = initial.detect_bus(state_dir=state, interface_id=interface["id"])
+    assert detection["status"] == "identified", detection
+    adapters = initial.list_adapters(state_dir=state, detection_id=detection["id"])
+    assert len(adapters["adapters"]) == 1, adapters
+    selected = initial.select_adapter(state_dir=state, detection_id=detection["id"],
+                                      adapter_id=adapters["adapters"][0]["adapter_id"])
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    candidate_record = render_wrapper(state_dir=state, binding_id=binding["id"])
+    candidate = state / candidate_record["artifact"]
+    if frontend == "verilator":
+        argv = ("verilator", "--lint-only", "-Wno-fatal", "--top-module",
+                "processorci_top", "-DSIMULATION", str(selected_source),
+                str(ROOT / "internal" / adapter), str(candidate))
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=30)
+    else:
+        argv = ("ghdl", "-a", "--std=08", str(selected_source),
+                str(ROOT / "internal" / adapter), str(candidate))
+        result = subprocess.run(argv, cwd=tmp_path, capture_output=True,
+                                text=True, timeout=30)
+    assert result.returncode == 0, result.stderr[:1000]
