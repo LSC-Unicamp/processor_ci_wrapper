@@ -36,6 +36,7 @@ module vexriscv_wb_word30_endpoint #(
     logic [31:0] saved_wdata, saved_rdata;
     logic [3:0] saved_sel;
     logic [2:0] saved_cti;
+    logic [1:0] saved_bte;
     logic saved_we, response_error, response_from_sink;
     logic legal_controls;
 
@@ -84,6 +85,7 @@ module vexriscv_wb_word30_endpoint #(
             saved_rdata <= '0;
             saved_sel <= '0;
             saved_cti <= '0;
+            saved_bte <= '0;
             saved_we <= 1'b0;
             response_error <= 1'b0;
             response_from_sink <= 1'b0;
@@ -105,6 +107,7 @@ module vexriscv_wb_word30_endpoint #(
                             expected_next <= cpu_adr_i + 30'd1;
                             saved_wdata <= cpu_dat_o_i;
                             saved_sel <= cpu_sel_i;
+                            saved_bte <= cpu_bte_i;
                             saved_we <= cpu_we_i;
                             state <= REQUEST;
                         end
@@ -128,12 +131,14 @@ module vexriscv_wb_word30_endpoint #(
                         state <= BURST_NEXT;
                     else
                         state <= REARM;
-                    response_from_sink <= 1'b0;
+                    // Retain sink provenance through REARM so a changed
+                    // classic command can be distinguished from a held one.
                 end
                 BURST_NEXT: begin
-                    if (!cpu_cyc_i)
+                    if (!cpu_cyc_i) begin
+                        response_from_sink <= 1'b0;
                         state <= IDLE;
-                    else if (!wb_ack_i && !wb_err_i && cpu_stb_i) begin
+                    end else if (!wb_ack_i && !wb_err_i && cpu_stb_i) begin
                         saved_cti <= cpu_cti_i;
                         if (!legal_controls || cpu_adr_i != expected_next ||
                                 cpu_cti_i == 3'b000) begin
@@ -145,13 +150,35 @@ module vexriscv_wb_word30_endpoint #(
                             expected_next <= cpu_adr_i + 30'd1;
                             saved_wdata <= cpu_dat_o_i;
                             saved_sel <= cpu_sel_i;
+                            saved_bte <= cpu_bte_i;
                             saved_we <= cpu_we_i;
                             state <= REQUEST;
                         end
                     end
                 end
-                REARM: if (!cpu_cyc_i || !cpu_stb_i)
-                    state <= IDLE;
+                REARM: begin
+                    if (!cpu_cyc_i || !cpu_stb_i) begin
+                        response_from_sink <= 1'b0;
+                        state <= IDLE;
+                    end else if (response_from_sink && saved_cti == 3'b000 &&
+                            cpu_cti_i == 3'b000 && !wb_ack_i && !wb_err_i &&
+                            legal_controls &&
+                            (cpu_we_i != saved_we || cpu_adr_i != saved_adr ||
+                             cpu_sel_i != saved_sel || cpu_bte_i != saved_bte ||
+                             (cpu_we_i && saved_we && cpu_dat_o_i != saved_wdata))) begin
+                        // Continuous classic requests require an observable
+                        // change; identical held fields cannot be reissued.
+                        saved_adr <= cpu_adr_i;
+                        expected_next <= cpu_adr_i + 30'd1;
+                        saved_wdata <= cpu_dat_o_i;
+                        saved_sel <= cpu_sel_i;
+                        saved_cti <= cpu_cti_i;
+                        saved_bte <= cpu_bte_i;
+                        saved_we <= cpu_we_i;
+                        response_from_sink <= 1'b0;
+                        state <= REQUEST;
+                    end
+                end
                 DRAIN: begin
                     if (wb_ack_i || wb_err_i)
                         state <= DRAIN_QUIET;
