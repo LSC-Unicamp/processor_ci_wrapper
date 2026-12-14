@@ -1,5 +1,6 @@
 """Public strict P2-B selection preserves legacy behavior by default."""
 
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,10 @@ import main
 from test_p4a_axi4lite_public_sv_core_optin_read_after_write import CORE as LITE_CORE, CHANNELS as LITE_CHANNELS
 from test_p4a_simple_sv_public_accepted import CHANNELS, source_core
 from test_p4a_axi4lite_public_sv_core_optin import _reject
+
+LITE_SOURCE_SHA256 = '91b93fdb5018f2a8f49e4f115bce17e554ff4b62d5620e941f1be66959434368'
+LITE_CONFIG_SHA256 = '3663436322a9ffdaa2748f8f52f326506ba874c2fcecb678957ed03fec7d3f2f'
+LITE_CANDIDATE_SHA256 = '7b8afa4492c5d8009864ef557e079b3a78b57baa1e3f1133e621fa4b6c0fec7c'
 
 
 @pytest.mark.parametrize('interface', [
@@ -54,18 +59,35 @@ def test_strict_named_selection_keeps_source_and_generated_receipts(tmp_path: Pa
                     'core.simple_axi4_sv_adapter_receipt.admit_named_simple_axi4_sv_adapter')
     receipt_module = __import__(receipt_name.rsplit('.', 1)[0], fromlist=[''])
     receipt = getattr(receipt_module, receipt_name.rsplit('.', 1)[1])
+    from core.axi_sv_scalar_receipt import admit_named_sv_scalar
+    receipts = []
+
+    def checked_receipt(*args, **kwargs):
+        result = receipt(*args, **kwargs)
+        receipts.append(result)
+        return result
+
     with mock.patch(observer_name, return_value=SimpleNamespace(status='admitted')) as observer, \
          mock.patch.object(main, 'process_verilog', return_value=(
              source_text, [], [], [str(selected)])), \
-         mock.patch(receipt_name, wraps=receipt) as receipt_check, \
+         mock.patch('core.axi_sv_scalar_receipt.admit_named_sv_scalar',
+                    wraps=admit_named_sv_scalar) as scalar_check, \
+         mock.patch(receipt_name, side_effect=checked_receipt) as receipt_check, \
          mock.patch.object(main, 'simulate_to_check') as validator:
         main.build_wrapper(str(config), 'fixture', 10, 'unused', str(source),
                            str(output), False, False,
                            require_selected_p2b_binding=True)
     observer.assert_called_once()
+    scalar_check.assert_called_once()
     receipt_check.assert_called_once()
     validator.assert_called_once()
-    assert (output / 'fixture.sv').is_file()
+    candidate = output / 'fixture.sv'
+    assert candidate.is_file()
+    assert receipts[0].wrapper_sha256 == hashlib.sha256(candidate.read_bytes()).hexdigest()
+    if lite:
+        assert hashlib.sha256(selected.read_bytes()).hexdigest() == LITE_SOURCE_SHA256
+        assert hashlib.sha256((config / 'fixture.json').read_bytes()).hexdigest() == LITE_CONFIG_SHA256
+        assert receipts[0].wrapper_sha256 == LITE_CANDIDATE_SHA256
 
 
 def test_cli_flag_is_generation_only(monkeypatch):
