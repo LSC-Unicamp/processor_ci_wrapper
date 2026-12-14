@@ -71,3 +71,8 @@ checks for supported settings across the eight routes. Clause (3) now has
 finite opt-in profile-ID/32-bit rejection, but broader incompatible
 conversion and topology requests require exact admission at the public
 generation boundary. The frozen checklist and ledger are unchanged.
+
+The later [eight-route harness backing verdict](p4b-eight-route-harness-backing-verdict-2026-12-14.md)
+supersedes the `unknown` harness-backing entries above for the requalified
+AHB-Lite, AXI4-Lite and simple AXI4 Single fixture sources. This original
+checkpoint remains the record of its earlier source/candidate pins.
