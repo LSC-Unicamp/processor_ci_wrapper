@@ -1755,6 +1755,12 @@ def _build_wrapper(
         is_vhdl=is_vhdl,
         **wrapper_options,
     )
+    if ahb_single_opt_in:
+        from core.ahb_rendered_binding import admit_rendered_ahb_single
+        admit_rendered_ahb_single(
+            Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}',
+            is_vhdl=is_vhdl,
+        )
     if selected_vhdl_generics:
         _require_pipelined_vhdl_generic(Path(output) / f'{processor}.vhd')
 
