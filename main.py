@@ -497,7 +497,7 @@ def _validate_staged_wrapper(candidate: Path, snapshots: dict[Path, str] | None,
 
 def _validate_selected_adapter_candidate(candidate: Path, *, family: str,
                                          is_vhdl: bool,
-                                         source_files: tuple[Path, ...]) -> None:
+                                         source_files: tuple[Path, ...]) -> dict:
     """Run the selected family's bounded executable check on staged bytes."""
     validators = {
         'ahb_single': ('core.ahb_single_staged_validation',
@@ -513,10 +513,11 @@ def _validate_selected_adapter_candidate(candidate: Path, *, family: str,
     module_name, function_name = validators[family]
     validator = getattr(importlib.import_module(module_name), function_name)
     before = _regular_candidate_digest(candidate)
-    validator(candidate, candidate.parent / 'selected-validation',
-              is_vhdl=is_vhdl, source_files=source_files)
+    verdict = validator(candidate, candidate.parent / 'selected-validation',
+                        is_vhdl=is_vhdl, source_files=source_files)
     if _regular_candidate_digest(candidate) != before:
         raise RuntimeError('Selected adapter candidate changed during validation')
+    return verdict
 
 
 def _strict_preflight_output_is_vhdl(config_data: dict,
@@ -1142,7 +1143,7 @@ def build_wrapper(
         return _build_typed_sv_direct_wrapper(
             config, processor, processor_path, output, typed_sv_direct,
             validate_staged=typed_sv_direct_validate, p4b_profile=p4b_profile)
-    if p4b_profile is not None:
+    if p4b_profile is not None and not selected_adapter_validate:
         raise ValueError('P4-B requested profile or width conversion is unsupported for this route')
     typed_route = typed_vhdl_binding is not None or neutral_core_config is not None
     if expected_wrapper_sha256 is not None:
@@ -1294,6 +1295,13 @@ def build_wrapper(
             raise ValueError('selected_adapter_validate requires one named AHB, AXI4-Lite '
                              'or simple AXI4 Single profile')
         selected_adapter_family = selected[0]
+    if p4b_profile is not None:
+        from core.p4b_generation_profile import selected_single_profile_id
+        if (selected_adapter_family is None or
+                p4b_profile != selected_single_profile_id(
+                    selected_adapter_family,
+                    _strict_preflight_output_is_vhdl(config_data, override_hdl_type))):
+            raise ValueError('P4-B requested profile or width conversion is unsupported for this route')
     _preflight_vhdl_axi4_dual_source(
         config_data, processor_path, accepted_handshake_opt_in)
     t02x_readonly_instruction_opt_in = _preflight_t02x_readonly_instruction_opt_in(
@@ -1428,7 +1436,7 @@ def build_wrapper(
             preparation_scope.enter_context(
                 temporary_config_patch(config_data, config_dir, source_root)
             )
-            _build_wrapper(
+            selected_validation_verdict = _build_wrapper(
                 config=config,
                 processor=processor,
                 context=context,
@@ -1504,6 +1512,19 @@ def build_wrapper(
         if (expected_wrapper_sha256 is not None and
                 final_candidate_digest != expected_wrapper_sha256):
             raise ValueError(f'Expected wrapper SHA-256 mismatch: {candidates[0]}')
+        profile = None
+        if p4b_profile is not None:
+            from core.p4b_generation_profile import admit_single_adapter_profile
+            if selected_adapter_family is None or len(resolved_source_hashes) != 1:
+                raise ValueError('P4-B Single requires one resolved selected source')
+            profile = admit_single_adapter_profile(
+                p4b_profile, family=selected_adapter_family,
+                is_vhdl=candidates[0].suffix == '.vhd',
+                source_sha256=next(iter(resolved_source_hashes.values())),
+                config_sha256=parsed_config_digest,
+                candidate_sha256=final_candidate_digest,
+                staged_verdict=selected_validation_verdict,
+            )
         promotion_candidate = candidates[0]
         if source_tree_hashes is not None:
             # The validator knew the original staging path. Move the checked
@@ -1523,6 +1544,11 @@ def build_wrapper(
                 raise RuntimeError('Staged wrapper candidate changed before sealed promotion')
         assert_input_path_identities(selected_path_identities)
         os.replace(promotion_candidate, output_dir / candidates[0].name)
+        if profile is not None:
+            if _regular_existing_wrapper_digest(output_dir / candidates[0].name) != final_candidate_digest:
+                raise RuntimeError('P4-B promoted Single candidate differs from machine profile')
+            return profile.projection()
+    return None
 
 
 def _build_wrapper(
@@ -1558,7 +1584,7 @@ def _build_wrapper(
     t02x_bundled_sink_contract: bool = False,
     neorv32_record_binding_opt_in: bool = False,
     selected_adapter_validate: str | None = None,
-) -> None:
+) -> dict | None:
     logging.info('Reading processor configuration...')
 
     config_path = os.path.join(config, f'{processor}.json')
@@ -2031,8 +2057,9 @@ def _build_wrapper(
         if config_data.get('language_version'):
             vhdl_library_kwargs['vhdl_standard'] = config_data['language_version']
     candidate = Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}'
+    selected_validation_verdict = None
     if selected_adapter_validate is not None:
-        _validate_selected_adapter_candidate(
+        selected_validation_verdict = _validate_selected_adapter_candidate(
             candidate,
             family=selected_adapter_validate, is_vhdl=is_vhdl,
             source_files=tuple(Path(path) for path in simulation_files),
@@ -2056,6 +2083,7 @@ def _build_wrapper(
             **({'sv_dual_bundled_sink_contract': True}
                if decoupled_write_opt_in and not is_vhdl and second_memory else {}),
         )
+    return selected_validation_verdict
 
 
 def _positive_int(value: str) -> int:

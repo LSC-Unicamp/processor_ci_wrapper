@@ -16,7 +16,9 @@ import pytest
 import main
 from core.hdl_process import _validation_harness_machine_profile
 from core.p4b_generation_profile import (PICO_SINGLE, VEX_DUAL,
-                                         admit_pico_single_profile)
+                                         admit_pico_single_profile,
+                                         admit_single_adapter_profile,
+                                         selected_single_profile_id)
 from test_p2b_public_typed_sv_direct import _pico_inputs
 from test_p2c_vex_public_promotion import SELECTION as VEX_SELECTION
 
@@ -179,3 +181,41 @@ def test_public_vex_source_bound_receipt_leaves_storage_unknown(tmp_path):
     assert known.read_text() == 'known good again\n'
     with pytest.raises(ValueError, match='P4-B Vex profile'):
         main.build_wrapper(**call, p4b_profile='vex64-dual-v1')
+
+
+@pytest.mark.parametrize('family,is_vhdl', [
+    ('ahb_single', False), ('ahb_single', True),
+    ('axi4lite_single', False), ('axi4lite_single', True),
+    ('simple_axi4_single', False), ('simple_axi4_single', True),
+])
+def test_six_single_receipts_pin_source_candidate_without_backing_inference(
+        family, is_vhdl):
+    if family == 'ahb_single':
+        from core.ahb_single_staged_validation import _PINS
+        source, candidate = _PINS[is_vhdl]['source'], _PINS[is_vhdl]['candidate']
+    elif family == 'axi4lite_single':
+        from core import axi4lite_single_staged_validation as staged
+        source, candidate = ((staged._VHDL_CORE_SHA256, staged._VHDL_CANDIDATE_SHA256)
+                             if is_vhdl else (staged._CORE_SHA256, staged._CANDIDATE_SHA256))
+    else:
+        from core.simple_axi4_single_staged_validation import _FIXTURES
+        source, candidate = _FIXTURES[is_vhdl]['source'], _FIXTURES[is_vhdl]['candidate']
+    name = selected_single_profile_id(family, is_vhdl)
+    inputs = dict(profile_id=name, family=family, is_vhdl=is_vhdl,
+                  source_sha256=source, config_sha256='a' * 64,
+                  candidate_sha256=candidate, staged_verdict={'status': 'pass'})
+    receipt = admit_single_adapter_profile(**inputs)
+    assert receipt.profile_id == name
+    assert receipt.source_sha256 == source
+    assert receipt.candidate_sha256 == candidate
+    assert receipt.external_roles == (('core', 'unified'),)
+    assert receipt.verified_harness_backing == 'unknown'
+    assert receipt.cpu_physical_backing == 'unknown'
+    assert receipt.system_endianness == 'unknown'
+    assert receipt.startup_sequence == 'unknown'
+    with pytest.raises(ValueError, match='P4-B'):
+        admit_single_adapter_profile(**(inputs | {'profile_id': name.replace('32', '64')}))
+    with pytest.raises(ValueError, match='P4-B'):
+        admit_single_adapter_profile(**(inputs | {'candidate_sha256': '0' * 64}))
+    with pytest.raises(ValueError, match='P4-B'):
+        admit_single_adapter_profile(**(inputs | {'staged_verdict': {'status': 'failed'}}))

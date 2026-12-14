@@ -15,6 +15,14 @@ from typing import Mapping
 
 PICO_SINGLE = 'pico32-single-harness-v1'
 VEX_DUAL = 'vex32-dual-independent-sinks-v1'
+_SINGLE_IDS = {
+    ('ahb_single', False): 'ahb32-single-sv-v1',
+    ('ahb_single', True): 'ahb32-single-vhdl-v1',
+    ('axi4lite_single', False): 'axi4lite32-single-sv-v1',
+    ('axi4lite_single', True): 'axi4lite32-single-vhdl-v1',
+    ('simple_axi4_single', False): 'simple-axi4-32-single-sv-v1',
+    ('simple_axi4_single', True): 'simple-axi4-32-single-vhdl-v1',
+}
 _SHA256 = re.compile(r'[0-9a-f]{64}\Z')
 
 
@@ -152,4 +160,56 @@ def admit_vex_dual_profile(
         'unknown', 'unknown', 32, 32, 'identity', 'word30_shift_left_2_byte32',
         'byte', 'unknown', 'unknown', 'unknown', 4, 'unknown', 'unknown',
         'unknown', 'active_high', 'unknown', 'unknown', 'unknown', pins,
+    )
+
+
+def selected_single_profile_id(family: str, is_vhdl: bool) -> str:
+    if type(is_vhdl) is not bool or (family, is_vhdl) not in _SINGLE_IDS:
+        raise ValueError('P4-B selected Single family or language is unsupported')
+    return _SINGLE_IDS[family, is_vhdl]
+
+
+def admit_single_adapter_profile(
+    profile_id: str, *, family: str, is_vhdl: bool,
+    source_sha256: str, config_sha256: str, candidate_sha256: str,
+    staged_verdict: Mapping[str, object],
+) -> GenerationMachineProfile:
+    """Bind one named 32-bit Single candidate to its family sink receipt."""
+    if profile_id != selected_single_profile_id(family, is_vhdl):
+        raise ValueError('P4-B requested Single profile or width conversion is unsupported')
+    if any(not isinstance(value, str) or _SHA256.fullmatch(value) is None
+           for value in (source_sha256, config_sha256, candidate_sha256)):
+        raise ValueError('P4-B Single source/config/candidate SHA-256 is missing')
+    if family == 'ahb_single':
+        from core import ahb_single_staged_validation as staged
+        pins = staged._PINS[is_vhdl]
+        source, candidate = pins['source'], pins['candidate']
+        sink_pins = (('bench', pins['bench']), ('adapter', pins['adapter']))
+    elif family == 'axi4lite_single':
+        from core import axi4lite_single_staged_validation as staged
+        if is_vhdl:
+            source, candidate = staged._VHDL_CORE_SHA256, staged._VHDL_CANDIDATE_SHA256
+            sink_pins = (('bench', staged._VHDL_BENCH_SHA256),
+                         ('adapter', staged._VHDL_ADAPTER_SHA256))
+        else:
+            source, candidate = staged._CORE_SHA256, staged._CANDIDATE_SHA256
+            sink_pins = (('bench', staged._BENCH_SHA256),
+                         ('adapter', staged._ADAPTER_SHA256))
+    else:
+        from core import simple_axi4_single_staged_validation as staged
+        pins = staged._FIXTURES[is_vhdl]
+        source, candidate = pins['source'], pins['candidate']
+        sink_pins = (('bench', pins['bench_sha']), ('adapter', pins['adapter_sha']))
+    if (source_sha256 != source or candidate_sha256 != candidate or
+            not isinstance(staged_verdict, Mapping) or
+            staged_verdict.get('status') != 'pass'):
+        raise ValueError('P4-B Single selected source, candidate or staged verdict differs')
+    return GenerationMachineProfile(
+        'p4b-generation-machine-profile/v1', profile_id,
+        'source-and-adapter-sink-receipt', source_sha256,
+        config_sha256, 'unknown', candidate_sha256,
+        (('core', 'unified'),), 'unknown', 'unknown', 32, 32,
+        'identity', 'unknown', 'unknown', 'unknown', 'unknown',
+        'unknown', 4, 'unknown', 'unknown', 'unknown', 'unknown',
+        'unknown', 'unknown', 'unknown', sink_pins,
     )
