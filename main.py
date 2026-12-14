@@ -1063,10 +1063,15 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    simple_axi4_named_dual = False
     if accepted_handshake_opt_in:
         simple_is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
         simple_interface = (config_data.get('interface') if simple_is_vhdl or
                             'interface_sv' not in config_data else config_data.get('interface_sv'))
+        simple_axi4_named_dual = (
+            simple_interface.get('memory_interface') == 'Dual' and
+            simple_interface.get('axi4_capability_profile') ==
+            'simple32-id4-onebeat-okay-v1')
         if simple_interface.get('memory_interface') == 'Single':
             from core.simple_axi4_selected_observation import observe_selected_simple_axi4
             simple_admission = observe_selected_simple_axi4(
@@ -1253,6 +1258,7 @@ def build_wrapper(
                 decoupled_write_opt_in=decoupled_write_opt_in,
                 **({'axi4lite_named_dual': True} if axi4lite_named_dual else {}),
                 accepted_handshake_opt_in=accepted_handshake_opt_in,
+                **({'simple_axi4_named_dual': True} if simple_axi4_named_dual else {}),
                 ahb_single_opt_in=ahb_single_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
                 **({'t02x_bundled_sink_contract': True}
@@ -1346,6 +1352,7 @@ def _build_wrapper(
     decoupled_write_opt_in: bool = False,
     axi4lite_named_dual: bool = False,
     accepted_handshake_opt_in: bool = False,
+    simple_axi4_named_dual: bool = False,
     ahb_single_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
     t02x_bundled_sink_contract: bool = False,
@@ -1691,6 +1698,7 @@ def _build_wrapper(
             source_library=config_data.get('work_library'),
             **feedback_options,
             **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
+            **({'simple_axi4_dual_complete': True} if simple_axi4_named_dual else {}),
             ahb_single_selected=ahb_single_opt_in,
             t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
             neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
@@ -1709,6 +1717,7 @@ def _build_wrapper(
             strict_mapping=strict_mapping,
             **feedback_options,
             **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
+            **({'simple_axi4_dual_complete': True} if simple_axi4_named_dual else {}),
             ahb_single_selected=ahb_single_opt_in,
         )
         if ahb_single_opt_in:
