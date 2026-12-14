@@ -70,7 +70,7 @@ def test_selected_adapter_staged_verdict_controls_promotion(tmp_path: Path,
     with mock.patch(observer, return_value=SimpleNamespace(status='admitted')), \
          mock.patch.object(main, 'process_verilog', return_value=(
              source_text, [], [], [str(selected)])), \
-         mock.patch.object(main, 'simulate_to_check'), \
+         mock.patch.object(main, 'simulate_to_check') as legacy_validator, \
          mock.patch.object(main, '_validate_selected_adapter_candidate',
                            side_effect=staged):
         if reject:
@@ -83,6 +83,7 @@ def test_selected_adapter_staged_verdict_controls_promotion(tmp_path: Path,
                                str(output), False, False,
                                selected_adapter_validate=True)
     assert calls == [(family, False, (selected,))]
+    legacy_validator.assert_not_called()
     if reject:
         assert destination.read_bytes() == b'known-good'
     else:

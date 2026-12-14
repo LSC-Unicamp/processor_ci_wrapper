@@ -1982,27 +1982,31 @@ def _build_wrapper(
         vhdl_library_kwargs['vhdl_source_libraries'] = vhdl_source_libraries
         if config_data.get('language_version'):
             vhdl_library_kwargs['vhdl_standard'] = config_data['language_version']
-    _validate_staged_wrapper(Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}',
-        candidate_validation_hashes,
-        processor,
-        simulation_files,
-        include_flags,
-        output,
-        second_memory=second_memory,
-        is_vhdl=is_vhdl,
-        extra_flags=(extra_flags if is_vhdl or not source_is_vhdl else [])
-        + simulation_extra_flags,
-        **vhdl_library_kwargs,
-        **({'t02x_bundled_sink_contract': True}
-           if t02x_bundled_sink_contract else {}),
-        **({'sv_dual_bundled_sink_contract': True}
-           if decoupled_write_opt_in and not is_vhdl and second_memory else {}),
-    )
+    candidate = Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}'
     if selected_adapter_validate is not None:
         _validate_selected_adapter_candidate(
-            Path(output) / f'{processor}.{"vhd" if is_vhdl else "sv"}',
+            candidate,
             family=selected_adapter_validate, is_vhdl=is_vhdl,
             source_files=tuple(Path(path) for path in simulation_files),
+        )
+        if candidate_validation_hashes is not None:
+            candidate_validation_hashes[candidate] = _regular_candidate_digest(candidate)
+    else:
+        _validate_staged_wrapper(candidate,
+            candidate_validation_hashes,
+            processor,
+            simulation_files,
+            include_flags,
+            output,
+            second_memory=second_memory,
+            is_vhdl=is_vhdl,
+            extra_flags=(extra_flags if is_vhdl or not source_is_vhdl else [])
+            + simulation_extra_flags,
+            **vhdl_library_kwargs,
+            **({'t02x_bundled_sink_contract': True}
+               if t02x_bundled_sink_contract else {}),
+            **({'sv_dual_bundled_sink_contract': True}
+               if decoupled_write_opt_in and not is_vhdl and second_memory else {}),
         )
 
 
