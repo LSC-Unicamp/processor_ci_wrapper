@@ -15,7 +15,7 @@ from core.make_wrapper import (
     _split_top_level_commas,
     generate_instance,
 )
-from core.verilator_port_evidence import PortEvidence, observe_sv_top
+from core.verilator_port_evidence import PortEvidence, ResolvedParameter, observe_sv_top
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,10 @@ _PICO_PARAMETER_NAMES = (
     "ENABLE_IRQ_TIMER", "ENABLE_TRACE", "REGS_INIT_ZERO", "MASKED_IRQ",
     "LATCHED_IRQ", "PROGADDR_RESET", "PROGADDR_IRQ", "STACKADDR",
 )
+# These three localparams are inside the exact pinned picorv32_wb source.
+# Verilator exposes them with the selected top's parameter records, although
+# they are not authored -G overrides.
+_PICO_LOCAL_PARAMETER_VALUES = (("IDLE", 0), ("WBSTART", 1), ("WBEND", 2))
 _PICO_PARAMETER_DECLARATION = re.compile(
     r"parameter\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*([A-Za-z_]\w*)\s*=\s*"
     r"(?:\d+|\d+'h\s*[0-9A-Fa-f_]+)\Z"
@@ -103,6 +107,23 @@ def _selected_pinned_picorv32_header(
             raise ValueError(f"Pinned picorv32_wb parameter {name!r} does not fit {width} bits.")
         selected.append((name, value))
     return tuple(selected)
+
+
+def _require_pinned_pico_resolved_parameters(
+    evidence: PortEvidence, selected: tuple[tuple[str, int], ...],
+) -> None:
+    """Match every pinned Pico override to the selected tool-resolved top."""
+    records = evidence.resolved_parameters
+    if (not isinstance(records, tuple) or
+            len(records) != len(_PICO_PARAMETER_NAMES) + len(_PICO_LOCAL_PARAMETER_VALUES)
+            or any(not isinstance(record, ResolvedParameter) or
+                   not isinstance(record.name, str) or type(record.value) is not int
+                   for record in records)):
+        raise ValueError("Pinned picorv32_wb needs 25 selected and three source-local resolved parameter records.")
+    actual = {record.name: record.value for record in records}
+    expected = dict((*selected, *_PICO_LOCAL_PARAMETER_VALUES))
+    if len(actual) != len(records) or actual != expected:
+        raise ValueError("Pinned picorv32_wb resolved parameters differ from authored overrides.")
 
 
 def _selected_bounded_parameters(params_block: str,
@@ -211,12 +232,15 @@ def render_checked_sv_instance(
     evidence = observe_sv_top(
         sources, top, protocol="wishbone-classic", roles=roles,
         parameter_overrides=parameter_overrides,
+        require_resolved_parameters=pinned_pico_parameters is not None,
     )
     for path, digest in zip(sources, digests):
         if hashlib.sha256(path.read_bytes()).digest() != digest:
             raise ValueError(f"Source changed during port evidence extraction: {path}.")
     if evidence.status != "ok" or evidence.interface is None:
         raise ValueError(f"Port evidence {evidence.status}: {evidence.reason}")
+    if pinned_pico_parameters is not None:
+        _require_pinned_pico_resolved_parameters(evidence, pinned_pico_parameters)
 
     code = initial_bytes.decode("utf-8")
     if pinned_pico_parameters is None:
