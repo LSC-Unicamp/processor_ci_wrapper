@@ -9,6 +9,7 @@ import shutil
 import pytest
 
 import main
+from core.ahb_rendered_binding import admit_rendered_ahb_single
 from core.ahb_single_staged_validation import _PINS
 from test_p1a_ahb_public_profile import PORTS, PROFILE
 
@@ -44,6 +45,7 @@ def test_two_public_ahb_promotions_and_source_drift(tmp_path: Path,
         'connections': {name: name for name in PORTS},
     }))
     source_hash = _sha(selected)
+    assert source_hash == _PINS[is_vhdl]['source']
     config_hash = _sha(config)
     generated_hashes = []
     for number in (1, 2):
@@ -55,6 +57,10 @@ def test_two_public_ahb_promotions_and_source_drift(tmp_path: Path,
                            str(source_dir), str(output), False, False,
                            selected_adapter_validate=True)
         generated_hashes.append(_sha(wrapper))
+        binding = admit_rendered_ahb_single(wrapper, is_vhdl=is_vhdl)
+        assert binding.wrapper_sha256 == generated_hashes[-1]
+        assert ('HREADYOUT', 'HREADY') in binding.adapter_edges
+        assert ('HRDATA', 'HRDATA') in binding.processor_edges
         assert tuple(path.name for path in output.iterdir()) == (wrapper.name,)
         assert not list(output.parent.glob('.wrapper-candidate-*'))
         assert _sha(selected) == source_hash and _sha(config) == config_hash

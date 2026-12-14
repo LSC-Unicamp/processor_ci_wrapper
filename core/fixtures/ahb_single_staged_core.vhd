@@ -14,23 +14,37 @@ entity fixture_core is
  HRESP : in std_logic_vector(1 downto 0));
 end entity;
 architecture rtl of fixture_core is
- signal launched, saw_wait, completed : std_logic := '0';
+ signal phase : natural range 0 to 4 := 0;
+ signal saw_write_wait, saw_read_wait, completed : std_logic := '0';
 begin
  process(clk_i, rst_ni) begin
    if rst_ni = '0' then
-     launched <= '0'; saw_wait <= '0'; completed <= '0';
+     phase <= 0; saw_write_wait <= '0'; saw_read_wait <= '0'; completed <= '0';
    elsif rising_edge(clk_i) then
-     if launched = '0' and HTRANS = "10" and HREADY = '1' then launched <= '1'; end if;
-     if launched = '1' and HREADY = '0' then saw_wait <= '1'; end if;
-     if launched = '1' and saw_wait = '1' and HREADY = '1' and completed = '0' then
-       assert HRDATA = x"A5C31D72" and HRESP = "00"
-         report "AHB read response mismatch" severity failure;
-       completed <= '1';
-       report "AHB_PUBLIC_VHDL_CORE_COMPLETED" severity note;
-     end if;
+     case phase is
+       when 0 => if HREADY = '1' then phase <= 1; end if;
+       when 1 =>
+         if HREADY = '0' then saw_write_wait <= '1'; end if;
+         if saw_write_wait = '1' and HREADY = '1' then
+           assert HRESP = "00" report "AHB write response mismatch" severity failure;
+           phase <= 2;
+         end if;
+       when 2 => if HREADY = '1' then phase <= 3; end if;
+       when 3 =>
+         if HREADY = '0' then saw_read_wait <= '1'; end if;
+         if saw_read_wait = '1' and HREADY = '1' then
+           assert HRDATA = x"1122AA44" and HRESP = "00"
+             report "AHB stored readback mismatch" severity failure;
+           completed <= '1'; phase <= 4;
+           report "AHB_PUBLIC_VHDL_CORE_COMPLETED" severity note;
+         end if;
+       when others => null;
+     end case;
    end if;
  end process;
- HADDR <= x"00001040"; HTRANS <= "10" when rst_ni = '1' and launched = '0' else "00";
- HWRITE <= '0'; HSIZE <= "010"; HBURST <= "000";
- HPROT <= "0000"; HMASTLOCK <= '0'; HWDATA <= (others => '0');
+ HADDR <= x"00001041";
+ HTRANS <= "10" when rst_ni = '1' and (phase = 0 or phase = 2) else "00";
+ HWRITE <= '1' when phase = 0 or phase = 1 else '0';
+ HSIZE <= "000"; HBURST <= "000";
+ HPROT <= "0000"; HMASTLOCK <= '0'; HWDATA <= x"0000AA00";
 end architecture;

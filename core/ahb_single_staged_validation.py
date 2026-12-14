@@ -16,18 +16,18 @@ _ROOT = Path(__file__).resolve().parents[1]
 _FIXTURES = _ROOT / 'core/fixtures'
 _PINS = {
     False: {
-        'source': 'ec6fb8957282c5b27a42a0827173398f6043ef32861833e2deb3467090b29d33',
-        'bench': '486a5f895dd35eeeb6b7cc11542b340b1f8d16690f71f6101da9268d8c7ad8a0',
+        'source': '6fee3f159d8618f7dc0e1b8941ea5a7229a31c8f448f44ff5db18d33009f42f9',
+        'bench': '8a520176d7af11b461756b43dc571e27e440a70ab8b2fa997b4c708c41e0467e',
         'candidate': '97659c1090ea307a65ad613055aaf573b1a7a409f2a49ed9e47902a955c4e1cb',
         'adapter': 'a4a642e3ab0aa94f13ebdd135855ffa0d98cd96ba46f2096e61f1144b02c2561',
-        'marker': 'AHB_PUBLIC_SV_SINGLE_PASS samples=3 ack=1 completed=1',
+        'marker': 'AHB_PUBLIC_SV_SINGLE_PASS write_samples=3 read_samples=2 ack=2 store=1122aa44 completed=1',
     },
     True: {
-        'source': '5e4ec8234edb1cd2eb46644ed509bbcaf209705847b30672766acc70e8a83c3f',
-        'bench': '1b4f939caa993115fb572e56ce5f5ce1dfb5c071cfd191ba7e68bee82faba9c8',
+        'source': '51001520c3e394aeba2eb407f0ee8dd64c3a50ef139840aa30109462aea4d926',
+        'bench': '2bdabad262e0c8e9d981c15ffa4b9dd2bd260eaea0f726851066ac7ae5984b18',
         'candidate': '7463735b0d01269fe1ad9bc1a969002e94f902d2d70f87b31db50f882351f449',
         'adapter': '7b29b14b49fea7906d8c9b6b1e367079c6f8462b17df480bd909931d215080ba',
-        'marker': 'AHB_PUBLIC_VHDL_SINGLE_PASS samples=3 ack=1',
+        'marker': 'AHB_PUBLIC_VHDL_SINGLE_PASS write_samples=3 read_samples=2 ack=2 store=1122aa44 completed=1',
     },
 }
 
@@ -54,7 +54,7 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
 def validate_staged_ahb_single(candidate: Path, validation_root: Path, *,
                                is_vhdl: bool,
                                source_files: tuple[Path, ...]) -> dict[str, object]:
-    """Run the exact delayed-ACK read oracle on the staged generated wrapper.
+    """Run the exact one-store write/readback oracle on the staged wrapper.
 
     The selected source must be the one-file response-checking fixture. The
     source is passed from the public selection and compiled directly; the
@@ -118,7 +118,9 @@ def validate_staged_ahb_single(candidate: Path, validation_root: Path, *,
             raise RuntimeError('AHB staged validation command failed: '
                                + (result.stdout + result.stderr)[-1200:])
     output = str(records[-1]['stdout']) + str(records[-1]['stderr'])
-    if (output.count(pins['marker']) != 1 or 'bounded watchdog' in output or
+    if (output.count(pins['marker']) != 1 or
+            (is_vhdl and output.count('AHB_PUBLIC_VHDL_CORE_COMPLETED') != 1) or
+            'bounded watchdog' in output or
             '%Fatal' in output):
         raise RuntimeError('AHB staged validation response verdict missing or invalid')
     for path, expected in inputs:
