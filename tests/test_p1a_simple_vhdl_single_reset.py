@@ -13,13 +13,13 @@ import test_p4a_simple_vhdl_public_accepted as prior
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'ab7a3918e1876954aa03979e6115dcd8202ef98619b5543875babc29065f39c0',
-    'core/make_wrapper.py': 'dc13c8a08874b27a6cdfca28edeeb9dd3b9e041cf880f83d61e021390045b127',
+    'main.py': '3c2f4af8d442dae7c7b86eaeb9632e7870e8588f308f7628c55f5db69d5eabc9',
+    'core/make_wrapper.py': '0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
-    'internal/axi4_to_wishbone.vhd': '00cee624907a333161aa1b5709f35a0d1b72b32c966cdac654cfc8ee415ddf08',
+    'internal/axi4_to_wishbone.vhd': '138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551',
     'templates/wrapper_vhdl.j2': '178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
     'tests/test_p4a_simple_vhdl_public_accepted.py':
-        '7769657932569b312a92eb03f2709e72fe865a6ccc6eb108ae879d17082f170e',
+        'a05e3568243cb275bb78a606d722432030b56404bd3884e3f8e363e1c79117b4',
 }
 
 
@@ -245,6 +245,7 @@ def test_public_vhdl_single_reset(tmp_path: Path):
     assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
     assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
     wrapper, core = prior._render(tmp_path / 'selected', True, core_text=core_text())
+    assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == '880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60'
     assert wrapper.read_text().count('ACCEPTED_HANDSHAKE_OPT_IN => true') == 1
     assert json.loads((tmp_path / 'selected/config/fixture.json').read_text())['interface'][
         'axi4_capability_profile'] == 'simple32-id4-onebeat-okay-v1'

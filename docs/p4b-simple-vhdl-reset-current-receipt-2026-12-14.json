@@ -1,0 +1,62 @@
+{
+  "source_pins": {
+    "main.py": "3c2f4af8d442dae7c7b86eaeb9632e7870e8588f308f7628c55f5db69d5eabc9",
+    "core/make_wrapper.py": "0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "internal/axi4_to_wishbone.vhd": "138585911aab4a9e51264c3b1d563243e984f48ce4b87d37a0ff3e06a7e8c551",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "tests/test_p4a_simple_vhdl_public_accepted.py": "a05e3568243cb275bb78a606d722432030b56404bd3884e3f8e363e1c79117b4"
+  },
+  "config_sha256": "8a5f245a5482084036a4dd80dd58bade8139ac7042a47534262f2a2831bd019d",
+  "core_sha256": "1a27c7a797316dcc1d96c62b2719394914029fdb717925be0fc77ea5d7f037f9",
+  "wrapper_sha256": "880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60",
+  "bench_sha256": "ffecbf56cc6e3c5373876cdb9a7457a41f9151304c1a703a4f29ac2fe9966c4c",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0",
+        "/tmp/wrapper-p4b-simple-reset-final-20261214/internal/axi4_to_wishbone.vhd",
+        "/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0/selected/source/fixture_core.vhd",
+        "/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0/selected/output/fixture.vhd",
+        "/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7224",
+      "stdout": "",
+      "stderr": "",
+      "scratch_bytes": 17767
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "--workdir=/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=9188",
+      "stdout": "",
+      "stderr": "",
+      "scratch_bytes": 19528
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "--workdir=/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0",
+        "tb",
+        "--stop-time=350ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=12572",
+      "stdout": "/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0/selected/source/fixture_core.vhd:103:13:@205ns:(report note): CORE_FRESH_READ_PASS ar=1 r=1 old_aw=1 old_w=1\n/tmp/p4b-simple-vhdl-reset-final-20261214/test_public_vhdl_single_reset0/tb.vhd:110:5:@215ns:(report note): P1A_SIMPLE_VHDL_SINGLE_RESET_PASS old_aw=1 old_w=1 old_wb=5 old_ack=0 fresh_ar=1 fresh_wb=3 fresh_ack=1 fresh_r=1\nsimulation finished @215ns\n",
+      "stderr": "",
+      "scratch_bytes": 19908
+    }
+  ]
+}

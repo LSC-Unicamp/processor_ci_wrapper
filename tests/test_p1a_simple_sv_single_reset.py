@@ -13,12 +13,12 @@ from test_p4a_simple_sv_public_accepted import render, source_core
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'ab7a3918e1876954aa03979e6115dcd8202ef98619b5543875babc29065f39c0',
-    'core/make_wrapper.py': 'dc13c8a08874b27a6cdfca28edeeb9dd3b9e041cf880f83d61e021390045b127',
-    'internal/axi4_to_wishbone.sv': '38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d',
+    'main.py': '3c2f4af8d442dae7c7b86eaeb9632e7870e8588f308f7628c55f5db69d5eabc9',
+    'core/make_wrapper.py': '0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e',
+    'internal/axi4_to_wishbone.sv': 'c882acb3ef8e5d0188de4fc14c2272b6c3b3d315f0447317f014988e0c5d1fdc',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
     'tests/test_p4a_simple_sv_public_accepted.py':
-        '264d196165944f9ab290dca6eff52ce724e651cc07d60d6035215be7047531b6',
+        '2dbabc4a05cfe5b57b3362abc655ed1273b5db232174e2132289eb5936e8a9d6',
 }
 
 
@@ -162,6 +162,7 @@ def test_public_single_reset(tmp_path: Path):
     assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
     assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
     core, wrapper = render(tmp_path / 'selected', True, core_override=core_text())
+    assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == '8637de6afdf17bbfc21f9e138caba6a4fa1a7ae52e5a578ad7312aff81fe2dcf'
     assert wrapper.read_text().count('.ACCEPTED_HANDSHAKE_OPT_IN (1)') == 1
     assert json.loads((tmp_path / 'selected/config/fixture.json').read_text())['interface'][
         'axi4_capability_profile'] == 'simple32-id4-onebeat-okay-v1'
