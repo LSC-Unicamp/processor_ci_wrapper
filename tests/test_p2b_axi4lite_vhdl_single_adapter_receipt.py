@@ -24,7 +24,8 @@ def _render(tmp_path: Path) -> Path:
         axi4lite_core_feedback=True, axi4lite_single_complete=True)
     generate_wrapper('fixture', instance, 'AXI-Lite', False, str(tmp_path),
                      instance[1], instance[2], is_vhdl=True,
-                     decoupled_write_opt_in=True)
+                     decoupled_write_opt_in=True,
+                     axi4lite_single_alignment_guard=True)
     return tmp_path / 'fixture.vhd'
 
 

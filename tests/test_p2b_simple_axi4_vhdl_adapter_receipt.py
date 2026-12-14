@@ -33,7 +33,8 @@ def _render(tmp_path: Path, dual: bool) -> Path:
            {'simple_axi4_single_complete': True}))
     generate_wrapper('fixture', instance, 'AXI', dual, str(tmp_path),
                      instance[1], instance[2], is_vhdl=True,
-                     accepted_handshake_opt_in=True)
+                     accepted_handshake_opt_in=True,
+                     simple_axi4_single_alignment_guard=not dual)
     return tmp_path / 'fixture.vhd'
 
 

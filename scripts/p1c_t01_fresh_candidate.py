@@ -33,7 +33,9 @@ def preflight(candidate: Path, candidate_sha256: str) -> tuple[tuple, bytes, dic
     if digest(Path(breadth.__file__)) != BREADTH_SHA256:
         raise ValueError('ACT runner source changed')
     for path, expected in (replay.PINS | replay.RESET_SOURCE_PINS).items():
-        if digest(path) != expected:
+        # The old helper name is a compatibility alias after the source move.
+        # Pin the real file while candidate and receipt inputs stay regular-only.
+        if digest(path.resolve(strict=True)) != expected:
             raise ValueError(f'pinned independent reset oracle changed: {path}')
     snapshot = breadth.preflight(BENCH)
     manifest, cases = snapshot[:2]

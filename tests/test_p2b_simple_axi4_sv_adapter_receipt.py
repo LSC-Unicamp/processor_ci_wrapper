@@ -28,10 +28,13 @@ def test_selected_exact_adapter_receipts(tmp_path: Path, dual: bool):
     receipt = admit_named_simple_axi4_sv_adapter(_selected(tmp_path, dual=dual),
                                                  dual=dual)
     assert len(receipt.primary_edges) == 31
-    assert dict(receipt.primary_parameters) == {
+    expected_parameters = {
         'ADDR_WIDTH': '32', 'DATA_WIDTH': '32', 'ID_WIDTH': '4',
         'ACCEPTED_HANDSHAKE_OPT_IN': '1',
     }
+    if not dual:
+        expected_parameters['SINGLE_ALIGNED_ADDR_GUARD'] = '1'
+    assert dict(receipt.primary_parameters) == expected_parameters
     assert ('AXI_AWADDR', 'AXI_AWADDR') in receipt.primary_edges
     assert ('WB_ADDR', 'core_addr') in receipt.primary_edges
     assert ('clk', 'clk_core') in receipt.primary_edges
