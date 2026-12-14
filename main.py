@@ -1033,10 +1033,15 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    axi4lite_named_dual = False
     if decoupled_write_opt_in:
         selected_is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
         selected_interface = (config_data.get('interface') if selected_is_vhdl or
                               'interface_sv' not in config_data else config_data.get('interface_sv'))
+        axi4lite_named_dual = (
+            selected_interface.get('memory_interface') == 'Dual' and
+            selected_interface.get('axi4lite_capability_profile') ==
+            'lite32-serial-okay-cancel-v1')
         if (selected_interface.get('memory_interface') == 'Single' and
                 selected_interface.get('axi4lite_capability_profile') == 'lite32-serial-okay-cancel-v1'):
             from core.axi4lite_selected_observation import observe_selected_axi4lite_single
@@ -1246,6 +1251,7 @@ def build_wrapper(
                 generated_validation_sources=generated_validation_sources,
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
+                **({'axi4lite_named_dual': True} if axi4lite_named_dual else {}),
                 accepted_handshake_opt_in=accepted_handshake_opt_in,
                 ahb_single_opt_in=ahb_single_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
@@ -1338,6 +1344,7 @@ def _build_wrapper(
     generated_validation_sources: set[Path] | None = None,
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
+    axi4lite_named_dual: bool = False,
     accepted_handshake_opt_in: bool = False,
     ahb_single_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
@@ -1683,6 +1690,7 @@ def _build_wrapper(
             generic_overrides=config_data.get('generic_map', {}),
             source_library=config_data.get('work_library'),
             **feedback_options,
+            **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
             ahb_single_selected=ahb_single_opt_in,
             t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
             neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
@@ -1700,6 +1708,7 @@ def _build_wrapper(
             use_adapter=use_adapter,
             strict_mapping=strict_mapping,
             **feedback_options,
+            **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
             ahb_single_selected=ahb_single_opt_in,
         )
         if ahb_single_opt_in:

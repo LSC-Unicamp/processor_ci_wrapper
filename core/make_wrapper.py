@@ -94,6 +94,40 @@ AHB_SINGLE_PORTS = {
 }
 
 
+def _validate_axi4lite_named_dual_complete(ports, mapping, *, vhdl=False,
+                                           clock_widths=None) -> None:
+    """Require the named Dual core to expose only its two adapter endpoints."""
+    channels = {**AXI4LITE_FORWARD_WIDTHS, **AXI4LITE_CORE_FEEDBACK_WIDTHS}
+    expected = {'clk_i': ('input', 1), 'rst_ni': ('input', 1)}
+    for prefix in ('', 'DATA_'):
+        expected.update({prefix + name: ('output' if name in AXI4LITE_FORWARD_WIDTHS
+                                          else 'input', width)
+                         for name, width in channels.items()})
+    if not isinstance(mapping, dict) or set(mapping) != set(expected) - {'clk_i', 'rst_ni'}:
+        raise ValueError('AXI-Lite named Dual requires exactly 38 mapped adapter ports')
+    observed = {}
+    for row in ports:
+        direction, name, width = row[:3]
+        key = name.casefold() if vhdl else name
+        if key in observed:
+            raise ValueError(f'AXI-Lite named Dual has duplicate port {name}')
+        observed[key] = (('input' if direction == 'in' else 'output'
+                          if direction == 'out' else direction), width, row[3] if vhdl else None)
+    canonical = {name.casefold() if vhdl else name: (name, direction, width)
+                 for name, (direction, width) in expected.items()}
+    if set(observed) != set(canonical):
+        raise ValueError('AXI-Lite named Dual requires exactly 40 core endpoints')
+    for key, (name, direction, width) in canonical.items():
+        actual_direction, actual_width, type_str = observed[key]
+        if actual_direction != direction or actual_width != width:
+            raise ValueError(f'AXI-Lite named Dual requires {name} {direction} width {width}')
+        if name in ('clk_i', 'rst_ni'):
+            if vhdl and re.fullmatch('std_logic', type_str.strip(), re.IGNORECASE) is None:
+                raise ValueError(f'AXI-Lite named Dual requires {name} input std_logic')
+            if not vhdl and clock_widths.get(name) != [1]:
+                raise ValueError(f'AXI-Lite named Dual requires resolved one-bit {name}')
+
+
 def _validate_ahb_single_mapping(ports: list[tuple[str, str, int]],
                                  mapping: dict) -> None:
     """Admit the exact selected 32-bit AHB Single core endpoint contract."""
@@ -473,6 +507,7 @@ def generate_instance(
     axi4lite_core_feedback: bool = False,
     axi4_core_feedback: bool = False,
     ahb_single_selected: bool = False,
+    axi4lite_dual_complete: bool = False,
 ):
     """
     Gera uma instância Verilog/SystemVerilog a partir de um `module` (com suporte a parâmetros).
@@ -568,6 +603,7 @@ def generate_instance(
                  (name in AXI4_SV_FORWARD_WIDTHS or
                   (second_memory and name.startswith('DATA_') and
                    name[5:] in AXI4_SV_FORWARD_WIDTHS))) or
+                (axi4lite_dual_complete and name in ('clk_i', 'rst_ni')) or
                 (axi4lite_core_feedback and
                  (name in AXI4LITE_FORWARD_WIDTHS or
                   (second_memory and name.startswith('DATA_') and
@@ -580,6 +616,12 @@ def generate_instance(
             selected_declaration_widths.setdefault(name, []).append(
                 width if resolved_width else None)
         ports.append((current_dir, name, width))
+
+    if axi4lite_dual_complete:
+        if not (axi4lite_core_feedback and second_memory and use_adapter):
+            raise ValueError('AXI-Lite named Dual requires selected adapter Dual')
+        _validate_axi4lite_named_dual_complete(
+            ports, mapping, clock_widths=selected_declaration_widths)
 
     # The selected SV AXI-Lite opt-in needs each adapter's outputs
     # connected to Processor inputs. Require the exact authored wire names so
@@ -920,6 +962,7 @@ def generate_instance_vhdl(
     neorv32_record_binding_opt_in: bool = False,
     axi4_core_feedback: bool = False,
     ahb_single_selected: bool = False,
+    axi4lite_dual_complete: bool = False,
 ):
     """
     Generates a VHDL core instantiation from an entity declaration.
@@ -1059,6 +1102,11 @@ def generate_instance_vhdl(
         if not use_adapter or second_memory:
             raise ValueError('AHB selected binding requires adapter Single')
         _validate_ahb_single_vhdl(ports, mapping)
+
+    if axi4lite_dual_complete:
+        if not (axi4lite_core_feedback and second_memory and use_adapter):
+            raise ValueError('AXI-Lite named Dual requires selected adapter Dual')
+        _validate_axi4lite_named_dual_complete(ports, mapping, vhdl=True)
 
     if axi4lite_core_feedback and axi4_core_feedback:
         raise ValueError('Select only one AXI feedback profile')
