@@ -1067,6 +1067,7 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    simple_axi4_named_single = False
     simple_axi4_named_dual = False
     if accepted_handshake_opt_in:
         simple_is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
@@ -1074,6 +1075,10 @@ def build_wrapper(
                             'interface_sv' not in config_data else config_data.get('interface_sv'))
         simple_axi4_named_dual = (
             simple_interface.get('memory_interface') == 'Dual' and
+            simple_interface.get('axi4_capability_profile') ==
+            'simple32-id4-onebeat-okay-v1')
+        simple_axi4_named_single = (
+            simple_interface.get('memory_interface') == 'Single' and
             simple_interface.get('axi4_capability_profile') ==
             'simple32-id4-onebeat-okay-v1')
         if simple_interface.get('memory_interface') == 'Single':
@@ -1263,6 +1268,7 @@ def build_wrapper(
                 **({'axi4lite_named_single': True} if axi4lite_named_single else {}),
                 **({'axi4lite_named_dual': True} if axi4lite_named_dual else {}),
                 accepted_handshake_opt_in=accepted_handshake_opt_in,
+                **({'simple_axi4_named_single': True} if simple_axi4_named_single else {}),
                 **({'simple_axi4_named_dual': True} if simple_axi4_named_dual else {}),
                 ahb_single_opt_in=ahb_single_opt_in,
                 t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
@@ -1358,6 +1364,7 @@ def _build_wrapper(
     axi4lite_named_single: bool = False,
     axi4lite_named_dual: bool = False,
     accepted_handshake_opt_in: bool = False,
+    simple_axi4_named_single: bool = False,
     simple_axi4_named_dual: bool = False,
     ahb_single_opt_in: bool = False,
     t02x_readonly_instruction_opt_in: bool = False,
@@ -1706,6 +1713,7 @@ def _build_wrapper(
             **({'axi4lite_single_complete': True} if axi4lite_named_single else {}),
             **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
             **({'simple_axi4_dual_complete': True} if simple_axi4_named_dual else {}),
+            **({'simple_axi4_single_complete': True} if simple_axi4_named_single else {}),
             ahb_single_selected=ahb_single_opt_in,
             t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
             neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
@@ -1726,6 +1734,7 @@ def _build_wrapper(
             **({'axi4lite_single_complete': True} if axi4lite_named_single else {}),
             **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
             **({'simple_axi4_dual_complete': True} if simple_axi4_named_dual else {}),
+            **({'simple_axi4_single_complete': True} if simple_axi4_named_single else {}),
             ahb_single_selected=ahb_single_opt_in,
         )
         if ahb_single_opt_in:

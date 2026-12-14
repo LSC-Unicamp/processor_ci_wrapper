@@ -94,6 +94,40 @@ AHB_SINGLE_PORTS = {
 }
 
 
+def _validate_simple_axi4_named_single_complete(ports, mapping, *, vhdl=False,
+                                                 clock_widths=None) -> None:
+    """Require the named Single core to expose only its adapter endpoints."""
+    channels = {**AXI4_SV_FORWARD_WIDTHS, **AXI4_CORE_FEEDBACK_WIDTHS}
+    expected = {'clk_i': ('input', 1), 'rst_ni': ('input', 1)}
+    expected.update({name: ('output' if name in AXI4_SV_FORWARD_WIDTHS
+                             else 'input', width)
+                     for name, width in channels.items()})
+    if (len(channels) != 21 or not isinstance(mapping, dict) or
+            set(mapping) != set(channels)):
+        raise ValueError('simple AXI4 named Single requires exactly 21 mapped adapter ports')
+    observed = {}
+    for row in ports:
+        direction, name, width = row[:3]
+        key = name.casefold() if vhdl else name
+        if key in observed:
+            raise ValueError(f'simple AXI4 named Single has duplicate port {name}')
+        observed[key] = (('input' if direction == 'in' else 'output'
+                          if direction == 'out' else direction), width, row[3] if vhdl else None)
+    canonical = {name.casefold() if vhdl else name: (name, direction, width)
+                 for name, (direction, width) in expected.items()}
+    if set(observed) != set(canonical):
+        raise ValueError('simple AXI4 named Single requires exactly 23 core endpoints')
+    for key, (name, direction, width) in canonical.items():
+        actual_direction, actual_width, type_str = observed[key]
+        if actual_direction != direction or actual_width != width:
+            raise ValueError(f'simple AXI4 named Single requires {name} {direction} width {width}')
+        if name in ('clk_i', 'rst_ni'):
+            if vhdl and re.fullmatch('std_logic', type_str.strip(), re.IGNORECASE) is None:
+                raise ValueError(f'simple AXI4 named Single requires {name} input std_logic')
+            if not vhdl and clock_widths.get(name) != [1]:
+                raise ValueError(f'simple AXI4 named Single requires resolved one-bit {name}')
+
+
 def _validate_named_dual_complete(ports, mapping, *, vhdl=False,
                                            clock_widths=None, forward_widths=None,
                                            feedback_widths=None, label='AXI-Lite') -> None:
@@ -547,6 +581,7 @@ def generate_instance(
     ahb_single_selected: bool = False,
     axi4lite_single_complete: bool = False,
     axi4lite_dual_complete: bool = False,
+    simple_axi4_single_complete: bool = False,
     simple_axi4_dual_complete: bool = False,
 ):
     """
@@ -643,7 +678,8 @@ def generate_instance(
                  (name in AXI4_SV_FORWARD_WIDTHS or
                   (second_memory and name.startswith('DATA_') and
                    name[5:] in AXI4_SV_FORWARD_WIDTHS))) or
-                ((axi4lite_single_complete or axi4lite_dual_complete or simple_axi4_dual_complete) and
+                ((axi4lite_single_complete or axi4lite_dual_complete or
+                  simple_axi4_single_complete or simple_axi4_dual_complete) and
                  name in ('clk_i', 'rst_ni')) or
                 (axi4lite_core_feedback and
                  (name in AXI4LITE_FORWARD_WIDTHS or
@@ -667,6 +703,11 @@ def generate_instance(
         if not (axi4lite_core_feedback and second_memory and use_adapter):
             raise ValueError('AXI-Lite named Dual requires selected adapter Dual')
         _validate_named_dual_complete(
+            ports, mapping, clock_widths=selected_declaration_widths)
+    if simple_axi4_single_complete:
+        if not (axi4_core_feedback and not second_memory and use_adapter):
+            raise ValueError('simple AXI4 named Single requires selected adapter Single')
+        _validate_simple_axi4_named_single_complete(
             ports, mapping, clock_widths=selected_declaration_widths)
     if simple_axi4_dual_complete:
         if not (axi4_core_feedback and second_memory and use_adapter):
@@ -1033,6 +1074,7 @@ def generate_instance_vhdl(
     ahb_single_selected: bool = False,
     axi4lite_single_complete: bool = False,
     axi4lite_dual_complete: bool = False,
+    simple_axi4_single_complete: bool = False,
     simple_axi4_dual_complete: bool = False,
 ):
     """
@@ -1182,6 +1224,10 @@ def generate_instance_vhdl(
         if not (axi4lite_core_feedback and second_memory and use_adapter):
             raise ValueError('AXI-Lite named Dual requires selected adapter Dual')
         _validate_named_dual_complete(ports, mapping, vhdl=True)
+    if simple_axi4_single_complete:
+        if not (axi4_core_feedback and not second_memory and use_adapter):
+            raise ValueError('simple AXI4 named Single requires selected adapter Single')
+        _validate_simple_axi4_named_single_complete(ports, mapping, vhdl=True)
     if simple_axi4_dual_complete:
         if not (axi4_core_feedback and second_memory and use_adapter):
             raise ValueError('simple AXI4 named Dual requires selected adapter Dual')
