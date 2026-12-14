@@ -97,7 +97,7 @@ def test_explicit_backing_returns_pinned_machine_profile_only(tmp_path, monkeypa
         assert profile['system_endianness'] == 'unknown'
         assert profile['memory_clock_edge'] == 'rising'
         assert profile['wrapper_reset_wire'] == 'rst_n'
-        assert profile['memory_reset'] == 'none'
+        assert profile['memory_reset'] == 'unknown'
         assert profile['startup_sequence'] == 'unknown'
         assert len(profile['harness_source_sha256']) == 2
 
@@ -122,6 +122,10 @@ def test_explicit_backing_returns_pinned_machine_profile_only(tmp_path, monkeypa
     assert frozen.write_mask == 'byte_select'
     assert frozen.cpu_physical_backing == 'unknown'
     assert frozen.memory_reset == 'none'
+    bundled = hdl_process._validation_harness_machine_profile(
+        'dual_separate', is_vhdl=False, vhdl_memory_byte_select=False,
+        sv_dual_bundled_sink_contract=True)
+    assert bundled.memory_reset == 'active_low_pending_cancel'
     try:
         frozen.cpu_physical_backing = 'dual_separate'
     except FrozenInstanceError:
@@ -161,6 +165,27 @@ def test_explicit_backing_rejects_harness_source_drift_before_build(tmp_path, mo
         else:
             raise AssertionError(f'harness control flag admitted: {flag}')
         assert not blocked.exists()
+
+
+def test_explicit_backing_rejects_high_instruction_memory_injection(tmp_path):
+    original = SINGLE.read_text()
+    marker = '    input  logic        core_ack\n);'
+    assert original.count(marker) == 1
+    wrapper = tmp_path / 'high_memory.sv'
+    wrapper.write_text(original.replace(
+        marker, '    input  logic        core_ack,\n'
+                '    input logic [31:0] core_data_in_hi\n);', 1))
+    assert hdl_process._HIGH_INSTRUCTION_MEMORY_PORT.search(wrapper.read_text())
+    build = tmp_path / 'must_not_build'
+    try:
+        hdl_process.validate_wrapper_simulation(
+            'fixture', [], [], wrapper_path=wrapper, build_dir=build,
+            validation_backing='single_shared')
+    except ValueError as error:
+        assert 'validation backing cannot admit extra HighInstructionMemory' in str(error)
+    else:
+        raise AssertionError('third harness memory admitted as single_shared')
+    assert not build.exists()
 
 
 def test_real_same_address_shared_vs_separate_harness_control(tmp_path):

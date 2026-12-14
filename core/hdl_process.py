@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 
 EXPECTED_SIGNATURE = (0x3C, 0x5)
+_HIGH_INSTRUCTION_MEMORY_PORT = re.compile(
+    r'\binput\s+(?:logic\s+)?\[31:0\]\s+core_data_in_hi\b')
 
 _VALIDATION_HARNESS_SHA256 = {
     'sv': (
@@ -95,7 +97,7 @@ def _validation_harness_machine_profile(
         memory_clock_edge='rising',
         wrapper_reset_wire='rst_n',
         memory_reset=('active_low_pending_cancel' if sv_dual_bundled_sink_contract
-                      else 'none'),
+                      else 'none' if is_vhdl else 'unknown'),
         startup_sequence='unknown',
         harness_source_sha256=sources,
     )
@@ -931,6 +933,9 @@ def validate_wrapper_simulation(
             _require_vhdl_validation_backing_roles(selected_wrapper, dual)
         else:
             _require_sv_validation_backing_roles(selected_wrapper, dual)
+            if _HIGH_INSTRUCTION_MEMORY_PORT.search(
+                    selected_wrapper.read_text(encoding='utf-8', errors='ignore')):
+                raise ValueError('validation backing cannot admit extra HighInstructionMemory')
         machine_profile = _validation_harness_machine_profile(
             validation_backing, is_vhdl=is_vhdl,
             vhdl_memory_byte_select=vhdl_memory_byte_select,
@@ -1508,7 +1513,7 @@ def validate_wrapper_simulation(
         )
 
     wrapper_text = wrapper.read_text(encoding='utf-8', errors='ignore')
-    if re.search(r'\binput\s+(?:logic\s+)?\[31:0\]\s+core_data_in_hi\b', wrapper_text):
+    if _HIGH_INSTRUCTION_MEMORY_PORT.search(wrapper_text):
         verification_text = verification_text.replace(
             'logic [31:0] core_data_in;  // Dados de saída (para leitura)',
             'logic [31:0] core_data_in;  // Dados de saída (para leitura)\n'
