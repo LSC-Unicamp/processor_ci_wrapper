@@ -1,4 +1,4 @@
-"""Exact rendered adapter binding for named AXI4-Lite SV Single."""
+"""Exact rendered adapter bindings for named AXI4-Lite SV profiles."""
 
 from __future__ import annotations
 
@@ -33,6 +33,8 @@ class Axi4LiteSvAdapterReceipt:
     wrapper_sha256: str
     parameters: tuple[tuple[str, str], ...]
     port_edges: tuple[tuple[str, str], ...]
+    data_parameters: tuple[tuple[str, str], ...] = ()
+    data_port_edges: tuple[tuple[str, str], ...] = ()
 
 
 def _associations(lines: str) -> dict[str, str]:
@@ -51,20 +53,12 @@ def _associations(lines: str) -> dict[str, str]:
     return result
 
 
-def admit_named_axi4lite_sv_single_adapter(path: Path) -> Axi4LiteSvAdapterReceipt:
-    """Compare the complete selected adapter instance before validation."""
-    source = Path(path)
-    if source.is_symlink() or not source.is_file():
-        raise ValueError('Selected AXI4-Lite SV wrapper is not a regular file')
-    raw = source.read_bytes()
-    text = raw.decode('utf-8')
-    if re.search(r'\bu_data_AXI4Lite_to_Wishbone\s*\(', text):
-        raise ValueError('Selected AXI4-Lite SV Single has a data adapter')
+def _instance(text: str, name: str) -> tuple[dict[str, str], dict[str, str]]:
     headers = list(re.finditer(
-        r'\bAXI4Lite_to_Wishbone\s*#\s*\((.*?)\)\s*u_AXI4Lite_to_Wishbone\s*\(',
+        rf'\bAXI4Lite_to_Wishbone\s*#\s*\(([^;]*?)\)\s*{name}\s*\(',
         text, re.DOTALL))
     if len(headers) != 1:
-        raise ValueError('Selected AXI4-Lite SV core adapter is missing or duplicated')
+        raise ValueError(f'Selected AXI4-Lite SV {name} is missing or duplicated')
     parameters = _associations(headers[0][1])
     if parameters != _PARAMETERS:
         raise ValueError('Selected AXI4-Lite SV adapter parameters differ')
@@ -72,14 +66,59 @@ def admit_named_axi4lite_sv_single_adapter(path: Path) -> Axi4LiteSvAdapterRecei
     ending = re.search(r'(?m)^\s*\);\s*$', tail)
     if ending is None:
         raise ValueError('Selected AXI4-Lite SV adapter port map is unterminated')
-    ports = _associations(tail[:ending.start()])
-    expected = {
+    return parameters, _associations(tail[:ending.start()])
+
+
+def admit_named_axi4lite_sv_adapter(
+    path: Path, *, dual: bool = False,
+) -> Axi4LiteSvAdapterReceipt:
+    """Compare complete selected adapter instances before validation."""
+    source = Path(path)
+    if source.is_symlink() or not source.is_file():
+        raise ValueError('Selected AXI4-Lite SV wrapper is not a regular file')
+    raw = source.read_bytes()
+    text = raw.decode('utf-8')
+    instances = re.findall(
+        r'\bAXI4Lite_to_Wishbone\s*#\s*\([^;]*?\)\s*(\w+)\s*\(',
+        text, re.DOTALL)
+    expected_names = ['u_AXI4Lite_to_Wishbone']
+    if dual:
+        expected_names.append('u_data_AXI4Lite_to_Wishbone')
+    if sorted(instances) != sorted(expected_names):
+        raise ValueError('Selected AXI4-Lite SV adapter instance set differs')
+    for name in expected_names:
+        if len(re.findall(rf'\b{name}\s*\(', text)) != 1:
+            raise ValueError('Selected AXI4-Lite SV adapter instance set differs')
+    if not dual and re.search(r'\bu_data_AXI4Lite_to_Wishbone\s*\(', text):
+        raise ValueError('Selected AXI4-Lite SV Single has a data adapter')
+    parameters, ports = _instance(text, expected_names[0])
+    expected_core = {
         'ACLK': 'clk_core', 'ARESETN': '~rst_core',
-        **{name: name for name in _CHANNELS}, **_WB,
+        **{name: name for name in _CHANNELS},
+        **{**_WB, 'wb_err_i': 'core_err' if dual else '0'},
     }
-    if ports != expected:
+    if ports != expected_core:
         raise ValueError('Selected AXI4-Lite SV adapter port edges differ')
+    data_parameters: dict[str, str] = {}
+    data_ports: dict[str, str] = {}
+    if dual:
+        data_parameters, data_ports = _instance(text, expected_names[1])
+        expected_data = {
+            'ACLK': 'clk_core', 'ARESETN': '~rst_core',
+            **{name: f'DATA_{name}' for name in _CHANNELS},
+            **{name: value.replace('core_', 'data_mem_')
+               for name, value in _WB.items() if name != 'wb_err_i'},
+            'wb_err_i': 'data_mem_err',
+        }
+        if data_ports != expected_data:
+            raise ValueError('Selected AXI4-Lite SV data adapter port edges differ')
     return Axi4LiteSvAdapterReceipt(
         hashlib.sha256(raw).hexdigest(), tuple(sorted(parameters.items())),
         tuple(sorted(ports.items())),
+        tuple(sorted(data_parameters.items())), tuple(sorted(data_ports.items())),
     )
+
+
+def admit_named_axi4lite_sv_single_adapter(path: Path) -> Axi4LiteSvAdapterReceipt:
+    """Preserve the selected Single receipt API."""
+    return admit_named_axi4lite_sv_adapter(path)

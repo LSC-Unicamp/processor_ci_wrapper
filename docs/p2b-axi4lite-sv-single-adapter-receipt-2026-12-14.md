@@ -26,8 +26,32 @@ omitted/false/unprofiled bypass. The selected top observer and staged
 validation were mocked; no HDL compiler, simulator, model, or broad suite
 ran. Python syntax and staged diff checks were used for the source change.
 
-This receipt proves only the selected generated port associations. It does
-not prove adapter state or protocol timing. VHDL Single and both AXI4-Lite
-Dual and simple AXI4 Single/Dual adapter channel maps still require their
-own finite rendered admission. P2-B and parent M2 remain Open; the frozen
-checklist and ledger are unchanged.
+## Named SV Dual extension
+
+At the accepted Single receipt `0ec23c5`, the named true Dual route had a
+selected-top, complete Processor endpoint, and scalar receipt, but no
+post-render adapter port-map receipt. This extension requires exactly one
+primary and one data `AXI4Lite_to_Wishbone` instance. It compares each
+instance's three exact parameters, clock and active-low reset, nineteen
+channel edges, and nine Wishbone edges. The primary AXI channels remain on
+unprefixed nets, while the data adapter uses `DATA_` nets. The Wishbone
+edges remain on their distinct `core_` and `data_mem_` nets, including
+`core_err` and `data_mem_err`. Both selected adapters receive `clk_core`
+and `~rst_core`; the data adapter may not retain the compatibility
+`DATA_ACLK` or `DATA_ARESETN` expressions. The receipt stores the generated
+wrapper hash and separate ordered maps for both instances. Missing,
+duplicate, extra, malformed, or swapped edges reject before validation.
+
+Risk is medium because the named Dual generated route now fails closed on
+its rendered wiring. The focused pure module passes eleven cases after a
+parameter-block parsing correction. Controls cover selected Single and
+Dual, same-width primary/data and data AWADDR/WDATA swaps, missing and
+duplicate data instances, and omitted/false/unprofiled bypass for both
+memory profiles. The selected top observation and validator were mocked;
+no HDL compiler, simulator, model, or broad suite ran. Syntax and scoped
+diff checks completed.
+
+These receipts prove generated adapter associations only. They do not prove
+adapter state, protocol timing, or physical storage. VHDL AXI4-Lite and
+simple AXI4 adapter channel maps remain separate work. P2-B and parent M2
+remain Open; the frozen checklist and ledger are unchanged.
