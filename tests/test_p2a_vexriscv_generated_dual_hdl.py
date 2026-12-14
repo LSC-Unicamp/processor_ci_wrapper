@@ -65,6 +65,11 @@ def _bench() -> str:
     assert text.count('processorci_top dut (') == 1
     assert 'VexRiscv cpu (' not in text
     assert 'vexriscv_wb_word30_endpoint #(' not in text
+    assert text.count('  initial begin\n') == 1
+    assert text.count('        $finish;\n') == 1
+    text = text.replace('  initial begin\n', '  initial begin : run_test\n', 1)
+    text = text.replace('        $finish;\n',
+                        '        $finish;\n        disable run_test;\n', 1)
     return text.replace('cpu.lastStage', 'dut.Processor.lastStage')
 
 

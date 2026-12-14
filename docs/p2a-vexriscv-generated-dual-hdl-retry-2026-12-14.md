@@ -1,0 +1,17 @@
+# Fixed generated Vex Dual HDL retry
+
+Foundation: accepted Wrapper `41a1e28`. The [first attempt](p2a-vexriscv-generated-dual-hdl-attempt-2026-12-14.md) and its raw diagnostic remain unchanged. This ticket tried only the testbench fallthrough correction: `_bench()` names the initial block `run_test` and executes `disable run_test` after the pass marker and `$finish`. The existing fail-closed `%Fatal` output assertion remained active. No renderer, endpoint, original core, template or frozen gate file changed.
+
+All exact source pins in the focused test passed before the compile: Vex config `0b93b78d9e513a3dc690a4b1ab4616cf1e240725966b4d42f13a3f72b9c05ce6`, original source `465818cbe2ff15dce9fc73f1508b9513eb5eefdaa8700ed75757ca7001167b8f` at checkout `2130484fe93c04edc0f17a4991108fdef9db89b3`, saved observation `7b4ce264ffa7273e4cf5e9b69d9499a289cdb3dc6d6eb8f09e262c7e99599884`, corrected endpoint `d9fab606790b222f9716f1dfbf431799cfeebe604292a9c2715199f986c01a12`, renderer `6b429630353e42ed56c64f81a486113bd2b1d96937c06c9fbcfdd0a4bebd5051`, and prior independent-sink fixture `17dda5fc88640389ac4851c9d0fc051e38481d4e9472fefb85788548e4d2e689`. The selected wrapper's complete association receipt passed. `/usr/bin/verilator` stayed pinned to `d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9`.
+
+Preflight found `MemAvailable=14,595,168 KiB` and `/tmp` free `6,584,504,320` bytes, above the 12 GiB and 4 GiB launch gates. The one focused command was:
+
+```text
+python -m pytest -q tests/test_p2a_vexriscv_generated_dual_hdl.py::test_pinned_generated_vexriscv_instruction_burst --basetemp=/tmp/wrapper-p2a-vex-generated-retry-run-41a1e28/pytest
+```
+
+That command made one `/usr/bin/verilator --binary --timing -j 1 -Wno-fatal --top-module tb --Mdir /tmp/wrapper-p2a-vex-generated-retry-run-41a1e28/pytest/test_pinned_generated_vexriscv0/obj` compile with, in order, the generated `tb.sv`, generated `processorci_top.sv`, original Vex source and corrected endpoint; then it ran `Vtb` once. The wrapper bytes retained SHA-256 `af1499bc47f9de177a48ba4a9c47745db7d82923ae5cee4152602a5838547a22`; the new bench SHA-256 was `ac5cda092a937a690498a5e9b53ff04deefa32c02cd71aae23ed6d17c675f32b`. The compile succeeded. GNU Time measured 6.69 seconds wall and 399,048 KiB peak process RSS; the run root occupied 1,568,285 bytes. Exact argv and raw compile/run outputs remain under `/tmp/wrapper-p2a-vex-generated-retry-run-41a1e28/pytest/test_pinned_generated_vexriscv0/`.
+
+The simulator again printed `VEX_CACHE_LINE_PASS i_req=8 i_sink_ack=8 cpu_ack=8 execute=1 d_req=0 d_ack=0`, then printed `%Fatal: tb.sv:171: cache-line/execute incomplete within 500 cycles; i_req=8 i_ack=8 cpu_ack=8 execute=1 d_req=0`. The raw `run.stdout` SHA-256 is `1e143b78883b856d2437977a569d72cc164b6999ac5088ca33d9613232deb6cb`. The fail-closed Python assertion rejected this output, so focused pytest finished **1 failed**. The named-block disable did not prevent this simulator's fallthrough; no additional compile or run was attempted.
+
+The first mismatch remains testbench control flow after a printed pass marker, with no observed bus mismatch in this finite run. A separately authorized correction can guard the post-loop watchdog on the absence of the pass condition, rather than relying on `$finish` or `disable` to stop control flow. Generated-wrapper HDL qualification, data traffic, public selection and P2-A closure remain unproved.
