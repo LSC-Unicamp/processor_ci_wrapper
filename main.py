@@ -1033,6 +1033,7 @@ def build_wrapper(
         not (typed_route or vhdl_overlay is not None or sv_overlay is not None
              or f03x_checked_binding),
     )
+    axi4lite_named_single = False
     axi4lite_named_dual = False
     if decoupled_write_opt_in:
         selected_is_vhdl = _strict_preflight_output_is_vhdl(config_data, override_hdl_type)
@@ -1042,8 +1043,11 @@ def build_wrapper(
             selected_interface.get('memory_interface') == 'Dual' and
             selected_interface.get('axi4lite_capability_profile') ==
             'lite32-serial-okay-cancel-v1')
-        if (selected_interface.get('memory_interface') == 'Single' and
-                selected_interface.get('axi4lite_capability_profile') == 'lite32-serial-okay-cancel-v1'):
+        axi4lite_named_single = (
+            selected_interface.get('memory_interface') == 'Single' and
+            selected_interface.get('axi4lite_capability_profile') ==
+            'lite32-serial-okay-cancel-v1')
+        if axi4lite_named_single:
             from core.axi4lite_selected_observation import observe_selected_axi4lite_single
             axi4lite_admission = observe_selected_axi4lite_single(
                 config_data, Path(processor_path), is_vhdl=selected_is_vhdl)
@@ -1256,6 +1260,7 @@ def build_wrapper(
                 generated_validation_sources=generated_validation_sources,
                 candidate_validation_hashes=candidate_validation_hashes,
                 decoupled_write_opt_in=decoupled_write_opt_in,
+                **({'axi4lite_named_single': True} if axi4lite_named_single else {}),
                 **({'axi4lite_named_dual': True} if axi4lite_named_dual else {}),
                 accepted_handshake_opt_in=accepted_handshake_opt_in,
                 **({'simple_axi4_named_dual': True} if simple_axi4_named_dual else {}),
@@ -1350,6 +1355,7 @@ def _build_wrapper(
     generated_validation_sources: set[Path] | None = None,
     candidate_validation_hashes: dict[Path, str] | None = None,
     decoupled_write_opt_in: bool = False,
+    axi4lite_named_single: bool = False,
     axi4lite_named_dual: bool = False,
     accepted_handshake_opt_in: bool = False,
     simple_axi4_named_dual: bool = False,
@@ -1697,6 +1703,7 @@ def _build_wrapper(
             generic_overrides=config_data.get('generic_map', {}),
             source_library=config_data.get('work_library'),
             **feedback_options,
+            **({'axi4lite_single_complete': True} if axi4lite_named_single else {}),
             **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
             **({'simple_axi4_dual_complete': True} if simple_axi4_named_dual else {}),
             ahb_single_selected=ahb_single_opt_in,
@@ -1716,6 +1723,7 @@ def _build_wrapper(
             use_adapter=use_adapter,
             strict_mapping=strict_mapping,
             **feedback_options,
+            **({'axi4lite_single_complete': True} if axi4lite_named_single else {}),
             **({'axi4lite_dual_complete': True} if axi4lite_named_dual else {}),
             **({'simple_axi4_dual_complete': True} if simple_axi4_named_dual else {}),
             ahb_single_selected=ahb_single_opt_in,
