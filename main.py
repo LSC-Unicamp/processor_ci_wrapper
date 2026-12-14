@@ -1718,6 +1718,10 @@ def _build_wrapper(
             t02x_readonly_instruction_opt_in=t02x_readonly_instruction_opt_in,
             neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
         )
+        if (axi4lite_named_single or axi4lite_named_dual or
+                simple_axi4_named_single or simple_axi4_named_dual):
+            from core.axi_vhdl_scalar_operations import admit_selected_vhdl_axi_scalars
+            admit_selected_vhdl_axi_scalars(instance)
     else:
         feedback_options = ({'axi4lite_core_feedback': True}
                             if decoupled_write_opt_in else
