@@ -1,11 +1,14 @@
 # Phase 2 finite-profile closure decision — 2026-12-14
 
-**Decision: P2-A, P2-B, P2-C and Wrapper Phase 2 are closed for the two
-declared public profiles below.** This is a finite support decision against
+**Decision: P2-A, P2-B and P2-C have a complete certified intersection for the
+two declared public profiles below. Parent Wrapper Phase 2 remains open.**
+This is a finite support decision against
 the unchanged three acceptance clauses of each gate in the
 [fixed ledger](active-phase0-1-2-4-freeze-ledger.md). The
 [frozen checklist](project-progress-checklist.md), gate IDs and denominator
 are unchanged. Parent M2 and Phase 4 retain their separate open contracts.
+AHB and AXI Single selections with accepted P2-A/P2-B evidence still need
+P2-C validated public promotion before parent Phase 2 can close.
 
 | Certified public profile | Exact boundary |
 | --- | --- |
@@ -35,13 +38,24 @@ Aquila's native ports cannot supply that missing AXI source association.
 Their current generation commands remain callable for compatibility and
 retain the existing bounded mapping/adapter receipts. Neither those commands
 nor `--require-selected-p2b-binding` assert an instruction-only primary
-origin or Phase 2 certification. The same compatibility rule applies to
-unprofiled AXI4-Lite, legacy/model-generated, omitted-validation, VHDL and
-other routes without the exact complete P2-A/B/C evidence above. Their
-historical observations are preserved; no unsupported route is counted as a
-passing certified profile. A later support expansion requires its own
-source-attributed roles, checked generated binding and staged reproducible
-validation before changing this decision.
+origin or Phase 2 certification. Unprofiled AXI4-Lite and legacy/model
+generation remain compatibility paths; omitted validation cannot earn a
+P2-C claim.
+
+| Remaining public family | Accepted Phase 2 evidence | Parent closure gap |
+| --- | --- | --- |
+| AHB-Lite Single, SV/VHDL | Exact selected-top observation and checked generated Processor/adapter binding. | No matching two-job staged public validation and known-good failure preservation for the selected generated wrapper. Selected adapter timing is separately bounded under P4. |
+| AHB-Lite Dual | No admitted selected Dual capability profile. | Unsupported until a real or declared synthetic top, source roles and generated binding are specified. |
+| AXI4-Lite Single, SV/VHDL | Exact named selected-top observation and complete typed rendered Processor/adapter receipts. | No corresponding P2-C validated public repeat. The unprofiled opt-in route cannot borrow the named receipts. |
+| Simple AXI4 Single, SV/VHDL | Exact named selected-top observation and complete typed rendered Processor/adapter receipts. | No corresponding P2-C validated public repeat. This selected adapter subset omits full AXI4 burst/LAST semantics. |
+| Named AXI4-Lite and simple AXI4 Dual, SV/VHDL | Exact synthetic 40/44-port observation and complete P2-B rendered mapping receipts. | Unsupported for certification by the explicit source-role decision above; no matching real selected CPU or P2-C repeat. |
+
+The Single selections are **open candidates**, not demoted compatibility
+routes. Their accepted P2-A/P2-B evidence remains valid. The smallest next
+closure work is a bounded staged validation and reproducibility/failure
+preservation pair for each declared supported Single family, in both
+languages if both are retained in the certified support set. Stateful
+protocol qualification remains under P4.
 
 The public Vex CLI with all options in the table produced the same candidate
 SHA-256 as the two validated API jobs in a separate output root. That hash
