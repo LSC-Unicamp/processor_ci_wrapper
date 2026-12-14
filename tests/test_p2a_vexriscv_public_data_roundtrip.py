@@ -176,6 +176,31 @@ def _bench() -> str:
   end
 endmodule
 """
+    trace = """  // First sink ACK and twenty following pre-edge CPU/endpoint samples.
+  int trace_cycle = 0;
+  int first_data_ack_cycle = -1;
+  always @(posedge clk) if (!reset) begin
+    trace_cycle++;
+    if (first_data_ack_cycle < 0 && data_mem_ack)
+      first_data_ack_cycle = trace_cycle;
+    if (first_data_ack_cycle >= 0 &&
+        trace_cycle <= first_data_ack_cycle + 20)
+      $display("DATA_TRACE cycle=%0d since_ack=%0d cpu_cyc=%b cpu_stb=%b cpu_we=%b cpu_adr=%h cpu_cti=%b io_rvalid=%b cache_valid=%b dbus_ready=%b ep_state=%0d sink_req=%0d sink_ack=%b sink_acks=%0d pc=%h retire=%b inst=%h",
+               trace_cycle, trace_cycle - first_data_ack_cycle,
+               dBusWishbone_CYC, dBusWishbone_STB, dBusWishbone_WE,
+               dBusWishbone_ADR, dBusWishbone_CTI,
+               dut.Processor.io_mem_cmd_rValid,
+               dut.Processor.dataCache_1_io_mem_cmd_valid,
+               dut.Processor.dBus_cmd_ready, dut.data_endpoint.state,
+               d_sink_requests, data_mem_ack, d_sink_responses,
+               dut.Processor.lastStagePc,
+               dut.Processor.lastStageIsFiring,
+               dut.Processor.lastStageInstruction);
+  end
+
+"""
+    text = _replace_once(text, '  initial begin\n', trace + '  initial begin\n')
+    assert text.count('DATA_TRACE cycle=') == 1
     assert text.count('if (!completed ||') == 1
     assert text.count('$finish;') == 1
     assert text.index('if (!completed ||') < text.index('VEX_PUBLIC_DATA_PASS')
