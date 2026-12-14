@@ -10,22 +10,23 @@ from test_p1a_ahb_public_profile import VHDL_CORE, render
 
 ROOT=Path(__file__).resolve().parents[1]
 PINS={
- 'main.py':'31693195c9c1c6b770027906db6bfe8935d16d17cf0700ce62dd008bdce3d10e',
- 'core/make_wrapper.py':'67009a01af54ca8f6e7e22699e2bf37a18d2bc711dae1e51b6a3eec007a57f81',
+ 'main.py':'07c94089fb7265aa1cb9e2ddd1ca383493887eff501fbcc252b9fa11c4404c0a',
+ 'core/make_wrapper.py':'d9d42fc964da7a97a8d2eb7dbd3288bb53e1f7716ca8b1acddd0c26201adcf7b',
  'core/bus_defines.py':'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
- 'internal/ahblite_to_wishbone.vhd':'354213014882a0ccd4e062ef35e980a6db62b6e257eb10176914b2f04f90bebb',
+ 'internal/ahblite_to_wishbone.vhd':'7b29b14b49fea7906d8c9b6b1e367079c6f8462b17df480bd909931d215080ba',
  'templates/wrapper_vhdl.j2':'178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3',
- 'tests/test_p1a_ahb_public_profile.py':'83da73d635c927a8199420b0909bbf89f58d8e45eed808f067e35203bc11a983',
+ 'tests/test_p1a_ahb_public_profile.py':'998a179f01925428d9181712d1c62d99652a62bc2cca888bf7d18a2eb7ceeb73',
 }
 CORE=VHDL_CORE.replace('architecture rtl of fixture_core is begin', '''architecture rtl of fixture_core is
  signal armed, epoch, sent, saw_wait, completed : std_logic := '0';
  signal delay_count : natural := 0;
 begin
- process(clk_i,rst_ni) begin
-   if rst_ni='0' then
+ process(clk_i) begin
+   if rising_edge(clk_i) then
+    if rst_ni='0' then
      if armed='1' then epoch<='1'; end if;
      sent<='0';saw_wait<='0';completed<='0';delay_count<=0;
-   elsif rising_edge(clk_i) then
+    else
      armed<='1';
      if epoch='1' and delay_count<4 then delay_count<=delay_count+1; end if;
      if sent='0' and HTRANS="10" and HREADY='1' then sent<='1'; end if;
@@ -35,6 +36,7 @@ begin
        completed<='1';
        report "AHB_PUBLIC_VHDL_FRESH_WRITE_COMPLETE" severity note;
      end if;
+    end if;
    end if;
  end process;''').replace('HADDR <= x"00001040"; HTRANS <= "10" when rst_ni = \'1\' else "00";',
  '''HADDR <= x"00003001" when epoch='1' else x"00001000";
@@ -136,6 +138,7 @@ def test_public_ahb_vhdl_write_reset(tmp_path:Path):
  assert available and int(available.group(1))*1024>=12*1024**3
  assert shutil.disk_usage('/tmp').free>=4*1024**3
  core,cfg,wrapper=render(tmp_path/'selected',vhdl=True,core_text=CORE)
+ assert hashlib.sha256(wrapper.read_bytes()).hexdigest()=='7463735b0d01269fe1ad9bc1a969002e94f902d2d70f87b31db50f882351f449'
  assert wrapper.read_text().count('HOLD_SINGLE_REQUEST => true')==1
  bench=tmp_path/'tb.vhd';bench.write_text(BENCH)
  ghdl=shutil.which('ghdl');assert ghdl

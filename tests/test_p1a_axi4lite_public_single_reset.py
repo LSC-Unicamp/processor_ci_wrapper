@@ -15,10 +15,10 @@ from test_p4a_axi4lite_public_sv_core_optin_runtime import CORE, CHANNELS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    'main.py': 'ab7a3918e1876954aa03979e6115dcd8202ef98619b5543875babc29065f39c0',
-    'core/make_wrapper.py': 'dc13c8a08874b27a6cdfca28edeeb9dd3b9e041cf880f83d61e021390045b127',
+    'main.py': '07c94089fb7265aa1cb9e2ddd1ca383493887eff501fbcc252b9fa11c4404c0a',
+    'core/make_wrapper.py': 'd9d42fc964da7a97a8d2eb7dbd3288bb53e1f7716ca8b1acddd0c26201adcf7b',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
-    'internal/axi4lite_to_wishbone.sv': '0299553c5a0c6541094b4519e1a7b06b793638bf9e5af0c03500a74080a07238',
+    'internal/axi4lite_to_wishbone.sv': 'f239f2b687ba6e43b3d58a0581521e62a6bef857c34bd8d9ba0ebd6fcc837cca',
     'templates/wrapper_sv.j2': 'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
 }
 PROFILE = 'lite32-serial-okay-cancel-v1'
@@ -179,6 +179,7 @@ def test_profiled_public_single_reset(tmp_path: Path):
     assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
     assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
     core, config, wrapper = render(tmp_path / 'selected')
+    assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == 'c459118c48047c088f15505f98c86791454350e8844704e0fc43d94207447caf'
     assert wrapper.read_text().count('.DECOUPLED_WRITE_OPT_IN (1)') == 1
     assert json.loads(config.read_text())['interface']['axi4lite_capability_profile'] == PROFILE
     bench = tmp_path / 'tb.sv'; bench.write_text(BENCH)

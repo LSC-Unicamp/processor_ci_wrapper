@@ -1,0 +1,50 @@
+{
+  "source_pins": {
+    "main.py": "07c94089fb7265aa1cb9e2ddd1ca383493887eff501fbcc252b9fa11c4404c0a",
+    "core/make_wrapper.py": "d9d42fc964da7a97a8d2eb7dbd3288bb53e1f7716ca8b1acddd0c26201adcf7b",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "internal/ahblite_to_wishbone.sv": "a4a642e3ab0aa94f13ebdd135855ffa0d98cd96ba46f2096e61f1144b02c2561",
+    "templates/wrapper_sv.j2": "dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e",
+    "tests/test_p1a_ahb_public_profile.py": "998a179f01925428d9181712d1c62d99652a62bc2cca888bf7d18a2eb7ceeb73"
+  },
+  "config_sha256": "4463da40fd26ba77087afda64b307c3c5e49bb26c0553784491dcfdf87c841c2",
+  "core_sha256": "2cb6f13c0ece5e847f9acbe1c0f3e4dc82be31b34312d576047960e99c301e59",
+  "wrapper_sha256": "97659c1090ea307a65ad613055aaf573b1a7a409f2a49ed9e47902a955c4e1cb",
+  "bench_sha256": "2bde5ba86b069e8d1b51df33a257f99609070febd94185a03c59c298ca55f96b",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/verilator",
+        "--binary",
+        "--timing",
+        "--Wno-fatal",
+        "-j",
+        "1",
+        "-DSIMULATION",
+        "--top-module",
+        "tb",
+        "--Mdir",
+        "/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/obj",
+        "/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/tb.sv",
+        "/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/selected/output/fixture.sv",
+        "/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/selected/source/core.sv",
+        "/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.sv"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=4.97 peak_rss_kib=399200",
+      "stdout": "make: Entering directory '/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/obj'\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated.o /usr/share/verilator/include/verilated.cpp\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated_timing.o /usr/share/verilator/include/verilated_timing.cpp\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o verilated_threads.o /usr/share/verilator/include/verilated_threads.cpp\npython3 /usr/share/verilator/bin/verilator_includer -DVL_INCLUDE_OPT=include Vtb.cpp Vtb___024root__0.cpp Vtb__main.cpp Vtb___024root__Slow.cpp Vtb___024root__0__Slow.cpp Vtb__Syms__Slow.cpp > Vtb__ALL.cpp\ng++ -Os  -I.  -MMD -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE=\"<Vtb.h>\"   -DVL_TIME_CONTEXT   -fcoroutines -c -o Vtb__ALL.o Vtb__ALL.cpp\ng++    verilated.o verilated_timing.o verilated_threads.o Vtb__ALL.a    -pthread -lpthread -latomic   -o Vtb\nrm Vtb__ALL.verilator_deplist.tmp\nmake: Leaving directory '/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/obj'\n- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054\n- Verilator: Built from 0.105 MB sources in 6 modules, into 0.092 MB in 6 C++ files needing 0.000 MB\n- Verilator: Walltime 4.935 s (elab=0.001, cvt=0.005, bld=4.926); cpu 0.009 s on 1 threads; allocated 17.309 MB\n",
+      "stderr": "%Warning-TIMESCALEMOD: /tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/tb.sv:1:8: Timescale missing on this module as other modules have it (IEEE 1800-2023 3.14.2.3)\n    1 | module tb;\n      |        ^~\n                       /tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/selected/output/fixture.sv:10:8: ... Location of module with timescale\n   10 | module processorci_top (\n      |        ^~~~~~~~~~~~~~~\n                       ... For warning description see https://verilator.org/warn/TIMESCALEMOD?v=5.054\n                       ... Use \"/* verilator lint_off TIMESCALEMOD */\" and lint_on around source to disable this message.\n%Warning-WIDTHTRUNC: /tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.sv:120:28: Operator ASSIGNDLY expects 3 bits on the Assign RHS, but Assign RHS's FUNCREF 'get_burst_len' generates 5 bits.\n                                                                                                    : ... note: In instance 'tb.dut.ahb2wb_inst'\n  120 |                 burst_cnt  <= get_burst_len(HBURST);  \n      |                            ^~\n                     ... For warning description see https://verilator.org/warn/WIDTHTRUNC?v=5.054\n                     ... Use \"/* verilator lint_off WIDTHTRUNC */\" and lint_on around source to disable this message.\n",
+      "scratch_bytes": 901535
+    },
+    {
+      "argv": [
+        "/tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/obj/Vtb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=4052",
+      "stdout": "P1A_AHB_PUBLIC_SV_WRITE_RESET_PASS old_wb=5 old_ack=0 fresh_wb=3 fresh_ack=1 sel=2\n- /tmp/p4b-ahb-sv-reset-requal-20261214/test_public_ahb_sv_write_reset0/tb.sv:63: Verilog $finish\n- S i m u l a t i o n   R e p o r t: Verilator 5.054 2026-11-01\n- Verilator: $finish at 254ns; walltime 0.000 s; speed 6.845 ms/s\n- Verilator: cpu 0.000 s on 1 threads; allocated 4 MB\n",
+      "stderr": "",
+      "scratch_bytes": 908130
+    }
+  ]
+}

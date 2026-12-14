@@ -17,12 +17,12 @@ from test_p4a_axi4lite_generated_vhdl_core_smoke import PORTS
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "main.py": "ab7a3918e1876954aa03979e6115dcd8202ef98619b5543875babc29065f39c0",
-    "core/make_wrapper.py": "dc13c8a08874b27a6cdfca28edeeb9dd3b9e041cf880f83d61e021390045b127",
+    "main.py": "07c94089fb7265aa1cb9e2ddd1ca383493887eff501fbcc252b9fa11c4404c0a",
+    "core/make_wrapper.py": "d9d42fc964da7a97a8d2eb7dbd3288bb53e1f7716ca8b1acddd0c26201adcf7b",
     "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
-    "internal/axi4lite_to_wishbone.vhd": "e78076a481522858fe9cb8524c9b986d5eb802754333dee0cf6c713512e99c69",
+    "internal/axi4lite_to_wishbone.vhd": "ca5e2a21208703d514f8ac23d8475e7b977d6aa03dd6ea9fe4605c9a1db3a3e9",
     "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
-    "tests/test_p1a_simple_vhdl_single_reset.py": "19acf00181baec811f0e3673f1631f7a75b54ea8a70bcc3ecffec5a4f8d71754",
+    "tests/test_p1a_simple_vhdl_single_reset.py": "efcbdd990e5630f71f880c5aae0aef5b92173234f4df4d4e54ffd1fdb6de456e",
     "tests/test_p4a_axi4lite_public_vhdl_core_active.py": "39ec9adc7375ede7ab9164892b007fa47c484c87497b423bf1e6bca7746d4a2b",
 }
 PROFILE = "lite32-serial-okay-cancel-v1"
@@ -77,6 +77,7 @@ def test_profiled_public_vhdl_single_reset(tmp_path: Path):
     assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
     assert shutil.disk_usage("/tmp").free >= 4 * 1024**3
     core, cfg, wrapper = render(tmp_path / "selected")
+    assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == "c903f84e7825339a064591dbb92e410e229ba1a4885b573955903d11e4eeb908"
     assert wrapper.read_text().count("DECOUPLED_WRITE_OPT_IN => true") == 1
     assert json.loads(cfg.read_text())["interface"]["axi4lite_capability_profile"] == PROFILE
     bench = tmp_path / "tb.vhd"

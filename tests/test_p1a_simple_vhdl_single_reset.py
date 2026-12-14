@@ -42,9 +42,10 @@ begin
   AXI_ARID <= x"3"; AXI_ARADDR <= x"00003000";
   AXI_ARVALID <= '1' when epoch = '1' and state = fresh_ar else '0';
   AXI_RREADY <= '1' when state = fresh_take_r else '0';
-  drive : process(clk_i, rst_ni)
+  drive : process(clk_i)
   begin
-    if rst_ni = '0' then
+    if rising_edge(clk_i) then
+      if rst_ni = '0' then
       if armed = '1' then
         if epoch = '0' then
           assert old_aw_count = 1 and old_w_count = 1
@@ -56,7 +57,7 @@ begin
       end if;
       old_aw_seen <= false; old_w_seen <= false;
       delay_count <= 0; hold_count <= 0;
-    elsif rising_edge(clk_i) then
+      else
       armed <= '1';
       case state is
         when old_send =>
@@ -108,6 +109,7 @@ begin
           assert AXI_BVALID = '0' and AXI_RVALID = '0'
             report "duplicate response" severity failure;
       end case;
+      end if;
     end if;
   end process;
 end architecture;

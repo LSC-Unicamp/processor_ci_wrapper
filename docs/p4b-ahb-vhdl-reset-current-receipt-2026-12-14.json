@@ -1,0 +1,63 @@
+{
+  "source_pins": {
+    "main.py": "07c94089fb7265aa1cb9e2ddd1ca383493887eff501fbcc252b9fa11c4404c0a",
+    "core/make_wrapper.py": "d9d42fc964da7a97a8d2eb7dbd3288bb53e1f7716ca8b1acddd0c26201adcf7b",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "internal/ahblite_to_wishbone.vhd": "7b29b14b49fea7906d8c9b6b1e367079c6f8462b17df480bd909931d215080ba",
+    "templates/wrapper_vhdl.j2": "178b0f999f5a27f5cd9e368e87213c6046af262292f263057f92342f59a5fdf3",
+    "tests/test_p1a_ahb_public_profile.py": "998a179f01925428d9181712d1c62d99652a62bc2cca888bf7d18a2eb7ceeb73"
+  },
+  "config_sha256": "0669ab5b3af1a8b391ba6be1f7740de9a85cfa62f7e14dc5c566705c74a2979f",
+  "core_sha256": "3b53cafe926c017fac62baf3393b329af28c4e45b293e376da127d8ebbac5645",
+  "wrapper_sha256": "7463735b0d01269fe1ad9bc1a969002e94f902d2d70f87b31db50f882351f449",
+  "bench_sha256": "a9970af1f3eaaf36732bacb6f5e514502b64dd5da73dbacfe6917d483944cef2",
+  "calls": [
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-a",
+        "--std=08",
+        "--workdir=/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0",
+        "/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd",
+        "/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0/selected/source/core.vhd",
+        "/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0/selected/output/fixture.vhd",
+        "/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0/tb.vhd"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.00 peak_rss_kib=7704",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd:75:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd:76:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 11564
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-e",
+        "--std=08",
+        "--workdir=/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0",
+        "tb"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.01 peak_rss_kib=8552",
+      "stdout": "",
+      "stderr": "/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd:75:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd:76:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 13751
+    },
+    {
+      "argv": [
+        "/usr/bin/ghdl",
+        "-r",
+        "--std=08",
+        "--workdir=/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0",
+        "tb",
+        "--assert-level=error",
+        "--stop-time=350ns"
+      ],
+      "returncode": 0,
+      "time": "elapsed_s=0.02 peak_rss_kib=11716",
+      "stdout": "/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0/selected/source/core.vhd:33:8:@165ns:(report note): AHB_PUBLIC_VHDL_FRESH_WRITE_COMPLETE\n/tmp/p4b-ahb-vhdl-reset-requal-20261214/test_public_ahb_vhdl_write_res0/tb.vhd:77:3:@200ns:(report note): P1A_AHB_PUBLIC_VHDL_WRITE_RESET_PASS old_wb=5 old_ack=0 fresh_wb=3 fresh_ack=1 sel=2\nsimulation finished @200ns\n",
+      "stderr": "/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd:75:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"010\" => return to_unsigned(8, 3);   -- INCR8\n                           ^\n/tmp/wrapper-p4b-frozen-closure-20261214/internal/ahblite_to_wishbone.vhd:76:28:warning: NUMERIC_STD.TO_UNSIGNED: vector truncated\n      when \"011\" => return to_unsigned(16, 3);  -- INCR16\n                           ^\n",
+      "scratch_bytes": 14575
+    }
+  ]
+}

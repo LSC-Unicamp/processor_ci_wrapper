@@ -10,12 +10,12 @@ from test_p1a_ahb_public_profile import SV_CORE, render
 
 ROOT=Path(__file__).resolve().parents[1]
 PINS={
- 'main.py':'31693195c9c1c6b770027906db6bfe8935d16d17cf0700ce62dd008bdce3d10e',
- 'core/make_wrapper.py':'67009a01af54ca8f6e7e22699e2bf37a18d2bc711dae1e51b6a3eec007a57f81',
+ 'main.py':'07c94089fb7265aa1cb9e2ddd1ca383493887eff501fbcc252b9fa11c4404c0a',
+ 'core/make_wrapper.py':'d9d42fc964da7a97a8d2eb7dbd3288bb53e1f7716ca8b1acddd0c26201adcf7b',
  'core/bus_defines.py':'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
- 'internal/ahblite_to_wishbone.sv':'3b06301c777b5a22bb6664c5286995380807b584b5c475b6c0ea5a684560fe9d',
+ 'internal/ahblite_to_wishbone.sv':'a4a642e3ab0aa94f13ebdd135855ffa0d98cd96ba46f2096e61f1144b02c2561',
  'templates/wrapper_sv.j2':'dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e',
- 'tests/test_p1a_ahb_public_profile.py':'83da73d635c927a8199420b0909bbf89f58d8e45eed808f067e35203bc11a983',
+ 'tests/test_p1a_ahb_public_profile.py':'998a179f01925428d9181712d1c62d99652a62bc2cca888bf7d18a2eb7ceeb73',
 }
 CORE=SV_CORE.replace(
  " assign HADDR = 32'h1040; assign HTRANS = rst_ni ? 2'b10 : 2'b00;",
@@ -114,6 +114,7 @@ def test_public_ahb_sv_write_reset(tmp_path:Path):
  assert available and int(available.group(1))*1024>=12*1024**3
  assert shutil.disk_usage('/tmp').free>=4*1024**3
  core,cfg,wrapper=render(tmp_path/'selected',vhdl=False,core_text=CORE)
+ assert hashlib.sha256(wrapper.read_bytes()).hexdigest()=='97659c1090ea307a65ad613055aaf573b1a7a409f2a49ed9e47902a955c4e1cb'
  assert wrapper.read_text().count("HOLD_SINGLE_REQUEST(1'b1)")==1
  bench=tmp_path/'tb.sv';bench.write_text(BENCH)
  obj=tmp_path/'obj';verilator=shutil.which('verilator');assert verilator
