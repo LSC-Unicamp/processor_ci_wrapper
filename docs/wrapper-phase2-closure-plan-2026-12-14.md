@@ -55,8 +55,16 @@ contracts.
    different real CPU; do not relabel the synthetic primary bus as instruction.
 4. **Resolve the separately supported named AXI Dual role gap.** A direct
    VexRiscv Wishbone binding cannot qualify the named AXI4-Lite or simple
-   AXI4 Dual primary bus. Find or build a source-pinned real CPU AXI Dual
-   variant with explicit fetch and data origins, or explicitly revise the
+   AXI4 Dual primary bus. The unselected local
+   `VexRiscvAxi4WithIntegratedJtag.scala` generator (SHA-256
+   `1fc755f3bbb65d810f2c43186e3a22bf105012b9e8737a2741a8ef5f0bfdacc4`)
+   declares separate instruction/data AXI masters but uses full AXI config;
+   no emitted RTL or selected config currently proves its actual ports.
+   First generate it privately and observe the exact top against the named
+   40-port AXI4-Lite and 44-port simple AXI4 Dual signatures. If neither
+   matches, define a separate supported profile or bridge and retain the
+   named Dual gap. Find or build a source-pinned real CPU AXI Dual variant
+   with explicit fetch and data origins, or explicitly revise the
    declared certified support set while preserving old commands as
    compatibility. The second route is a support-scope decision, not an
    inference from adapter fixtures. For an AXI Dual variant, bind the
