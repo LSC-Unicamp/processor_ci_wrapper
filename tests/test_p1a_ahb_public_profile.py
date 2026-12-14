@@ -95,7 +95,7 @@ def test_selected_ahb_binding_rejects_width_alias_clock_and_extra_endpoint(tmp_p
     clock = source.replace(
         'clk_i, rst_ni : in std_logic' if vhdl else 'input logic clk_i, rst_ni',
         ('clk_i : in std_logic_vector(1 downto 0); rst_ni : in std_logic'
-         if vhdl else 'input logic [1:0] clk_i, rst_ni'), 1)
+         if vhdl else 'input logic [1:0] clk_i, input logic rst_ni'), 1)
     assert clock != source
     extra = source.replace(
         'HRESP : in std_logic_vector(1 downto 0));' if vhdl else
@@ -104,9 +104,15 @@ def test_selected_ahb_binding_rejects_width_alias_clock_and_extra_endpoint(tmp_p
          if vhdl else 'input logic HREADY, input logic [1:0] HRESP, output logic debug'), 1)
     assert extra != source
     for label, changed, reason in (
-            ('width', write_data, 'HWDATA output width 32'),
-            ('clock', clock, 'clk_i input width 1'),
-            ('extra', extra, 'exact 13 core ports')):
+            ('width', write_data,
+             'AHB Single selected-top admission failed: Selected AHB protocol is unsupported: '
+             'ahblite-master32 port direction or width differs from the selected profile'),
+            ('clock', clock,
+             'AHB Single selected-top admission failed: Selected AHB top port names, '
+             'directions or widths differ'),
+            ('extra', extra,
+             'AHB Single selected-top admission failed: Selected AHB top requires exactly '
+             '13 observed CPU ports')):
         with pytest.raises(ValueError, match=reason):
             render(tmp_path / label, vhdl=vhdl, core_text=changed)
     alias = {name: name for name in PORTS}
