@@ -13,7 +13,8 @@ internal/         ProcessorCI bus adapters, memory models, and test assets
 templates/        Jinja templates for SystemVerilog and VHDL wrappers
 main.py           CLI entrypoint
 run-all.sh        Batch helper script
-docs/             Layout and maintenance notes
+scripts/          Pinned evidence commands and private qualification helpers
+docs/             Roadmap, contracts, decisions, and historical evidence
 requirements.txt  Python dependencies
 ```
 
@@ -88,7 +89,8 @@ Keep `main.py` as the public CLI entrypoint. Implementation changes should live
 under `core/`, and reusable HDL/template assets should stay under `internal/` or
 `templates/`.
 
-See [docs/README.md](docs/README.md) for more notes about data boundaries.
+See [docs/README.md](docs/README.md) for the documentation and source role map,
+and [scripts/README.md](scripts/README.md) for the qualification runner boundary.
 
 ## Contributing
 
