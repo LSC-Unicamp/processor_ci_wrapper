@@ -1453,6 +1453,10 @@ def generate_instance_vhdl(
     if neorv32_record_binding_opt_in:
         from core.neorv32_scalar_operations import admit_rendered_scalar_operations
         admit_rendered_scalar_operations(instance_code)
+    if axi4lite_core_feedback and not second_memory:
+        from core.axi4lite_vhdl_core_operations import admit_selected_axi4lite_vhdl_core_operations
+        admit_selected_axi4lite_vhdl_core_operations(
+            instance_code, AXI4LITE_FORWARD_WIDTHS, AXI4LITE_CORE_FEEDBACK_WIDTHS)
 
     return (
         instance_code,
