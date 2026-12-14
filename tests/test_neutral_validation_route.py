@@ -182,6 +182,22 @@ class NeutralValidationRouteTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("after validation", json.loads(output)["reason"])
 
+    def test_new_include_file_cannot_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout, config, wrapper = _fixture(Path(directory), backend="verilator")
+            include = checkout / "inc"
+            include.mkdir()
+            document = json.loads(config.read_text())
+            document["source_sets"]["include_dirs"] = ["inc"]
+            config.write_text(json.dumps(document), encoding="utf-8")
+            def add_header(**_kwargs: object) -> dict:
+                (include / "new.svh").write_text("`define NEW 1\n", encoding="utf-8")
+                return {"status": "pass"}
+            with mock.patch.object(main, "validate_wrapper_simulation", side_effect=add_header):
+                code, output, _ = _invoke(checkout, config, wrapper)
+            self.assertEqual(code, 1)
+            self.assertIn("include tree changed during validation", json.loads(output)["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

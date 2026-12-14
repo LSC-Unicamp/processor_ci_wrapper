@@ -7,6 +7,7 @@ Wrapper-local: unsupported neutral execution fields fail before HDL work.
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 from processor_ci_configuration_contracts import EffectiveJob
@@ -25,7 +26,7 @@ def _regular_file(path: Path, label: str) -> tuple[str, str]:
     return str(path.resolve(strict=True)), hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def snapshot_include_dirs(directories: list[str]) -> list[dict[str, str]]:
+def snapshot_include_dirs(directories: list[str]) -> dict[str, int | str]:
     """Pin the complete regular-file set of selected include directories."""
     files: dict[str, str] = {}
     for directory in directories:
@@ -38,7 +39,9 @@ def snapshot_include_dirs(directories: list[str]) -> list[dict[str, str]]:
             if child.is_file():
                 path, sha = _regular_file(child, "neutral include file")
                 files[path] = sha
-    return [{"path": path, "sha256": files[path]} for path in sorted(files)]
+    entries = [{"path": path, "sha256": files[path]} for path in sorted(files)]
+    digest = hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
+    return {"file_count": len(entries), "sha256": digest}
 
 
 def plan_neutral_validation(
@@ -116,7 +119,7 @@ def plan_neutral_validation(
         if candidate.is_symlink() or not candidate.is_dir():
             raise ValueError(f"neutral include directory is unavailable: {candidate}")
         include_dirs.append(str(candidate.resolve(strict=True)))
-    include_files = snapshot_include_dirs(include_dirs)
+    include_tree = snapshot_include_dirs(include_dirs)
     wrapper_path, wrapper_sha = _regular_file(wrapper, "neutral wrapper")
     program_path, program_sha = selected(policy.get("program_image"), "neutral program image")
     data_image = selected(policy["data_program_image"], "neutral data image") if second_memory else None
@@ -169,7 +172,7 @@ def plan_neutral_validation(
         "frontend_version": raw["frontend_version"],
         "wrapper": {"path": wrapper_path, "sha256": wrapper_sha},
         "rtl": [{"path": path, "sha256": sha} for path, sha in rtl],
-        "include_files": include_files,
+        "include_tree": include_tree,
         "include_dirs": include_dirs,
         "program": {"path": program_path, "sha256": program_sha},
         "data_program": {"path": data_image[0], "sha256": data_image[1]} if data_image else None,

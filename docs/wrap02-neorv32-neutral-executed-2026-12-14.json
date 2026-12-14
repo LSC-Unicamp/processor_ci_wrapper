@@ -5,19 +5,19 @@
   "status": "pass",
   "stage": "signature",
   "reason": "VHDL signature found (smoke-only/signature-only); not behavioral validation.",
-  "stdout_tail": "\n\n\n/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd:149:5:@0ms:(assertion note): [NEORV32] CPU ISA: rv32iabcmux_zaamo_zalrsc_zba_zbb_zbs_zca_zicntr_zicond_zicsr_zifencei_zihpm_zkt\n/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd:192:5:@0ms:(assertion note): [NEORV32] CPU tuning options: fast_mul fast_shift rf_arch=sram_sync \n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@0ms:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:1489:7:@0ms:(assertion warning): NUMERIC_STD.\"<=\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1489:7:@0ms:(assertion warning): NUMERIC_STD.\"<=\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@75ns:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@85ns:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@95ns:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n/tmp/processorci-validate-f2mf5ac8/verification_tb.vhd:67:9:@225ns:(report note): Expected output reached at cycle 23\nsimulation stopped @225ns",
+  "stdout_tail": "\n\n\n/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd:149:5:@0ms:(assertion note): [NEORV32] CPU ISA: rv32iabcmux_zaamo_zalrsc_zba_zbb_zbs_zca_zicntr_zicond_zicsr_zifencei_zihpm_zkt\n/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd:192:5:@0ms:(assertion note): [NEORV32] CPU tuning options: fast_mul fast_shift rf_arch=sram_sync \n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@0ms:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:3053:7:@0ms:(assertion warning): NUMERIC_STD.TO_INTEGER: metavalue detected, returning 0\n../../src/ieee2008/numeric_std-body.vhdl:1489:7:@0ms:(assertion warning): NUMERIC_STD.\"<=\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1489:7:@0ms:(assertion warning): NUMERIC_STD.\"<=\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@75ns:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@85ns:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n../../src/ieee2008/numeric_std-body.vhdl:1364:7:@95ns:(assertion warning): NUMERIC_STD.\"<\": metavalue detected, returning FALSE\n/tmp/processorci-validate-t1caqfsr/verification_tb.vhd:67:9:@225ns:(report note): Expected output reached at cycle 23\nsimulation stopped @225ns",
   "stderr_tail": "\n\n/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/internal/memory.vhd:119:10:warning: declaration of \"memory\" hides entity \"Memory\" [-Whide]\n  signal memory : memory_array_t := init_memory;\n         ^\n",
   "command": [
     "ghdl",
     "-r",
     "--std=08",
     "--work=work",
-    "--workdir=/tmp/processorci-validate-f2mf5ac8",
-    "-P/tmp/processorci-validate-f2mf5ac8",
+    "--workdir=/tmp/processorci-validate-t1caqfsr",
+    "-P/tmp/processorci-validate-t1caqfsr",
     "verification_tb",
-    "--vcd=/tmp/processorci-validate-f2mf5ac8/build/top.vcd"
+    "--vcd=/tmp/processorci-validate-t1caqfsr/build/top.vcd"
   ],
-  "vcd_path": "/tmp/processorci-validate-f2mf5ac8/build/top.vcd",
+  "vcd_path": "/tmp/processorci-validate-t1caqfsr/build/top.vcd",
   "smoke_only": true,
   "signature_found": true,
   "transaction_validation": {
@@ -135,7 +135,10 @@
         "sha256": "2a87a5b55fad502828ba0d20e27629890c9814681223922d9ff1f04b1f3f8ee0"
       }
     ],
-    "include_files": [],
+    "include_tree": {
+      "file_count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
     "include_dirs": [],
     "program": {
       "path": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/internal/memory.hex",
@@ -189,7 +192,7 @@
     "implementation": [
       {
         "path": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/main.py",
-        "sha256": "95ef956d0775152423775544c6c5b11c13ebd96ffe065df78350b51eb79c557d"
+        "sha256": "7d4a1148d4c888d49bbd34440286232c273762fcb93beff430f6356437cecd14"
       },
       {
         "path": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/core/hdl_process.py",
@@ -201,7 +204,7 @@
       },
       {
         "path": "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/core/neutral_validation.py",
-        "sha256": "8bef33f8a8476f6675a635125379c340dad7d0f6fd030b04ca3ee6731c2fef41"
+        "sha256": "8003562865938980e741fe99558bd1730bf064038c73942f9b2df036ab1800a5"
       }
     ],
     "defaults": null,
@@ -212,8 +215,8 @@
           "-i",
           "--std=08",
           "--work=neorv32",
-          "--workdir=/tmp/processorci-validate-f2mf5ac8",
-          "-P/tmp/processorci-validate-f2mf5ac8",
+          "--workdir=/tmp/processorci-validate-t1caqfsr",
+          "-P/tmp/processorci-validate-t1caqfsr",
           "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_package.vhd",
           "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_prim.vhd",
           "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_decompressor.vhd",
@@ -235,7 +238,7 @@
           "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu_trace.vhd",
           "/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32/rtl/core/neorv32_cpu.vhd"
         ],
-        "cwd": "/tmp/processorci-validate-f2mf5ac8",
+        "cwd": "/tmp/processorci-validate-t1caqfsr",
         "timeout_seconds": 120,
         "returncode": 0,
         "input_files": [
@@ -327,14 +330,14 @@
           "-i",
           "--std=08",
           "--work=work",
-          "--workdir=/tmp/processorci-validate-f2mf5ac8",
-          "-P/tmp/processorci-validate-f2mf5ac8",
+          "--workdir=/tmp/processorci-validate-t1caqfsr",
+          "-P/tmp/processorci-validate-t1caqfsr",
           "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/tests/fixtures/p4c_neorv32_selected_wrapper.vhd",
           "/home/gabcro/orca/workspaces/processor_ci_wrapper/wrapper-foundation/internal/memory.vhd",
-          "/tmp/processorci-validate-f2mf5ac8/verification_top.vhd",
-          "/tmp/processorci-validate-f2mf5ac8/verification_tb.vhd"
+          "/tmp/processorci-validate-t1caqfsr/verification_top.vhd",
+          "/tmp/processorci-validate-t1caqfsr/verification_tb.vhd"
         ],
-        "cwd": "/tmp/processorci-validate-f2mf5ac8",
+        "cwd": "/tmp/processorci-validate-t1caqfsr",
         "timeout_seconds": 120,
         "returncode": 0,
         "input_files": [
@@ -347,11 +350,11 @@
             "sha256": "6860b343fbdfd45596bf18cde7c6bc8efa089d160bb90276bbe6bd4e94cce7c4"
           },
           {
-            "path": "/tmp/processorci-validate-f2mf5ac8/verification_top.vhd",
+            "path": "/tmp/processorci-validate-t1caqfsr/verification_top.vhd",
             "sha256": "1f6dbfa40175e535ecf2904bc422b20c120ee10ddb383811e36f3609717eb416"
           },
           {
-            "path": "/tmp/processorci-validate-f2mf5ac8/verification_tb.vhd",
+            "path": "/tmp/processorci-validate-t1caqfsr/verification_tb.vhd",
             "sha256": "b2660b93bfca4308393266b9105dd94d54c83572cd00d0927a869fc76a59d547"
           }
         ]
@@ -362,11 +365,11 @@
           "-m",
           "--std=08",
           "--work=work",
-          "--workdir=/tmp/processorci-validate-f2mf5ac8",
-          "-P/tmp/processorci-validate-f2mf5ac8",
+          "--workdir=/tmp/processorci-validate-t1caqfsr",
+          "-P/tmp/processorci-validate-t1caqfsr",
           "verification_tb"
         ],
-        "cwd": "/tmp/processorci-validate-f2mf5ac8",
+        "cwd": "/tmp/processorci-validate-t1caqfsr",
         "timeout_seconds": 120,
         "returncode": 0,
         "input_files": []
@@ -377,12 +380,12 @@
           "-r",
           "--std=08",
           "--work=work",
-          "--workdir=/tmp/processorci-validate-f2mf5ac8",
-          "-P/tmp/processorci-validate-f2mf5ac8",
+          "--workdir=/tmp/processorci-validate-t1caqfsr",
+          "-P/tmp/processorci-validate-t1caqfsr",
           "verification_tb",
-          "--vcd=/tmp/processorci-validate-f2mf5ac8/build/top.vcd"
+          "--vcd=/tmp/processorci-validate-t1caqfsr/build/top.vcd"
         ],
-        "cwd": "/tmp/processorci-validate-f2mf5ac8",
+        "cwd": "/tmp/processorci-validate-t1caqfsr",
         "timeout_seconds": 120,
         "returncode": 0,
         "input_files": []

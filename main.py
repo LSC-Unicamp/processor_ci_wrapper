@@ -2449,7 +2449,7 @@ def _run_validate_route(
                 raise RuntimeError(f'{description} SHA-256 mismatch before validation: {path}')
         if hasattr(args, '_neutral_receipt'):
             from core.neutral_validation import snapshot_include_dirs
-            if snapshot_include_dirs(args._neutral_receipt['include_dirs']) != args._neutral_receipt['include_files']:
+            if snapshot_include_dirs(args._neutral_receipt['include_dirs']) != args._neutral_receipt['include_tree']:
                 raise RuntimeError('Neutral include tree changed before validation')
         with tempfile.TemporaryDirectory(
             prefix='processorci-validate-'
@@ -2483,7 +2483,7 @@ def _run_validate_route(
                 for item in args._neutral_receipt['implementation']:
                     if _regular_validation_input_digest(Path(item['path']), 'Neutral implementation') != item['sha256']:
                         raise RuntimeError(f"Neutral implementation changed during validation: {item['path']}")
-                if snapshot_include_dirs(args._neutral_receipt['include_dirs']) != args._neutral_receipt['include_files']:
+                if snapshot_include_dirs(args._neutral_receipt['include_dirs']) != args._neutral_receipt['include_tree']:
                     raise RuntimeError('Neutral include tree changed during validation')
                 current_revision = subprocess.run(
                     ['git', 'rev-parse', 'HEAD'], cwd=root,
