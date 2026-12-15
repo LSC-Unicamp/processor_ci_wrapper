@@ -30,7 +30,9 @@ A focused GHDL fixture first compiled a deliberately broken private AHB
 candidate and saved `compile_failed`. The repair changed that candidate to a
 different digest with a harmless VHDL comment; compilation and the pinned AHB
 response oracle then passed. The focused test also checked a missing edit,
-trace read, immutable retry, comparison, and CLI readback. Adapter or template
-state-machine repairs still require the separate reviewed worktree and full
-affected-profile matrix described in the Phase 3 architecture plan. This
-checkpoint changes no frozen checklist item or route support claim.
+trace read, immutable retry, comparison, and CLI readback. Adapter and template
+changes use the separate bounded paired-fixture path in
+[the state-machine repair checkpoint](p3-mcp-state-machine-repair-checkpoint-2026-12-14.md).
+Broader affected-profile and real-core matrices remain required by the Phase 3
+architecture plan. This checkpoint changes no frozen checklist item or route
+support claim.

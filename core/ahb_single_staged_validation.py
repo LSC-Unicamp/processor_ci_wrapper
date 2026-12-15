@@ -54,7 +54,9 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
 def validate_staged_ahb_single(candidate: Path, validation_root: Path, *,
                                is_vhdl: bool,
                                source_files: tuple[Path, ...],
-                               candidate_sha256: str | None = None) -> dict[str, object]:
+                               candidate_sha256: str | None = None,
+                               adapter_path: Path | None = None,
+                               adapter_sha256: str | None = None) -> dict[str, object]:
     """Run the exact one-store write/readback oracle on the staged wrapper.
 
     The selected source must be the one-file response-checking fixture. The
@@ -68,10 +70,11 @@ def validate_staged_ahb_single(candidate: Path, validation_root: Path, *,
     source = Path(source_files[0])
     bench = _FIXTURES / f'ahb_single_staged_tb.{suffix}'
     fixture_core = _FIXTURES / f'ahb_single_staged_core.{suffix}'
-    adapter = _ROOT / f'internal/ahblite_to_wishbone.{suffix}'
+    adapter = (Path(adapter_path) if adapter_path is not None else
+               _ROOT / f'internal/ahblite_to_wishbone.{suffix}')
     inputs = ((source, pins['source']), (fixture_core, pins['source']),
               (bench, pins['bench']), (candidate, candidate_sha256 or pins['candidate']),
-              (adapter, pins['adapter']))
+              (adapter, adapter_sha256 or pins['adapter']))
     for path, expected in inputs:
         if _sha(path) != expected:
             raise RuntimeError(f'AHB staged validation input drift: {path}')

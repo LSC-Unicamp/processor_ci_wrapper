@@ -12,6 +12,7 @@ from core.defines import (
 )
 from core.bus_defines import PROCESSOR_CI_WISHBONE_SIGNALS
 from jinja2 import Environment, FileSystemLoader
+from jinja2.sandbox import SandboxedEnvironment
 from core.bus_defines import (
     ahb_adapter,
     ahb_data_adapter,
@@ -1674,6 +1675,7 @@ def generate_wrapper(
     simple_axi4_single_alignment_guard: bool = False,
     ahb_single_opt_in: bool = False,
     ahb_single_only_runtime_guard: bool = False,
+    template_dir: str | os.PathLike[str] | None = None,
 ):
     if type(decoupled_write_opt_in) is not bool:
         raise ValueError('decoupled_write_opt_in must be a Boolean')
@@ -1697,7 +1699,9 @@ def generate_wrapper(
     if type(ahb_single_only_runtime_guard) is not bool or (
             ahb_single_only_runtime_guard and not ahb_single_opt_in):
         raise ValueError('ahb_single_only_runtime_guard requires selected AHB Single')
-    env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
+    loader = FileSystemLoader(TEMPLATES_DIR if template_dir is None else template_dir)
+    env = (Environment(loader=loader) if template_dir is None
+           else SandboxedEnvironment(loader=loader))
     
     # Choose template based on HDL type
     template_name = 'wrapper_vhdl.j2' if is_vhdl else 'wrapper_sv.j2'
@@ -1924,8 +1928,7 @@ def generate_wrapper(
         if len(instance_code) > 4:
             use_clauses = instance_code[4]
 
-    output = template.render(
-        {
+    context = {
             'simulation': is_vhdl,
             'processor_instance': processor_instance,
             'bus_type': bus_type,
@@ -1941,7 +1944,17 @@ def generate_wrapper(
             'component_declarations': component_declarations,
             'use_clauses': use_clauses,
         }
-    )
+    if template_dir is None:
+        output = template.render(context)
+    else:
+        chunks = []
+        size = 0
+        for chunk in template.generate(context):
+            size += len(chunk.encode('utf-8'))
+            if size > 2 * 1024 * 1024:
+                raise ValueError('staged template output exceeds byte limit')
+            chunks.append(chunk)
+        output = ''.join(chunks)
 
     os.makedirs(output_dir, exist_ok=True)
 

@@ -109,7 +109,7 @@ def propose_connections(*, state_dir: str | Path, selection_id: str,
 
 
 def _render_profile(code: str, project: dict, profile: str, bindings: list[dict],
-                    output_dir: Path) -> Path:
+                    output_dir: Path, *, template_dir: Path | None = None) -> Path:
     is_vhdl = project["frontend"] == "ghdl"
     if project["verilog_params"] or project["vhdl_generics"]:
         raise WorkflowInputError("parameterized rendering is outside this first binding slice")
@@ -167,7 +167,8 @@ def _render_profile(code: str, project: dict, profile: str, bindings: list[dict]
                        if family == "AXI" else
                        {"ahb_single_opt_in": True, "ahb_single_only_runtime_guard": True})
     generate_wrapper(project["top"], payload, family, dual, str(output_dir),
-                     assignments, declarations, is_vhdl=is_vhdl, **wrapper_options)
+                     assignments, declarations, is_vhdl=is_vhdl,
+                     template_dir=template_dir, **wrapper_options)
     return output_dir / (project["top"] + (".vhd" if is_vhdl else ".sv"))
 
 

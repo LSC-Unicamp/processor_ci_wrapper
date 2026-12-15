@@ -56,8 +56,8 @@ def propose_patch(*, state_dir: str | Path, failure_kind: str, failure_id: str,
     """Apply exact, single-occurrence text replacements to the private wrapper only.
 
     This first repair surface cannot modify selected source, adapter, bench,
-    expected values, or a canonical output. A larger adapter repair requires
-    the separately reviewed worktree path in the Phase 3 plan.
+    expected values, or a canonical output. Adapter and template proposals
+    use the separate paired state-machine validation path.
     """
     state = _state_dir(state_dir)
     failed, base = _failed_candidate(state, failure_kind, failure_id)

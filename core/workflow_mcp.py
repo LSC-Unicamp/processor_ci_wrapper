@@ -45,7 +45,11 @@ def create_server(*, config: str, source_root: str, state_dir: str,
              failure_kind: str | None = None, failure_id: str | None = None,
              edits: list[dict[str, str]] | None = None,
              proposal_id: str | None = None,
-             patch_validation_id: str | None = None) -> str:
+             patch_validation_id: str | None = None,
+             asset_edits: list[dict[str, str]] | None = None,
+             behavior_contract: dict | None = None,
+             state_machine_proposal_id: str | None = None,
+             state_machine_validation_id: str | None = None) -> str:
         argv = [*prefix, operation, "--state-dir", str(state)]
         if operation == "inspect-project":
             argv += ["--config", str(selected_config), "--source-root", str(source),
@@ -57,16 +61,23 @@ def create_server(*, config: str, source_root: str, state_dir: str,
                             ("result-kind", result_kind), ("result-id", result_id),
                             ("failure-kind", failure_kind), ("failure-id", failure_id),
                             ("proposal-id", proposal_id),
-                            ("patch-validation-id", patch_validation_id)):
+                            ("patch-validation-id", patch_validation_id),
+                            ("state-machine-proposal-id", state_machine_proposal_id),
+                            ("state-machine-validation-id", state_machine_validation_id)):
             if value is not None:
                 argv.extend((f"--{name}", value))
         if connections is not None:
             argv.extend(("--connections-json", json.dumps(connections, separators=(",", ":"))))
         if edits is not None:
             argv.extend(("--edits-json", json.dumps(edits, separators=(",", ":"))))
+        if asset_edits is not None:
+            argv.extend(("--asset-edits-json", json.dumps(asset_edits, separators=(",", ":"))))
+        if behavior_contract is not None:
+            argv.extend(("--behavior-contract-json", json.dumps(behavior_contract, separators=(",", ":"))))
         completed = subprocess.run(argv, stdin=subprocess.DEVNULL,
                                    capture_output=True,
-                                   timeout=300 if operation in {"compile-wrapper", "validate-wrapper", "validate-patch"} else 45,
+                                   timeout=900 if operation == "validate-state-machine-patch" else
+                                   300 if operation in {"compile-wrapper", "validate-wrapper", "validate-patch"} else 45,
                                    check=False,
                                    env={key: value for key, value in os.environ.items()
                                         if not key.startswith("GIT_")})
@@ -146,6 +157,34 @@ def create_server(*, config: str, source_root: str, state_dir: str,
         """Compare saved failed and repaired receipts without promotion."""
         return call("compare-candidates", proposal_id=proposal_id,
                     patch_validation_id=patch_validation_id)
+
+    @server.tool
+    def repair_contract(failure_kind: str, failure_id: str) -> str:
+        """Read the fixed paired behavior contract for an eligible failed profile."""
+        return call("repair-contract", failure_kind=failure_kind, failure_id=failure_id)
+
+    @server.tool
+    def propose_state_machine_patch(failure_kind: str, failure_id: str,
+                                    asset_edits: list[dict[str, str]],
+                                    behavior_contract: dict) -> str:
+        """Stage bounded adapter or template edits in private assets only."""
+        return call("propose-state-machine-patch", failure_kind=failure_kind,
+                    failure_id=failure_id, asset_edits=asset_edits,
+                    behavior_contract=behavior_contract)
+
+    @server.tool
+    def validate_state_machine_patch(state_machine_proposal_id: str) -> str:
+        """Render and run both fixed HDL protocol oracles for a staged proposal."""
+        return call("validate-state-machine-patch",
+                    state_machine_proposal_id=state_machine_proposal_id)
+
+    @server.tool
+    def compare_state_machine_candidates(state_machine_proposal_id: str,
+                                         state_machine_validation_id: str) -> str:
+        """Compare saved failure with both staged HDL oracle results."""
+        return call("compare-state-machine-candidates",
+                    state_machine_proposal_id=state_machine_proposal_id,
+                    state_machine_validation_id=state_machine_validation_id)
 
     @server.tool
     def read_result(result_kind: str, result_id: str) -> str:

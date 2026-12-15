@@ -12,6 +12,10 @@ from core.workflow.initial import (
 )
 from core.workflow.validation import compile_wrapper, read_result, validate_wrapper
 from core.workflow.repair import inspect_trace, propose_patch, validate_patch, compare_candidates
+from core.workflow.state_machine import (
+    repair_contract, propose_state_machine_patch, validate_state_machine_patch,
+    compare_state_machine_candidates,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,7 +24,9 @@ def main(argv: list[str] | None = None) -> int:
         "inspect-project", "inspect-interface", "detect-bus",
         "list-adapters", "select-adapter", "propose-connections",
         "render-wrapper", "compile-wrapper", "validate-wrapper", "read-result",
-        "inspect-trace", "propose-patch", "validate-patch", "compare-candidates"))
+        "inspect-trace", "propose-patch", "validate-patch", "compare-candidates",
+        "repair-contract", "propose-state-machine-patch", "validate-state-machine-patch",
+        "compare-state-machine-candidates"))
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--config")
     parser.add_argument("--source-root")
@@ -42,6 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--edits-json")
     parser.add_argument("--proposal-id")
     parser.add_argument("--patch-validation-id")
+    parser.add_argument("--asset-edits-json")
+    parser.add_argument("--behavior-contract-json")
+    parser.add_argument("--state-machine-proposal-id")
+    parser.add_argument("--state-machine-validation-id")
     args = parser.parse_args(argv)
     try:
         if args.operation == "inspect-project":
@@ -110,6 +120,31 @@ def main(argv: list[str] | None = None) -> int:
                 raise WorkflowInputError("compare-candidates requires proposal-id and patch-validation-id")
             result = compare_candidates(state_dir=args.state_dir, proposal_id=args.proposal_id,
                                         patch_validation_id=args.patch_validation_id)
+        elif args.operation == "repair-contract":
+            if not args.failure_kind or not args.failure_id:
+                raise WorkflowInputError("repair-contract requires failure-kind and failure-id")
+            result = repair_contract(state_dir=args.state_dir, failure_kind=args.failure_kind,
+                                     failure_id=args.failure_id)
+        elif args.operation == "propose-state-machine-patch":
+            if not args.failure_kind or not args.failure_id or args.asset_edits_json is None or args.behavior_contract_json is None:
+                raise WorkflowInputError("state-machine proposal requires failure, asset edits and behavior contract")
+            if len(args.asset_edits_json.encode()) > 262144 or len(args.behavior_contract_json.encode()) > 8192:
+                raise WorkflowInputError("state-machine proposal JSON exceeds byte limit")
+            result = propose_state_machine_patch(
+                state_dir=args.state_dir, failure_kind=args.failure_kind,
+                failure_id=args.failure_id, asset_edits=json.loads(args.asset_edits_json),
+                behavior_contract=json.loads(args.behavior_contract_json))
+        elif args.operation == "validate-state-machine-patch":
+            if not args.state_machine_proposal_id:
+                raise WorkflowInputError("state-machine validation requires proposal ID")
+            result = validate_state_machine_patch(state_dir=args.state_dir,
+                                                  proposal_id=args.state_machine_proposal_id)
+        elif args.operation == "compare-state-machine-candidates":
+            if not args.state_machine_proposal_id or not args.state_machine_validation_id:
+                raise WorkflowInputError("state-machine comparison requires proposal and validation IDs")
+            result = compare_state_machine_candidates(
+                state_dir=args.state_dir, proposal_id=args.state_machine_proposal_id,
+                validation_id=args.state_machine_validation_id)
         else:
             if not args.result_kind or not args.result_id:
                 raise WorkflowInputError("read-result requires result-kind and result-id")

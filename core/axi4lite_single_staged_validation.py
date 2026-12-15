@@ -88,6 +88,7 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
 def validate_staged_axi4lite_single(
     candidate: Path, validation_root: Path, *, is_vhdl: bool,
     source_files: tuple[Path, ...], candidate_sha256: str | None = None,
+    adapter_path: Path | None = None, adapter_sha256: str | None = None,
 ) -> dict[str, object]:
     """Run the exact delayed-response write/read case against staged bytes.
 
@@ -98,11 +99,12 @@ def validate_staged_axi4lite_single(
         raise ValueError('AXI4-Lite Single staged validation language must be Boolean')
     if is_vhdl:
         return _validate_staged_vhdl(candidate, validation_root, source_files,
-                                     candidate_sha256)
+                                     candidate_sha256, adapter_path, adapter_sha256)
     if len(source_files) != 1:
         raise ValueError('AXI4-Lite Single staged validation requires exact selected source')
+    adapter = Path(adapter_path) if adapter_path is not None else _ADAPTER
     pins = ((source_files[0], _CORE_SHA256), (_CORE, _CORE_SHA256), (_BENCH, _BENCH_SHA256),
-            (_ADAPTER, _ADAPTER_SHA256), (_TOOL, _TOOL_SHA256),
+            (adapter, adapter_sha256 or _ADAPTER_SHA256), (_TOOL, _TOOL_SHA256),
             (candidate, candidate_sha256 or _CANDIDATE_SHA256))
     for path, expected in pins:
         if _digest(path) != expected:
@@ -116,7 +118,7 @@ def validate_staged_axi4lite_single(
     obj = validation_root / 'obj'
     compile_argv = [str(_TOOL), '--binary', '--timing', '--Wno-fatal', '-j', '1',
                     '-DSIMULATION', '--top-module', 'tb', '--Mdir', str(obj),
-                    str(_BENCH), str(candidate), str(source_files[0]), str(_ADAPTER)]
+                    str(_BENCH), str(candidate), str(source_files[0]), str(adapter)]
     compiled = _run(['/usr/bin/time', '-f', '%e %M', '-o',
                      str(validation_root / 'compile.time'), *compile_argv],
                     cwd=validation_root, timeout=90)
@@ -145,8 +147,10 @@ def validate_staged_axi4lite_single(
     for path, expected in pins:
         if _digest(path) != expected:
             raise RuntimeError(f'AXI4-Lite Single staged validation input drift after run: {path}')
+    backing = selected_memory_backing_receipt(False)
+    backing['candidate_sha256'] = candidate_sha256 or _CANDIDATE_SHA256
     return {'status': 'pass', 'result': matches[0].group(0),
-            'machine_backing': selected_memory_backing_receipt(False),
+            'machine_backing': backing,
             'compile_argv': compile_argv, 'run_argv': run_argv,
             'compile_time_rss': (validation_root / 'compile.time').read_text().strip(),
             'run_time_rss': (validation_root / 'run.time').read_text().strip(),
@@ -155,11 +159,14 @@ def validate_staged_axi4lite_single(
 
 def _validate_staged_vhdl(candidate: Path, validation_root: Path,
                           source_files: tuple[Path, ...],
-                          candidate_sha256: str | None = None) -> dict[str, object]:
+                          candidate_sha256: str | None = None,
+                          adapter_path: Path | None = None,
+                          adapter_sha256: str | None = None) -> dict[str, object]:
     if len(source_files) != 1:
         raise ValueError('AXI4-Lite Single VHDL staged validation requires exact selected source')
+    adapter = Path(adapter_path) if adapter_path is not None else _VHDL_ADAPTER
     pins = ((source_files[0], _VHDL_CORE_SHA256), (_VHDL_CORE, _VHDL_CORE_SHA256),
-            (_VHDL_BENCH, _VHDL_BENCH_SHA256), (_VHDL_ADAPTER, _VHDL_ADAPTER_SHA256),
+            (_VHDL_BENCH, _VHDL_BENCH_SHA256), (adapter, adapter_sha256 or _VHDL_ADAPTER_SHA256),
             (_GHDL, _GHDL_SHA256), (candidate, candidate_sha256 or _VHDL_CANDIDATE_SHA256))
     for path, expected in pins:
         if _digest(path) != expected:
@@ -170,7 +177,7 @@ def _validate_staged_vhdl(candidate: Path, validation_root: Path,
         raise RuntimeError('AXI4-Lite Single staged validation resource preflight failed')
     validation_root.mkdir(mode=0o700)
     steps = (
-        ('analysis', [str(_GHDL), '-a', '--std=08', str(_VHDL_ADAPTER),
+        ('analysis', [str(_GHDL), '-a', '--std=08', str(adapter),
                       str(source_files[0]), str(candidate), str(_VHDL_BENCH)], 90),
         ('elaboration', [str(_GHDL), '-e', '--std=08', 'tb'], 30),
         ('run', [str(_GHDL), '-r', '--std=08', 'tb', '--assert-level=error',
@@ -195,8 +202,10 @@ def _validate_staged_vhdl(candidate: Path, validation_root: Path,
     for path, expected in pins:
         if _digest(path) != expected:
             raise RuntimeError(f'AXI4-Lite Single VHDL staged validation input drift after run: {path}')
+    backing = selected_memory_backing_receipt(True)
+    backing['candidate_sha256'] = candidate_sha256 or _VHDL_CANDIDATE_SHA256
     return {'status': 'pass', 'result': 'GENERATED_VHDL_ACTIVE_PASS requests=2 acks=2',
-            'machine_backing': selected_memory_backing_receipt(True),
+            'machine_backing': backing,
             'analysis_argv': steps[0][1], 'elaboration_argv': steps[1][1],
             'run_argv': steps[2][1],
             'analysis_time_rss': (validation_root / 'analysis.time').read_text().strip(),
