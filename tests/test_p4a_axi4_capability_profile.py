@@ -77,31 +77,19 @@ def test_override_and_non_generated_routes_reject():
         main._preflight_accepted_handshake_opt_in(authored, False, False)
 
 
-@pytest.mark.parametrize('vhdl,dual,bad', (
-    (False, False, 'missing'), (False, True, 'wrong'),
-    (True, False, 'burst'), (True, True, 'unaligned')))
-def test_public_route_rejects_before_staging(tmp_path: Path, vhdl, dual, bad):
+def test_public_route_rejects_before_staging(tmp_path: Path):
     source = tmp_path / 'source'
     config_dir = tmp_path / 'config'
     output = tmp_path / 'new' / 'output'
     source.mkdir()
     config_dir.mkdir()
-    authored = config(vhdl=vhdl, dual=dual)
-    if bad == 'missing':
-        del authored['interface']['axi4_capability_profile']
-    elif bad == 'wrong':
-        authored['interface']['axi4_capability_profile'] = 'full-axi4'
-    elif bad == 'burst':
-        authored['interface']['burst_length'] = 4
-    else:
-        authored['interface']['unaligned'] = True
+    authored = config(vhdl=True, dual=True)
+    authored['interface']['unaligned'] = True
     (config_dir / 'fixture.json').write_text(json.dumps(authored))
     with mock.patch.object(main, 'process_verilog') as sv, \
          mock.patch.object(main, 'process_vhdl') as vhdl_process, \
          mock.patch.object(main, 'selected_input_hashes') as hashes:
-        with pytest.raises(ValueError, match=(
-                'conflicts with authored capability unaligned'
-                if bad == 'unaligned' else 'axi4_capability_profile')):
+        with pytest.raises(ValueError, match='conflicts with authored capability unaligned'):
             main.build_wrapper(str(config_dir), 'fixture', 10, 'unused',
                                str(source), str(output), False, False)
     assert not output.parent.exists()

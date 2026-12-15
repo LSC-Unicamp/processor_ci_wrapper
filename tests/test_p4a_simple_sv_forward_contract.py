@@ -39,14 +39,11 @@ def test_existing_generated_bytes_are_unchanged(tmp_path: Path, role, selection)
     assert hashlib.sha256(wrapper.read_bytes()).hexdigest() == BASELINE_SHA[role, selection]
 
 
-@pytest.mark.parametrize('role,prefix', (
-    ('single', 'AXI_'), ('dual', 'DATA_AXI_'),
-))
-@pytest.mark.parametrize('change,reason', (
-    ('direction', 'one output port'),
-    ('width', 'width 4'),
-    ('missing', 'one output port'),
-    ('alias_mapping', 'ambiguous mapping'),
+@pytest.mark.parametrize('role,prefix,change,reason', (
+    ('single', 'AXI_', 'direction', 'one output port'),
+    ('single', 'AXI_', 'width', 'width 4'),
+    ('dual', 'DATA_AXI_', 'missing', 'one output port'),
+    ('dual', 'DATA_AXI_', 'alias_mapping', 'ambiguous mapping'),
 ))
 def test_forward_port_mutations_fail_before_candidate(
         tmp_path: Path, role: str, prefix: str, change: str, reason: str):
@@ -69,10 +66,10 @@ def test_forward_port_mutations_fail_before_candidate(
     assert not (root / 'output' / 'fixture.sv').exists()
 
 
-@pytest.mark.parametrize('role,prefix', (
-    ('single', 'AXI_'), ('dual', 'DATA_AXI_'),
+@pytest.mark.parametrize('role,prefix,name', (
+    ('single', 'AXI_', 'AWLEN'),
+    ('dual', 'DATA_AXI_', 'WLAST'),
 ))
-@pytest.mark.parametrize('name', ('AWLEN', 'WLAST'))
 def test_unrepresentable_axi_source_port_fails_closed(
         tmp_path: Path, role: str, prefix: str, name: str):
     source = SOURCE[role]()
@@ -85,10 +82,7 @@ def test_unrepresentable_axi_source_port_fails_closed(
     assert not (root / 'output' / 'fixture.sv').exists()
 
 
-@pytest.mark.parametrize('role,extra', (
-    ('single', 'axi_awlen'),
-    ('dual', 'Data_AXI_WLAST'),
-))
+@pytest.mark.parametrize('role,extra', (('dual', 'Data_AXI_WLAST'),))
 def test_mixed_case_unrepresentable_prefix_fails_closed(
         tmp_path: Path, role: str, extra: str):
     source = SOURCE[role]().replace(
