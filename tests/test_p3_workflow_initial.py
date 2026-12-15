@@ -466,6 +466,9 @@ def test_pinned_real_wishbone_direct_workflow(tmp_path, case, top, source_name,
     assert interface['status'] == 'ok', interface['reason']
     detected = initial.detect_bus(state_dir=state, interface_id=interface['id'])
     assert detected['profile'] == profile
+    assert detected['request_path_count'] == (2 if case == 'VexRiscv' else 1)
+    assert detected['second_request_path'] is (case == 'VexRiscv')
+    assert detected['second_memory_define'] is (case == 'VexRiscv')
     listed = initial.list_adapters(state_dir=state, detection_id=detected['id'])
     assert len(listed['adapters']) == 1
     if case == 'picorv32':
@@ -486,6 +489,7 @@ def test_pinned_real_wishbone_direct_workflow(tmp_path, case, top, source_name,
     assert candidate['sha256'] == candidate_sha
     compiled = compile_wrapper(state_dir=state, candidate_id=candidate['id'])
     assert compiled['status'] == 'compiled', compiled
+    assert ('-DENABLE_SECOND_MEMORY' in compiled['steps'][0]['argv']) is (case == 'VexRiscv')
     validated = validate_wrapper(state_dir=state, compile_id=compiled['id'])
     assert validated['status'] == 'behavior_pass', validated
     assert validated['oracle_id'] == oracle
@@ -543,12 +547,16 @@ def test_other_named_adapter_profiles_render_and_analyze(tmp_path, frontend, pro
     interface = initial.inspect_interface(state_dir=state, project_id=project["id"])
     detection = initial.detect_bus(state_dir=state, interface_id=interface["id"])
     assert detection["status"] == "identified", detection
+    assert detection["request_path_count"] == (2 if profile.endswith("dual") else 1)
+    assert detection["second_request_path"] is profile.endswith("dual")
+    assert detection["second_memory_define"] is (profile.endswith("dual") and frontend == "verilator")
     adapters = initial.list_adapters(state_dir=state, detection_id=detection["id"])
     assert len(adapters["adapters"]) == 1, adapters
     selected = initial.select_adapter(state_dir=state, detection_id=detection["id"],
                                       adapter_id=adapters["adapters"][0]["adapter_id"])
     binding = propose_connections(state_dir=state, selection_id=selected["id"])
     candidate_record = render_wrapper(state_dir=state, binding_id=binding["id"])
+    assert candidate_record["second_request_path"] is profile.endswith("dual")
     candidate = state / candidate_record["artifact"]
     if frontend == "verilator":
         argv = ("verilator", "--lint-only", "-Wno-fatal", "--top-module",

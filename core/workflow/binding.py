@@ -17,7 +17,7 @@ from core.simple_axi4_dual_selected_observation import _EXPECTED as AXI_DUAL_EXP
 from core.simple_axi4_selected_observation import _EXPECTED as AXI_SINGLE_EXPECTED
 from core.workflow.initial import (
     ROOT, WorkflowInputError, _check_project, _read_state, _save_state,
-    _source, _state_dir, list_adapters,
+    _source, _state_dir, list_adapters, _REQUEST_PATH_COUNTS,
 )
 
 
@@ -40,6 +40,11 @@ def _selection_context(state: Path, selection_id: str) -> tuple[dict, dict, dict
     project = _read_state(state, "project", detection["project_id"])
     if (selection["status"] != "selected_for_binding"
             or detection["status"] != "identified"
+            or detection.get("request_path_count") != _REQUEST_PATH_COUNTS.get(detection["profile"])
+            or detection.get("second_request_path") != (
+                detection.get("request_path_count") == 2)
+            or detection.get("second_memory_define") != (
+                detection.get("request_path_count") == 2 and project["frontend"] == "verilator")
             or interface["project_id"] != project["id"]
             or selection["adapter"] not in list_adapters(
                 state_dir=state, detection_id=detection["id"])["adapters"]):
@@ -102,6 +107,7 @@ def propose_connections(*, state_dir: str | Path, selection_id: str,
         "schema_version": "wrapper-workflow-binding/v1", "status": "admitted_for_render",
         "project_id": project["id"], "selection_id": selection_id,
         "interface_id": interface["id"], "connections": expected,
+        "request_path_count": detection["request_path_count"],
         "scope": ("pinned_direct_wishbone" if detection['profile'] in {
             'picorv32-wishbone-master32', 'vexriscv-wishbone-dual'}
                   else "exact_named_adapter_endpoints_only"),
@@ -109,6 +115,7 @@ def propose_connections(*, state_dir: str | Path, selection_id: str,
 
 
 def _render_profile(code: str, project: dict, profile: str, bindings: list[dict],
+                    request_path_count: int,
                     output_dir: Path, *, template_dir: Path | None = None) -> Path:
     is_vhdl = project["frontend"] == "ghdl"
     if project["verilog_params"] or project["vhdl_generics"]:
@@ -119,7 +126,9 @@ def _render_profile(code: str, project: dict, profile: str, bindings: list[dict]
         raise WorkflowInputError("selected top is not a simple HDL identifier")
     family = ("AXI-Lite" if profile.startswith("axi4lite-") else
               "AXI" if profile.startswith("simple-axi4-") else "AHB")
-    dual = profile.endswith("-dual")
+    dual = request_path_count == 2
+    if dual != profile.endswith("-dual"):
+        raise WorkflowInputError("selected request path count differs from admitted profile")
     mapping = {row["wrapper_signal"]: row["wrapper_signal"] for row in bindings
                if row["core_port"].casefold() not in _TIMING}
     options = {
@@ -179,6 +188,7 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
     selection, detection, interface, project = _selection_context(state, binding["selection_id"])
     if (binding["status"] != "admitted_for_render" or binding["project_id"] != project["id"]
             or binding["interface_id"] != interface["id"]
+            or binding.get("request_path_count") != detection["request_path_count"]
             or binding["connections"] != _exact_bindings(detection, interface, project)):
         raise WorkflowInputError("binding record is stale or differs from admitted endpoints")
     relative, _ = project["source_hashes"][0]
@@ -215,7 +225,8 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
             candidate = render_vex(Path(scratch))
         else:
             candidate = _render_profile(code, project, profile,
-                                        binding["connections"], Path(scratch))
+                                        binding["connections"],
+                                        binding["request_path_count"], Path(scratch))
         try:
             info = candidate.stat()
             if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= _MAX_CANDIDATE:
@@ -223,6 +234,11 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
             contents = candidate.read_bytes()
         except OSError as exc:
             raise WorkflowInputError("rendered candidate is unavailable") from exc
+    has_data_path = (b"data_mem_cyc" in contents and b"data_mem_ack" in contents
+                     if direct_vex or suffix == ".vhd" else
+                     b"`define ENABLE_SECOND_MEMORY" in contents)
+    if has_data_path != detection["second_request_path"]:
+        raise WorkflowInputError("rendered second request path differs from selected top")
     _check_project(project)
     if any(_source(ROOT, name)[1] != digest for name, digest in renderer_hashes):
         raise WorkflowInputError("renderer or adapter source changed during rendering")
@@ -249,6 +265,9 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
         "schema_version": "wrapper-workflow-candidate/v1",
         "status": "rendered_unvalidated", "project_id": project["id"],
         "binding_id": binding_id, "selection_id": selection["id"],
+        "request_path_count": detection["request_path_count"],
+        "second_request_path": detection["second_request_path"],
+        "second_memory_define": detection["second_memory_define"],
         "artifact": f"artifacts/{name}", "sha256": digest, "size": len(contents),
         "renderer_hashes": renderer_hashes,
         "qualification": "none; compile and behavioral validation remain required",

@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from core.workflow.binding import _PROFILES, _TIMING, _render_profile
-from core.workflow.initial import ROOT, WorkflowInputError, _read_state, _save_state, _source, _state_dir, _tool_version
+from core.workflow.initial import ROOT, WorkflowInputError, _REQUEST_PATH_COUNTS, _read_state, _save_state, _source, _state_dir, _tool_version
 from core.workflow.validation import _candidate_context, _run_once, _worktree_copy
 from core.workflow.repair_policy import guard_repair_surface
 
@@ -474,7 +474,8 @@ def validate_state_machine_patch(*, state_dir: str | Path, proposal_id: str) -> 
                                   "top": "fixture_core"}
                 control_candidate = _render_profile(
                     source.read_text(encoding="utf-8"), render_project,
-                    proposal["profile"], bindings, root / f"control-render-{suffix}")
+                    proposal["profile"], bindings, _REQUEST_PATH_COUNTS[proposal["profile"]],
+                    root / f"control-render-{suffix}")
                 if hashlib.sha256(control_candidate.read_bytes()).hexdigest() != pins[is_vhdl]["candidate"]:
                     raise WorkflowInputError("known-good paired candidate no longer reproduces")
                 try:
@@ -496,6 +497,7 @@ def validate_state_machine_patch(*, state_dir: str | Path, proposal_id: str) -> 
                 else:
                     rendered = _render_profile(source.read_text(encoding="utf-8"), render_project,
                                                proposal["profile"], bindings,
+                                               _REQUEST_PATH_COUNTS[proposal["profile"]],
                                                root / f"render-{suffix}", template_dir=template_dir)
                     candidate_sha = hashlib.sha256(rendered.read_bytes()).hexdigest()
                 if not selected and not template_asset and candidate_sha != pins[is_vhdl]["candidate"]:

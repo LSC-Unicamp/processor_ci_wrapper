@@ -29,6 +29,9 @@ def _candidate_context(state: Path, candidate_id: str) -> tuple[dict, dict, dict
     if (candidate["status"] != "rendered_unvalidated"
             or candidate["project_id"] != project["id"]
             or candidate["selection_id"] != selection["id"]
+            or candidate.get("request_path_count") != detection["request_path_count"]
+            or candidate.get("second_request_path") != detection["second_request_path"]
+            or candidate.get("second_memory_define") != detection["second_memory_define"]
             or binding["status"] != "admitted_for_render"
             or binding["project_id"] != project["id"]
             or binding["interface_id"] != interface["id"]
@@ -215,6 +218,7 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
                 limits = (60, 30)
             else:
                 steps = [[executable, "--binary", "-j", "1", "-DSIMULATION",
+                          *(["-DENABLE_SECOND_MEMORY"] if candidate["second_memory_define"] else []),
                           "-Wno-fatal", "--top-module", "processorci_top",
                           "--Mdir", str(root / "obj"), str(staged_source), *staged_additional,
                           str(staged_artifact)]]
@@ -234,6 +238,9 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
             row["returncode"] != 0 or row["timed_out"] for row in results)
         return {"status": "compile_failed" if failed else "compiled",
                 "candidate_id": candidate_id, "profile": detection["profile"],
+                "request_path_count": candidate["request_path_count"],
+                "second_request_path": candidate["second_request_path"],
+                "second_memory_define": candidate["second_memory_define"],
                 "frontend": frontend, "tool": executable,
                 "tool_sha256": tool_sha,
                 "steps": results, "scratch_bytes": scratch_bytes,

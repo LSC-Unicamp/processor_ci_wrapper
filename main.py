@@ -1606,6 +1606,10 @@ def build_wrapper(
                    if t02x_bundled_sink_contract else {}),
                 neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
                 selected_adapter_validate=selected_adapter_family,
+                checked_request_path_count=(
+                    2 if axi4lite_named_dual or simple_axi4_named_dual else
+                    1 if axi4lite_named_single or simple_axi4_named_single or ahb_single_opt_in else
+                    None),
             )
         finally:
             assert_input_hashes(canonical_hashes)
@@ -1751,6 +1755,7 @@ def _build_wrapper(
     t02x_bundled_sink_contract: bool = False,
     neorv32_record_binding_opt_in: bool = False,
     selected_adapter_validate: str | None = None,
+    checked_request_path_count: int | None = None,
 ) -> dict | None:
     logging.info('Reading processor configuration...')
 
@@ -2153,7 +2158,15 @@ def _build_wrapper(
 
     logging.debug(f'Interface connections: {connections}')
 
-    second_memory = interface_and_ports.get('memory_interface', '') == 'Dual'
+    authored_dual = interface_and_ports.get('memory_interface', '') == 'Dual'
+    if checked_request_path_count is not None:
+        if (type(checked_request_path_count) is not int or
+                checked_request_path_count not in (1, 2) or
+                authored_dual != (checked_request_path_count == 2)):
+            raise ValueError('selected source request paths conflict with authored interface topology')
+        second_memory = checked_request_path_count == 2
+    else:
+        second_memory = authored_dual
     use_adapter = interface_and_ports.get('bus_type', '') not in [
         'Wishbone',
         'Custom',

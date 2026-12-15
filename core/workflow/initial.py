@@ -332,9 +332,15 @@ def detect_bus(*, state_dir: str | Path, interface_id: str) -> dict:
                 'identified', 'wishbone-with-cti-bte-err',
                 'vexriscv-wishbone-dual', 'Pinned generated VexRiscv Dual source and plan match.')
     _check_project(project)
+    request_paths = (_REQUEST_PATH_COUNTS.get(detection.profile)
+                     if detection.status == "identified" else None)
     return _save_state(state, "detection", {
         "schema_version": "wrapper-workflow-detection/v1", "project_id": project["id"],
         "interface_id": interface_id, **asdict(detection),
+        "request_path_count": request_paths,
+        "second_request_path": request_paths == 2 if request_paths is not None else None,
+        "second_memory_define": (request_paths == 2 and project["frontend"] == "verilator"
+                                 if request_paths is not None else None),
     })
 
 
@@ -354,6 +360,18 @@ _CATALOG = (
     ("ahb-single-sv-v1", "ahblite-master32-single", "verilator", "ahb32-nonseq-single-okay-v1", "internal/ahblite_to_wishbone.sv", "adapter"),
     ("ahb-single-vhdl-v1", "ahblite-master32-single", "ghdl", "ahb32-nonseq-single-okay-v1", "internal/ahblite_to_wishbone.vhd", "adapter"),
 )
+
+
+_REQUEST_PATH_COUNTS = {
+    "wishbone-classic-master32": 1,
+    "picorv32-wishbone-master32": 1,
+    "vexriscv-wishbone-dual": 2,
+    "axi4lite-master32-single": 1,
+    "axi4lite-master32-dual": 2,
+    "simple-axi4-single": 1,
+    "simple-axi4-dual": 2,
+    "ahblite-master32-single": 1,
+}
 
 
 def list_adapters(*, state_dir: str | Path, detection_id: str) -> dict:
