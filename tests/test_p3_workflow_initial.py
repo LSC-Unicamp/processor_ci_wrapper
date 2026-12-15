@@ -358,6 +358,63 @@ def test_simple_axi4_single_uses_existing_fixed_oracle(tmp_path, frontend):
     assert validated["oracle_id"] == "simple-axi4-single-pinned-v1"
 
 
+@pytest.mark.parametrize('case,top,source_name,profile,candidate_sha,oracle', (
+    ('picorv32', 'picorv32_wb', 'picorv32.v', 'picorv32-wishbone-master32',
+     'ca6e1c13c2d981184f3708aaa09d7ccac533aec52c53c8b2621a212da86942b7',
+     'pico-wishbone-masked-v1'),
+    ('VexRiscv', 'VexRiscv', 'VexRiscv.v', 'vexriscv-wishbone-dual',
+     'af1499bc47f9de177a48ba4a9c47745db7d82923ae5cee4152602a5838547a22',
+     'vex-wishbone-split-image-v1'),
+))
+def test_pinned_real_wishbone_direct_workflow(tmp_path, case, top, source_name,
+                                               profile, candidate_sha, oracle):
+    from core.workflow.validation import compile_wrapper, validate_wrapper
+
+    root = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores') / case
+    if not root.is_dir() or shutil.which('verilator') is None:
+        pytest.skip('pinned real-core source or Verilator unavailable')
+    config = tmp_path / f'{case}.json'
+    config.write_text(json.dumps({
+        'kind': 'core-config', 'schema_version': '1.1.0',
+        'config_key': case, 'name': case, 'folder': case, 'repository': 'pinned',
+        'source_revision': _git(root, 'rev-parse', 'HEAD'),
+        'source_sets': {'files': [source_name], 'source_files': [], 'include_dirs': []},
+        'elaboration': {'top': top},
+    }))
+    state = tmp_path / 'state'
+    state.mkdir(mode=0o700)
+    project = initial.inspect_project(config_path=config, source_root=root,
+                                      state_dir=state, stage='validation', frontend='verilator')
+    interface = initial.inspect_interface(state_dir=state, project_id=project['id'])
+    assert interface['status'] == 'ok', interface['reason']
+    detected = initial.detect_bus(state_dir=state, interface_id=interface['id'])
+    assert detected['profile'] == profile
+    listed = initial.list_adapters(state_dir=state, detection_id=detected['id'])
+    assert len(listed['adapters']) == 1
+    if case == 'picorv32':
+        assert len(listed['adapters'][0]['fixed_parameters']) == 25
+        assert listed['adapters'][0]['endpoint_policy'] == 'pcpi-and-irq-zero-unused-outputs-v1'
+    else:
+        assert listed['adapters'][0]['policies'] == [
+            'interrupts-low-v1', 'error-free-sink-v1', 'linear-cti-bte-per-beat-v1']
+    selected = initial.select_adapter(state_dir=state, detection_id=detected['id'],
+                                      adapter_id=listed['adapters'][0]['adapter_id'])
+    binding = propose_connections(state_dir=state, selection_id=selected['id'])
+    assert len(binding['connections']) == (24 if case == 'picorv32' else 27)
+    wrong = [dict(row) for row in binding['connections']]
+    wrong[0]['wrapper_signal'] = 'unrelated'
+    with pytest.raises(initial.WorkflowInputError, match='exact selected binding'):
+        propose_connections(state_dir=state, selection_id=selected['id'], connections=wrong)
+    candidate = render_wrapper(state_dir=state, binding_id=binding['id'])
+    assert candidate['sha256'] == candidate_sha
+    compiled = compile_wrapper(state_dir=state, candidate_id=candidate['id'])
+    assert compiled['status'] == 'compiled', compiled
+    validated = validate_wrapper(state_dir=state, compile_id=compiled['id'])
+    assert validated['status'] == 'behavior_pass', validated
+    assert validated['oracle_id'] == oracle
+    assert validate_wrapper(state_dir=state, compile_id=compiled['id'])['id'] == validated['id']
+
+
 @pytest.mark.parametrize("frontend,profile,adapter", (
     ("verilator", "lite_dual", "axi4lite_to_wishbone.sv"),
     ("ghdl", "lite_dual", "axi4lite_to_wishbone.vhd"),

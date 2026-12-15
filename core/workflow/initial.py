@@ -1,7 +1,6 @@
 """Pinned inspect, protocol detection, and provisional adapter selection.
 
-This slice deliberately stops before connection admission or rendering. The
-MCP facade calls the same operations through the CLI process boundary.
+The MCP facade calls the same operations through the CLI process boundary.
 """
 
 from __future__ import annotations
@@ -204,9 +203,15 @@ def inspect_project(*, config_path: str | Path, source_root: str | Path,
     files = job.raw.get("rtl_files")
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_SOURCES or len(set(files)) != len(files):
         raise WorkflowInputError("selected source list is empty, repeated or too large")
-    _git(root, "ls-files", "--error-unmatch", "--", *files)
-    if _git(root, "status", "--porcelain", "--untracked-files=no", "--", *files):
-        raise WorkflowInputError("selected source has uncommitted changes")
+    from core import vexriscv_dual_admission as vex_pin
+    generated_vex = (root == vex_pin._CHECKOUT and files == ['VexRiscv.v']
+                     and projection['top_module'] == 'VexRiscv'
+                     and _source(root, files[0])[1] == vex_pin._SOURCE_SHA256
+                     and revision == vex_pin._CHECKOUT_HEAD)
+    if not generated_vex:
+        _git(root, "ls-files", "--error-unmatch", "--", *files)
+        if _git(root, "status", "--porcelain", "--untracked-files=no", "--", *files):
+            raise WorkflowInputError("selected source has uncommitted changes")
     hashes = [[relative, _source(root, relative)[1]] for relative in files]
     project = _save_state(state, "project", {
         "schema_version": "wrapper-workflow-project/v1", "status": "inspected",
@@ -245,9 +250,13 @@ def inspect_interface(*, state_dir: str | Path, project_id: str) -> dict:
     elif project["frontend"] == "verilator":
         if project["vhdl_generics"]:
             raise WorkflowInputError("VHDL generics conflict with Verilator observation")
+        from core import vexriscv_dual_admission as vex_pin
+        pinned_vex = (root == vex_pin._CHECKOUT and project['top'] == 'VexRiscv'
+                      and project['source_hashes'] == [['VexRiscv.v', vex_pin._SOURCE_SHA256]])
         observed = observe_sv_top(sources, project["top"], protocol="unclassified",
                                   parameter_overrides=project["verilog_params"],
-                                  require_resolved_parameters=True)
+                                  require_resolved_parameters=True,
+                                  warnings_nonfatal=pinned_vex)
         record = asdict(observed)
     else:
         if project["verilog_params"]:
@@ -308,6 +317,20 @@ def detect_bus(*, state_dir: str | Path, interface_id: str) -> dict:
             if selected.status == "identified":
                 detection = type(detection)("identified", selected.protocol, profile, selected.reason)
                 break
+    if detection.status == 'unknown' and record['status'] == 'ok':
+        from core import vexriscv_dual_admission as vex_pin
+        ports = record['interface']['ports']
+        if (project['frontend'] == 'verilator' and project['top'] == 'VexRiscv'
+                and Path(project['source_root']) == vex_pin._CHECKOUT
+                and project['source_hashes'] == [['VexRiscv.v', vex_pin._SOURCE_SHA256]]
+                and len(ports) == len(vex_pin._PORTS)
+                and {row['name']: (row['direction'], row['width']) for row in ports}
+                == {name: (direction, width) for name, direction, width, *_ in vex_pin._PORTS}):
+            from core.vexriscv_dual_selected_renderer import _current_plan
+            _current_plan()
+            detection = type(detection)(
+                'identified', 'wishbone-with-cti-bte-err',
+                'vexriscv-wishbone-dual', 'Pinned generated VexRiscv Dual source and plan match.')
     _check_project(project)
     return _save_state(state, "detection", {
         "schema_version": "wrapper-workflow-detection/v1", "project_id": project["id"],
@@ -319,6 +342,7 @@ _CATALOG = (
     ("wishbone-direct-sv-v1", "wishbone-classic-master32", "verilator", "wishbone-classic", None, "direct"),
     ("wishbone-direct-vhdl-v1", "wishbone-classic-master32", "ghdl", "wishbone-classic", None, "direct"),
     ("pico-wishbone-direct-sv-v1", "picorv32-wishbone-master32", "verilator", "wishbone-classic", None, "direct"),
+    ("vex-wishbone-direct-sv-v1", "vexriscv-wishbone-dual", "verilator", "vexriscv-dual-word30-v1", None, "direct"),
     ("axi4lite-single-sv-v1", "axi4lite-master32-single", "verilator", "lite32-serial-okay-cancel-v1", "internal/axi4lite_to_wishbone.sv", "adapter"),
     ("axi4lite-single-vhdl-v1", "axi4lite-master32-single", "ghdl", "lite32-serial-okay-cancel-v1", "internal/axi4lite_to_wishbone.vhd", "adapter"),
     ("axi4lite-dual-sv-v1", "axi4lite-master32-dual", "verilator", "lite32-serial-okay-cancel-v1", "internal/axi4lite_to_wishbone.sv", "adapter"),
@@ -347,6 +371,15 @@ def list_adapters(*, state_dir: str | Path, detection_id: str) -> dict:
                             "frontend": frontend, "source": source,
                             "source_sha256": _source(ROOT, source)[1] if source else None,
                             "selection_scope": "candidate_for_binding_only"})
+            if name == 'pico-wishbone-direct-sv-v1':
+                from core.workflow.direct import PICO_PARAMETERS
+                entries[-1]['fixed_parameters'] = dict(PICO_PARAMETERS)
+                entries[-1]['endpoint_policy'] = 'pcpi-and-irq-zero-unused-outputs-v1'
+            elif name == 'vex-wishbone-direct-sv-v1':
+                entries[-1]['policies'] = [
+                    'interrupts-low-v1', 'error-free-sink-v1',
+                    'linear-cti-bte-per-beat-v1',
+                ]
     return {"schema_version": "wrapper-workflow-adapter-list/v1",
             "detection_id": detection_id, "status": "available" if entries else "unsupported",
             "adapters": entries}

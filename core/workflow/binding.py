@@ -1,4 +1,4 @@
-"""Exact named-adapter binding and private wrapper candidate rendering."""
+"""Exact named-adapter and pinned direct binding and private rendering."""
 
 from __future__ import annotations
 
@@ -48,7 +48,13 @@ def _selection_context(state: Path, selection_id: str) -> tuple[dict, dict, dict
     return selection, detection, interface, project
 
 
-def _exact_bindings(detection: dict, interface: dict) -> list[dict]:
+def _exact_bindings(detection: dict, interface: dict, project: dict) -> list[dict]:
+    if detection['profile'] == 'picorv32-wishbone-master32':
+        from core.workflow.direct import pico_bindings
+        return pico_bindings(project, interface)
+    if detection['profile'] == 'vexriscv-wishbone-dual':
+        from core.workflow.direct import vex_bindings
+        return vex_bindings(project, interface)
     expected = _PROFILES.get(detection["profile"])
     if expected is None:
         raise WorkflowInputError("binding is not implemented for this detected profile")
@@ -72,14 +78,14 @@ def _exact_bindings(detection: dict, interface: dict) -> list[dict]:
 
 def propose_connections(*, state_dir: str | Path, selection_id: str,
                         connections: list[dict[str, str]] | None = None) -> dict:
-    """Admit the complete identity/timing mapping for one exact adapter top.
+    """Admit one complete exact named or pinned direct binding.
 
     A client can submit a full proposal or request the deterministic exact
     proposal. Other expressions and omitted endpoints are rejected.
     """
     state = _state_dir(state_dir)
     selection, detection, interface, project = _selection_context(state, selection_id)
-    expected = _exact_bindings(detection, interface)
+    expected = _exact_bindings(detection, interface, project)
     if connections is not None:
         if (not isinstance(connections, list) or len(connections) != len(expected)
                 or any(not isinstance(row, dict)
@@ -96,7 +102,9 @@ def propose_connections(*, state_dir: str | Path, selection_id: str,
         "schema_version": "wrapper-workflow-binding/v1", "status": "admitted_for_render",
         "project_id": project["id"], "selection_id": selection_id,
         "interface_id": interface["id"], "connections": expected,
-        "scope": "exact_named_adapter_endpoints_only",
+        "scope": ("pinned_direct_wishbone" if detection['profile'] in {
+            'picorv32-wishbone-master32', 'vexriscv-wishbone-dual'}
+                  else "exact_named_adapter_endpoints_only"),
     })
 
 
@@ -170,7 +178,7 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
     selection, detection, interface, project = _selection_context(state, binding["selection_id"])
     if (binding["status"] != "admitted_for_render" or binding["project_id"] != project["id"]
             or binding["interface_id"] != interface["id"]
-            or binding["connections"] != _exact_bindings(detection, interface)):
+            or binding["connections"] != _exact_bindings(detection, interface, project)):
         raise WorkflowInputError("binding record is stale or differs from admitted endpoints")
     relative, _ = project["source_hashes"][0]
     source, _ = _source(Path(project["source_root"]), relative)
@@ -178,8 +186,19 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
     if source.suffix.lower() not in ({".vhd", ".vhdl"} if suffix == ".vhd" else {".sv", ".v"}):
         raise WorkflowInputError("selected source language differs from the frontend")
     template = "templates/wrapper_vhdl.j2" if suffix == ".vhd" else "templates/wrapper_sv.j2"
+    profile = detection['profile']
+    direct_pico = profile == 'picorv32-wishbone-master32'
+    direct_vex = profile == 'vexriscv-wishbone-dual'
     inputs = [template, "core/generation/make_wrapper.py", "core/generation/bus_defines.py"]
-    if selection["adapter"]["source"]:
+    if direct_pico:
+        inputs += ['core/workflow/direct.py', 'core/generation/checked_sv_instance.py',
+                   'core/contracts/interface_plan.py']
+    elif direct_vex:
+        inputs += ['core/workflow/direct.py', 'core/vexriscv_dual_selected_renderer.py',
+                   'core/vexriscv_dual_direct_plan.py',
+                   'internal/vexriscv_wb_word30_endpoint.sv',
+                   'docs/p2a-vex-top-observation-2026-12-14.json']
+    elif selection["adapter"]["source"]:
         inputs.append(selection["adapter"]["source"])
     renderer_hashes = [[name, _source(ROOT, name)[1]] for name in inputs]
     try:
@@ -187,8 +206,15 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
     except UnicodeError as exc:
         raise WorkflowInputError("selected source is not UTF-8") from exc
     with tempfile.TemporaryDirectory(prefix="wrapper-workflow-render-", dir=state.parent) as scratch:
-        candidate = _render_profile(code, project, detection["profile"],
-                                    binding["connections"], Path(scratch))
+        if direct_pico:
+            from core.workflow.direct import render_pico
+            candidate = render_pico(source, Path(scratch))
+        elif direct_vex:
+            from core.workflow.direct import render_vex
+            candidate = render_vex(Path(scratch))
+        else:
+            candidate = _render_profile(code, project, profile,
+                                        binding["connections"], Path(scratch))
         try:
             info = candidate.stat()
             if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= _MAX_CANDIDATE:

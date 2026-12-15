@@ -35,7 +35,7 @@ The MCP tools are `inspect_project`, `inspect_interface`, `detect_bus`, `list_ad
 
 `detect-bus` uses the existing finite signature detectors and selected Single/Dual profile admission. It reports unknown or unsupported interfaces without a guessed fallback. `list-adapters` returns only catalog entries for the detected profile and frontend. `select-adapter` records a source-pinned **candidate for binding**, with no qualification claim. Binding and rendering now cover exact named adapter endpoints; requested optional features and transaction behavior remain outside this slice.
 
-Candidate compilation and fixture-pinned behavioral validation now use the same host-owned workflow. Ambiguous bus hypotheses, general real-core oracles and adapter state-machine repair remain separate proposal paths under the Phase 3 plan.
+Candidate compilation and fixture-pinned behavioral validation now use the same host-owned workflow. The [pinned direct Wishbone extension](p3-direct-wishbone-workflow-checkpoint-2026-12-14.md) covers PicoRV32 Single and VexRiscv Dual; generic direct Wishbone and other real cores remain outside this finite path. Ambiguous bus hypotheses and adapter state-machine repair remain separate proposal paths under the Phase 3 plan.
 
 ## Focused verification
 

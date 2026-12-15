@@ -108,6 +108,7 @@ def observe_sv_top(
     roles: Mapping[str, str] | None = None,
     parameter_overrides: Mapping[str, int] | None = None,
     require_resolved_parameters: bool = False,
+    warnings_nonfatal: bool = False,
     timeout: float = 30,
 ) -> PortEvidence:
     """Observe the named SystemVerilog top; never infer protocol or port roles.
@@ -153,6 +154,7 @@ def observe_sv_top(
         argv = (
             "verilator", "--json-only", "--json-only-output", netlist,
             "--json-only-meta-output", meta, "--top-module", top,
+            *(("-Wno-fatal",) if warnings_nonfatal else ()),
             *(f"-G{name}={overrides[name]}" for name in sorted(overrides)),
             *source_paths,
         )

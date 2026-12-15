@@ -96,7 +96,7 @@ def create_server(*, config: str, source_root: str, state_dir: str,
     @server.tool
     def propose_connections(selection_id: str,
                             connections: list[dict[str, str]] | None = None) -> str:
-        """Admit a complete named-adapter binding, or derive its exact mapping."""
+        """Admit a complete named or pinned direct binding."""
         return call("propose-connections", selection_id=selection_id,
                     connections=connections)
 

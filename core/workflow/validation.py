@@ -31,7 +31,7 @@ def _candidate_context(state: Path, candidate_id: str) -> tuple[dict, dict, dict
             or binding["status"] != "admitted_for_render"
             or binding["project_id"] != project["id"]
             or binding["interface_id"] != interface["id"]
-            or binding["connections"] != _exact_bindings(detection, interface)):
+            or binding["connections"] != _exact_bindings(detection, interface, project)):
         raise WorkflowInputError("candidate lineage differs from its selected project")
     if not candidate["artifact"].startswith("artifacts/"):
         raise WorkflowInputError("candidate artifact is outside the private artifact store")
@@ -140,22 +140,28 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
         tool_path = Path(executable).resolve(strict=True)
         tool_sha = hashlib.sha256(tool_path.read_bytes()).hexdigest()
         adapter_relative = _read_state(state, "selection", candidate["selection_id"])["adapter"]["source"]
-        if not adapter_relative:
-            raise WorkflowInputError("direct binding has no fixed compile profile")
-        adapter, _ = _source(ROOT, adapter_relative)
+        direct = detection['profile'] in {'picorv32-wishbone-master32',
+                                          'vexriscv-wishbone-dual'}
+        if not direct and not adapter_relative:
+            raise WorkflowInputError("selected binding has no fixed compile profile")
+        additional = []
+        if adapter_relative:
+            additional.append(str(_source(ROOT, adapter_relative)[0]))
+        elif detection['profile'] == 'vexriscv-wishbone-dual':
+            additional.append(str(_source(ROOT, 'internal/vexriscv_wb_word30_endpoint.sv')[0]))
         with tempfile.TemporaryDirectory(prefix="wrapper-workflow-compile-", dir=state.parent) as scratch:
             root = Path(scratch)
             if frontend == "ghdl":
                 steps = [
                     [executable, "-a", "--std=08", f"--workdir={root}",
-                     str(adapter), str(source), str(artifact)],
+                     *additional, str(source), str(artifact)],
                     [executable, "-e", "--std=08", f"--workdir={root}", "processorci_top"],
                 ]
                 limits = (60, 30)
             else:
                 steps = [[executable, "--binary", "-j", "1", "-DSIMULATION",
                           "-Wno-fatal", "--top-module", "processorci_top",
-                          "--Mdir", str(root / "obj"), str(source), str(adapter),
+                          "--Mdir", str(root / "obj"), str(source), *additional,
                           str(artifact)]]
                 limits = (120,)
             results = []
@@ -182,7 +188,7 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
 
 
 def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, str] | None:
-    """Only exact selected Single fixtures enter existing fixed oracles."""
+    """Only exact selected fixtures enter fixed behavioral oracles."""
     profile = detection["profile"]
     is_vhdl = project["frontend"] == "ghdl"
     source_sha = project["source_hashes"][0][1]
@@ -203,7 +209,26 @@ def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, 
         pins = module._FIXTURES[is_vhdl]
         if (source_sha, candidate_sha) == (pins["source"], pins["candidate"]):
             return module.validate_staged_simple_axi4_single, "simple-axi4-single-pinned-v1"
+    if profile == 'picorv32-wishbone-master32':
+        from core.workflow import pico_validation as module
+        if not is_vhdl and (source_sha, candidate_sha) == (module._SOURCE_SHA, module._CANDIDATE_SHA):
+            return module.validate_staged_pico, 'pico-wishbone-masked-v1'
+    if profile == 'vexriscv-wishbone-dual':
+        from core import vexriscv_dual_admission as pin
+        from core import vexriscv_dual_staged_validation as module
+        if not is_vhdl and (source_sha, candidate_sha) == (pin._SOURCE_SHA256, module._CANDIDATE_SHA256):
+            return _validate_vex_direct, 'vex-wishbone-split-image-v1'
     return None
+
+
+def _validate_vex_direct(candidate: Path, validation_root: Path, *,
+                         is_vhdl: bool, source_files: tuple[Path, ...]) -> dict:
+    from core import vexriscv_dual_admission as pin
+    from core import vexriscv_dual_staged_validation as staged
+
+    if is_vhdl or source_files != (pin._SOURCE,):
+        raise ValueError('VexRiscv oracle requires the pinned generated SV source')
+    return staged.validate_staged_vexriscv_dual(candidate, validation_root)
 
 
 def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
