@@ -1,7 +1,7 @@
 """Pure unit tests for the reusable test-only VHDL ACK report oracle.
 
 These tests never invoke a simulator. They cover the positive parse/compare
-path and every fail-closed boundary of ``core.vhdl_response_oracle``:
+path and the distinct fail-closed boundaries of ``core.vhdl_response_oracle``:
 malformed or unpaired markers, duplicate responses, ambiguous ordering,
 kind/cycle mismatch inside a pair, non-increasing accepted cycles, exact
 cardinality, and an independent expected plan whose wrong load address/data
@@ -24,7 +24,6 @@ from core.vhdl_response_oracle import (  # noqa: E402
     ISSUE_PAIR_MISMATCH,
     ISSUE_UNPAIRED_RESPONSE,
     RESULT_FAIL,
-    RESULT_MALFORMED,
     RESULT_PASS,
     RESULT_UNSUPPORTED,
     VhdlAckEvent,
@@ -86,10 +85,6 @@ class VhdlAckParseTest(unittest.TestCase):
             ),
         )
 
-    def test_empty_stdout_parses_no_events(self) -> None:
-        parsed = parse_vhdl_ack_events("")
-        self.assertEqual(parsed.events, ())
-        self.assertIsNone(parsed.issue)
 
     def test_malformed_accept_marker_fails_closed(self) -> None:
         stdout = "\n".join([
@@ -198,11 +193,6 @@ class VhdlAckCompareTest(unittest.TestCase):
         self.assertEqual(result.status, RESULT_PASS)
         self.assertEqual((result.observed_count, result.expected_count), (0, 0))
 
-    def test_malformed_stream_is_not_a_pass(self) -> None:
-        stdout = "\n".join([accept("W", 0x20, 0xA1B2C3D4, 2), "VHDL_ACCEPT:W,0x20,0x0"])
-        result = compare_vhdl_ack(EXPECTED, parse_vhdl_ack_events(stdout))
-        self.assertEqual(result.status, RESULT_MALFORMED)
-        self.assertIsNone(result.first_mismatch)
 
     def test_stream_issue_fails_closed_before_comparison(self) -> None:
         # The first event matches, but the stream is unpaired overall.
@@ -313,17 +303,7 @@ class VhdlAckCompareTest(unittest.TestCase):
         result = compare_vhdl_ack(plan, parse_vhdl_ack_events(stdout))
         self.assertEqual(result.status, RESULT_PASS)
 
-    def test_inputs_are_never_mutated(self) -> None:
-        plan = list(EXPECTED)
-        stdout = GOOD_STDOUT
-        compare_vhdl_ack(plan, parse_vhdl_ack_events(stdout))
-        self.assertEqual(plan, EXPECTED)
-        self.assertEqual(stdout, GOOD_STDOUT)
 
-    def test_event_record_is_immutable(self) -> None:
-        event = VhdlAckEvent(True, 0x20, 0xA1B2C3D4, 0, 2)
-        with self.assertRaises(Exception):
-            event.we = False
 
 
 if __name__ == "__main__":

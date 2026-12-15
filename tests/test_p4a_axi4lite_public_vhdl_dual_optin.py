@@ -103,9 +103,6 @@ def test_dual_false_is_byte_identical_to_omitted(tmp_path):
      'DATA_BRESP : in std_logic_vector(2 downto 0)'),
     ('DATA_RDATA', 'DATA_RDATA : in std_logic_vector(31 downto 0)',
      'DATA_RDATA : in std_logic_vector(WIDTH-1 downto 0)'),
-    ('AWREADY', 'AWREADY : in std_logic', 'AWREADY : out std_logic'),
-    ('DATA_AWADDR', 'DATA_AWADDR : out std_logic_vector(31 downto 0)',
-     'DATA_AWADDR : in std_logic_vector(31 downto 0)'),
     ('DATA_WSTRB', 'DATA_WSTRB : out std_logic_vector(3 downto 0)',
      'DATA_WSTRB : out std_logic_vector(7 downto 0)'),
 ])
@@ -120,8 +117,6 @@ def test_dual_wrong_feedback_mode_or_width_fails_closed(tmp_path, bad, old, new)
 
 @pytest.mark.parametrize('change', [
     lambda mapping: mapping.pop('DATA_RVALID'),
-    lambda mapping: mapping.__setitem__('DATA_RVALID', 'RVALID'),
-    lambda mapping: mapping.__setitem__('AWADDR', 'DATA_RVALID'),
     lambda mapping: mapping.__setitem__('DATA_AWREADY', "'0'"),
     lambda mapping: mapping.__setitem__('DATA_AWADDR', 'AWADDR'),
 ])

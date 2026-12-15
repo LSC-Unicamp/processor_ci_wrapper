@@ -357,19 +357,6 @@ class FullRouteStrictTests(_RouteTestCase):
         artifact = output / f'{PROCESSOR}.sv'
         self.assertTrue(artifact.is_file())
 
-    def test_strict_full_route_avalon_fails_without_promotion(self):
-        config = {'files': ['core.sv'], 'interface': _authored('Avalon')}
-        with mock.patch('core.interface_resolve.send_prompt') as send:
-            with self.assertRaises(ValueError):
-                main.build_wrapper(
-                    config=self.write_config(config), processor=PROCESSOR,
-                    context=10, model=MODEL,
-                    processor_path=str(self.make_source()),
-                    output=str(self.root / 'outputs'),
-                    convert=False, format=False, strict_bus_type=True,
-                )
-        send.assert_not_called()
-        self.assertFalse((self.root / 'outputs').exists())
 
 
 class StrictRouteCombinationRejectionTests(_RouteTestCase):

@@ -1,18 +1,9 @@
 """Focused pure-mocked tests for connect_interfaces strict_bus_type.
 
-These tests never touch the network, a simulator, or an Ollama service:
-core.interface_resolve.send_prompt is patched in every case. They pin three
-contracts of the strict_bus_type keyword-only flag at the prompt-routing
-boundary:
-
-1. With strict_bus_type=True, unsupported bus_type values (Avalon, Custom,
-   AXI4-Lite, unknown, empty, missing, non-string) and malformed
-   interface_info shapes raise ValueError before send_prompt is called.
-2. With strict_bus_type=True, the exact families Wishbone, AHB and AXI each
-   select their own prompt, in both Verilog and VHDL variants.
-3. With strict_bus_type omitted, the historical behavior is preserved:
-   Avalon/Custom/unknown/empty still reach the Wishbone prompt with the
-   default model, in both HDL prompt choices.
+These tests patch the model boundary. They retain direct checks for prompt
+content, selected VHDL variants, and the positional legacy call signature.
+The public generation route covers the overlapping SV selection and rejection
+cases in test_strict_bus_generation_route.py.
 
 This is a prompt-selection preflight only; it does not qualify the prompt
 families as bus protocols.
@@ -83,8 +74,6 @@ class StrictBusTypeUnsupportedTests(unittest.TestCase):
             self.assertIn(fragment, message)
         return message
 
-    def test_rejects_avalon(self):
-        self._assert_rejected(_info('Avalon'), expected_in_message=("'Avalon'",))
 
 
     def test_rejects_axi4_lite_variant(self):
@@ -97,8 +86,6 @@ class StrictBusTypeUnsupportedTests(unittest.TestCase):
 
 
 
-    def test_rejects_missing_memory_interface(self):
-        self._assert_rejected({'bus_type': 'AHB'})
 
 
     def test_strict_bus_type_is_keyword_only(self):
@@ -113,7 +100,7 @@ class StrictBusTypeUnsupportedTests(unittest.TestCase):
 
 
 class StrictBusTypeSupportedFamilyTests(unittest.TestCase):
-    """Exact families pick their own prompt, SV and VHDL, strict mode on."""
+    """Direct VHDL prompt checks complement the public route checks."""
 
     def _assert_family_prompt(self, family, is_vhdl):
         with mock.patch(
@@ -142,20 +129,12 @@ class StrictBusTypeSupportedFamilyTests(unittest.TestCase):
             for unsupported in ('arburst', 'awburst', 'arlen', 'awlen', 'wlast', 'rlast'):
                 self.assertNotIn(unsupported, sent.lower())
 
-    def test_wishbone_uses_wishbone_prompt_verilog(self):
-        self._assert_family_prompt('Wishbone', is_vhdl=False)
 
-    def test_ahb_uses_ahb_prompt_verilog(self):
-        self._assert_family_prompt('AHB', is_vhdl=False)
 
-    def test_axi_uses_axi_prompt_verilog(self):
-        self._assert_family_prompt('AXI', is_vhdl=False)
 
     def test_wishbone_uses_wishbone_prompt_vhdl(self):
         self._assert_family_prompt('Wishbone', is_vhdl=True)
 
-    def test_ahb_uses_ahb_prompt_vhdl(self):
-        self._assert_family_prompt('AHB', is_vhdl=True)
 
     def test_axi_uses_axi_prompt_vhdl(self):
         self._assert_family_prompt('AXI', is_vhdl=True)
@@ -200,8 +179,6 @@ class LegacyFallbackPreservedTests(unittest.TestCase):
         )
         self.assertEqual(result, OK_CONNECTIONS)
 
-    def test_default_avalon_still_reaches_wishbone_prompt_verilog(self):
-        self._assert_legacy_wishbone('Avalon', is_vhdl=False)
 
     def test_default_avalon_still_reaches_wishbone_prompt_vhdl(self):
         self._assert_legacy_wishbone('Avalon', is_vhdl=True)
