@@ -320,6 +320,13 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 ## Phase 5 / WRAP-03 — integration report and consumer handoff (open)
 
+The [saved-evidence report checkpoint](p5-wrap03-integration-report-checkpoint-2026-12-15.md)
+publishes three immutable Wrapper-local candidate reports and typed references
+for existing Ibex and NEORV32 neutral signature-smoke executions. Selected
+inputs, receipt bytes and consumer expected identities are checked; neither
+run supplies directed oracle or retained waveform bytes, and shared report
+schema approval remains pending. No Phase 5 item closes from this checkpoint.
+
 - [ ] Identify the existing qualified Wrapper validation profiles, effective jobs, images, expected transactions, completion rules and timeouts in the report; reuse accepted execution evidence without scheduling a separate ISA workload. [Owner scope decision](p5-wrap03-scope-decision-2026-12-14.md).
 - [ ] Publish an immutable integration report tied to authored input, source and effective-job digests, commands, artifacts, transaction evidence and per-test status. `WRAP-03-T1`.
 - [ ] Distinguish mapping, bus, harness/environment, core behavior and unknown failures only when evidence supports the classification; preserve first-failure trace for later repair.
