@@ -37,13 +37,14 @@ def _sha(path: Path) -> str:
 
 
 def validate_staged_pico(candidate: Path, validation_root: Path, *,
-                         is_vhdl: bool, source_files: tuple[Path, ...]) -> dict:
+                         is_vhdl: bool, source_files: tuple[Path, ...],
+                         candidate_sha256: str | None = None) -> dict:
     if is_vhdl or len(source_files) != 1:
         raise ValueError('PicoRV32 direct oracle requires one SV source')
     candidate, source = Path(candidate), Path(source_files[0])
     tool = Path('/usr/bin/verilator')
     startup = Path(__file__).resolve().parents[2] / 'internal/soc_main.cpp'
-    expected = ((source, _SOURCE_SHA), (candidate, _CANDIDATE_SHA),
+    expected = ((source, _SOURCE_SHA), (candidate, candidate_sha256 or _CANDIDATE_SHA),
                 (tool, _TOOL_SHA), (startup, _STARTUP_SHA))
     for path, digest in expected:
         if _sha(path) != digest:

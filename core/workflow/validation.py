@@ -187,7 +187,8 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
     return _run_once(state, "compile", candidate_id, work)
 
 
-def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, str] | None:
+def _oracle(detection: dict, project: dict, candidate: dict, *,
+            repair: bool = False) -> tuple[Callable, str] | None:
     """Only exact selected fixtures enter fixed behavioral oracles."""
     profile = detection["profile"]
     is_vhdl = project["frontend"] == "ghdl"
@@ -197,38 +198,40 @@ def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, 
         from core import axi4lite_single_staged_validation as module
         expected = ((module._VHDL_CORE_SHA256, module._VHDL_CANDIDATE_SHA256)
                     if is_vhdl else (module._CORE_SHA256, module._CANDIDATE_SHA256))
-        if (source_sha, candidate_sha) == expected:
+        if source_sha == expected[0] and (repair or candidate_sha == expected[1]):
             return module.validate_staged_axi4lite_single, "axi4lite-single-pinned-v1"
     if profile == "ahblite-master32-single":
         from core import ahb_single_staged_validation as module
         pins = module._PINS[is_vhdl]
-        if (source_sha, candidate_sha) == (pins["source"], pins["candidate"]):
+        if source_sha == pins["source"] and (repair or candidate_sha == pins["candidate"]):
             return module.validate_staged_ahb_single, "ahb-single-pinned-v1"
     if profile == "simple-axi4-single":
         from core import simple_axi4_single_staged_validation as module
         pins = module._FIXTURES[is_vhdl]
-        if (source_sha, candidate_sha) == (pins["source"], pins["candidate"]):
+        if source_sha == pins["source"] and (repair or candidate_sha == pins["candidate"]):
             return module.validate_staged_simple_axi4_single, "simple-axi4-single-pinned-v1"
     if profile == 'picorv32-wishbone-master32':
         from core.workflow import pico_validation as module
-        if not is_vhdl and (source_sha, candidate_sha) == (module._SOURCE_SHA, module._CANDIDATE_SHA):
+        if not is_vhdl and source_sha == module._SOURCE_SHA and (repair or candidate_sha == module._CANDIDATE_SHA):
             return module.validate_staged_pico, 'pico-wishbone-masked-v1'
     if profile == 'vexriscv-wishbone-dual':
         from core import vexriscv_dual_admission as pin
         from core import vexriscv_dual_staged_validation as module
-        if not is_vhdl and (source_sha, candidate_sha) == (pin._SOURCE_SHA256, module._CANDIDATE_SHA256):
+        if not is_vhdl and source_sha == pin._SOURCE_SHA256 and (repair or candidate_sha == module._CANDIDATE_SHA256):
             return _validate_vex_direct, 'vex-wishbone-split-image-v1'
     return None
 
 
 def _validate_vex_direct(candidate: Path, validation_root: Path, *,
-                         is_vhdl: bool, source_files: tuple[Path, ...]) -> dict:
+                         is_vhdl: bool, source_files: tuple[Path, ...],
+                         candidate_sha256: str | None = None) -> dict:
     from core import vexriscv_dual_admission as pin
     from core import vexriscv_dual_staged_validation as staged
 
     if is_vhdl or source_files != (pin._SOURCE,):
         raise ValueError('VexRiscv oracle requires the pinned generated SV source')
-    return staged.validate_staged_vexriscv_dual(candidate, validation_root)
+    return staged.validate_staged_vexriscv_dual(candidate, validation_root,
+                                                candidate_sha256=candidate_sha256)
 
 
 def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
@@ -244,7 +247,16 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
         raise WorkflowInputError("compiled frontend tool changed before validation")
 
     def work() -> dict:
-        chosen = _oracle(detection, project, candidate)
+        repair = "repair_base_candidate_id" in candidate
+        if repair:
+            from core.workflow.repair import _failed_candidate
+            failed, base = _failed_candidate(
+                state, candidate.get("repair_failure_kind"),
+                candidate.get("repair_failure_id"))
+            if (base["id"] != candidate["repair_base_candidate_id"] or
+                    failed["candidate_id"] != base["id"]):
+                raise WorkflowInputError("patched candidate has no failed base")
+        chosen = _oracle(detection, project, candidate, repair=repair)
         if chosen is None:
             return {"status": "unsupported", "candidate_id": candidate_id,
                     "reason": "no fixed behavioral oracle matches this exact source and candidate"}
@@ -254,7 +266,8 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
             try:
                 verdict = validator(artifact, validation_root,
                                     is_vhdl=project["frontend"] == "ghdl",
-                                    source_files=(source,))
+                                    source_files=(source,),
+                                    **({"candidate_sha256": candidate["sha256"]} if repair else {}))
                 status, reason = ("behavior_pass", None) if verdict.get("status") == "pass" else (
                     "behavior_failed", "fixed oracle returned a non-pass verdict")
             except (OSError, RuntimeError, ValueError) as exc:

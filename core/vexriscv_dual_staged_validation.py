@@ -53,11 +53,12 @@ def _run(argv: list[str], *, timeout: int, cwd: Path) -> subprocess.CompletedPro
     return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
 
-def validate_staged_vexriscv_dual(candidate: Path, build_root: Path) -> dict[str, object]:
+def validate_staged_vexriscv_dual(candidate: Path, build_root: Path, *,
+                                 candidate_sha256: str | None = None) -> dict[str, object]:
     """Compile and run one pinned store/load program against the staged inode."""
     pins = ((_BENCH, _BENCH_SHA256), (_ENDPOINT, _ENDPOINT_SHA256),
             (pin._SOURCE, pin._SOURCE_SHA256), (pin._TOOL, pin._TOOL_SHA256),
-            (candidate, _CANDIDATE_SHA256))
+            (candidate, candidate_sha256 or _CANDIDATE_SHA256))
     for path, expected in pins:
         if _digest(path) != expected:
             raise RuntimeError(f'Vex staged validation input drift: {path}')

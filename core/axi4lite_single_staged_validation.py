@@ -87,7 +87,7 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
 
 def validate_staged_axi4lite_single(
     candidate: Path, validation_root: Path, *, is_vhdl: bool,
-    source_files: tuple[Path, ...],
+    source_files: tuple[Path, ...], candidate_sha256: str | None = None,
 ) -> dict[str, object]:
     """Run the exact delayed-response write/read case against staged bytes.
 
@@ -97,12 +97,13 @@ def validate_staged_axi4lite_single(
     if type(is_vhdl) is not bool:
         raise ValueError('AXI4-Lite Single staged validation language must be Boolean')
     if is_vhdl:
-        return _validate_staged_vhdl(candidate, validation_root, source_files)
+        return _validate_staged_vhdl(candidate, validation_root, source_files,
+                                     candidate_sha256)
     if len(source_files) != 1:
         raise ValueError('AXI4-Lite Single staged validation requires exact selected source')
     pins = ((source_files[0], _CORE_SHA256), (_CORE, _CORE_SHA256), (_BENCH, _BENCH_SHA256),
             (_ADAPTER, _ADAPTER_SHA256), (_TOOL, _TOOL_SHA256),
-            (candidate, _CANDIDATE_SHA256))
+            (candidate, candidate_sha256 or _CANDIDATE_SHA256))
     for path, expected in pins:
         if _digest(path) != expected:
             raise RuntimeError(f'AXI4-Lite Single staged validation input drift: {path}')
@@ -153,12 +154,13 @@ def validate_staged_axi4lite_single(
 
 
 def _validate_staged_vhdl(candidate: Path, validation_root: Path,
-                          source_files: tuple[Path, ...]) -> dict[str, object]:
+                          source_files: tuple[Path, ...],
+                          candidate_sha256: str | None = None) -> dict[str, object]:
     if len(source_files) != 1:
         raise ValueError('AXI4-Lite Single VHDL staged validation requires exact selected source')
     pins = ((source_files[0], _VHDL_CORE_SHA256), (_VHDL_CORE, _VHDL_CORE_SHA256),
             (_VHDL_BENCH, _VHDL_BENCH_SHA256), (_VHDL_ADAPTER, _VHDL_ADAPTER_SHA256),
-            (_GHDL, _GHDL_SHA256), (candidate, _VHDL_CANDIDATE_SHA256))
+            (_GHDL, _GHDL_SHA256), (candidate, candidate_sha256 or _VHDL_CANDIDATE_SHA256))
     for path, expected in pins:
         if _digest(path) != expected:
             raise RuntimeError(f'AXI4-Lite Single VHDL staged validation input drift: {path}')

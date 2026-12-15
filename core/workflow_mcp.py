@@ -41,7 +41,11 @@ def create_server(*, config: str, source_root: str, state_dir: str,
              binding_id: str | None = None,
              candidate_id: str | None = None, compile_id: str | None = None,
              result_kind: str | None = None, result_id: str | None = None,
-             connections: list[dict[str, str]] | None = None) -> str:
+             connections: list[dict[str, str]] | None = None,
+             failure_kind: str | None = None, failure_id: str | None = None,
+             edits: list[dict[str, str]] | None = None,
+             proposal_id: str | None = None,
+             patch_validation_id: str | None = None) -> str:
         argv = [*prefix, operation, "--state-dir", str(state)]
         if operation == "inspect-project":
             argv += ["--config", str(selected_config), "--source-root", str(source),
@@ -50,14 +54,19 @@ def create_server(*, config: str, source_root: str, state_dir: str,
                             ("detection-id", detection_id), ("adapter-id", adapter_id),
                             ("selection-id", selection_id), ("binding-id", binding_id),
                             ("candidate-id", candidate_id), ("compile-id", compile_id),
-                            ("result-kind", result_kind), ("result-id", result_id)):
+                            ("result-kind", result_kind), ("result-id", result_id),
+                            ("failure-kind", failure_kind), ("failure-id", failure_id),
+                            ("proposal-id", proposal_id),
+                            ("patch-validation-id", patch_validation_id)):
             if value is not None:
                 argv.extend((f"--{name}", value))
         if connections is not None:
             argv.extend(("--connections-json", json.dumps(connections, separators=(",", ":"))))
+        if edits is not None:
+            argv.extend(("--edits-json", json.dumps(edits, separators=(",", ":"))))
         completed = subprocess.run(argv, stdin=subprocess.DEVNULL,
                                    capture_output=True,
-                                   timeout=240 if operation in {"compile-wrapper", "validate-wrapper"} else 45,
+                                   timeout=300 if operation in {"compile-wrapper", "validate-wrapper", "validate-patch"} else 45,
                                    check=False,
                                    env={key: value for key, value in os.environ.items()
                                         if not key.startswith("GIT_")})
@@ -114,6 +123,29 @@ def create_server(*, config: str, source_root: str, state_dir: str,
     def validate_wrapper(compile_id: str) -> str:
         """Run only a matching fixed behavioral oracle on a compiled candidate."""
         return call("validate-wrapper", compile_id=compile_id)
+
+    @server.tool
+    def inspect_trace(failure_kind: str, failure_id: str) -> str:
+        """Read the first saved compile or behavioral failure without rerunning it."""
+        return call("inspect-trace", failure_kind=failure_kind, failure_id=failure_id)
+
+    @server.tool
+    def propose_patch(failure_kind: str, failure_id: str,
+                      edits: list[dict[str, str]]) -> str:
+        """Propose exact text edits to the private failed wrapper candidate."""
+        return call("propose-patch", failure_kind=failure_kind,
+                    failure_id=failure_id, edits=edits)
+
+    @server.tool
+    def validate_patch(proposal_id: str) -> str:
+        """Compile and run the fixed oracle for one isolated repair proposal."""
+        return call("validate-patch", proposal_id=proposal_id)
+
+    @server.tool
+    def compare_candidates(proposal_id: str, patch_validation_id: str) -> str:
+        """Compare saved failed and repaired receipts without promotion."""
+        return call("compare-candidates", proposal_id=proposal_id,
+                    patch_validation_id=patch_validation_id)
 
     @server.tool
     def read_result(result_kind: str, result_id: str) -> str:

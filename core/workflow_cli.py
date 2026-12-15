@@ -11,6 +11,7 @@ from core.workflow.initial import (
     list_adapters, select_adapter,
 )
 from core.workflow.validation import compile_wrapper, read_result, validate_wrapper
+from core.workflow.repair import inspect_trace, propose_patch, validate_patch, compare_candidates
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,7 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("operation", choices=(
         "inspect-project", "inspect-interface", "detect-bus",
         "list-adapters", "select-adapter", "propose-connections",
-        "render-wrapper", "compile-wrapper", "validate-wrapper", "read-result"))
+        "render-wrapper", "compile-wrapper", "validate-wrapper", "read-result",
+        "inspect-trace", "propose-patch", "validate-patch", "compare-candidates"))
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--config")
     parser.add_argument("--source-root")
@@ -35,6 +37,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--result-kind")
     parser.add_argument("--result-id")
     parser.add_argument("--connections-json")
+    parser.add_argument("--failure-kind")
+    parser.add_argument("--failure-id")
+    parser.add_argument("--edits-json")
+    parser.add_argument("--proposal-id")
+    parser.add_argument("--patch-validation-id")
     args = parser.parse_args(argv)
     try:
         if args.operation == "inspect-project":
@@ -82,6 +89,27 @@ def main(argv: list[str] | None = None) -> int:
             if not args.compile_id:
                 raise WorkflowInputError("validate-wrapper requires compile-id")
             result = validate_wrapper(state_dir=args.state_dir, compile_id=args.compile_id)
+        elif args.operation == "inspect-trace":
+            if not args.failure_kind or not args.failure_id:
+                raise WorkflowInputError("inspect-trace requires failure-kind and failure-id")
+            result = inspect_trace(state_dir=args.state_dir, failure_kind=args.failure_kind,
+                                   failure_id=args.failure_id)
+        elif args.operation == "propose-patch":
+            if not args.failure_kind or not args.failure_id or args.edits_json is None:
+                raise WorkflowInputError("propose-patch requires failure-kind, failure-id and edits-json")
+            if len(args.edits_json.encode()) > 65536:
+                raise WorkflowInputError("patch edits JSON exceeds byte limit")
+            result = propose_patch(state_dir=args.state_dir, failure_kind=args.failure_kind,
+                                   failure_id=args.failure_id, edits=json.loads(args.edits_json))
+        elif args.operation == "validate-patch":
+            if not args.proposal_id:
+                raise WorkflowInputError("validate-patch requires proposal-id")
+            result = validate_patch(state_dir=args.state_dir, proposal_id=args.proposal_id)
+        elif args.operation == "compare-candidates":
+            if not args.proposal_id or not args.patch_validation_id:
+                raise WorkflowInputError("compare-candidates requires proposal-id and patch-validation-id")
+            result = compare_candidates(state_dir=args.state_dir, proposal_id=args.proposal_id,
+                                        patch_validation_id=args.patch_validation_id)
         else:
             if not args.result_kind or not args.result_id:
                 raise WorkflowInputError("read-result requires result-kind and result-id")

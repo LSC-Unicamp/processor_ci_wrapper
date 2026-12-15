@@ -338,6 +338,75 @@ def test_ahb_fixed_oracle_and_unmatched_candidate_boundary(tmp_path):
     assert "oracle_id" not in unsupported and unsupported["candidate_id"] == candidate["id"]
 
 
+@pytest.mark.skipif(shutil.which("ghdl") is None, reason="GHDL required")
+def test_failed_private_candidate_repair_replays_fixed_oracle(tmp_path):
+    import hashlib
+    from core.workflow.initial import _save_state
+    from core.workflow.repair import inspect_trace, propose_patch, validate_patch, compare_candidates
+    from core.workflow.validation import compile_wrapper
+
+    _, _, state, selected = _selected_case(tmp_path, "ghdl", "ahb_single_staged_core")
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    base = render_wrapper(state_dir=state, binding_id=binding["id"])
+    broken_bytes = b"THIS_IS_BROKEN\n" + (state / base["artifact"]).read_bytes()
+    broken_sha = hashlib.sha256(broken_bytes).hexdigest()
+    broken_artifact = state / "artifacts" / f"{broken_sha}.vhd"
+    broken_artifact.write_bytes(broken_bytes)
+    broken_artifact.chmod(0o600)
+    broken = _save_state(state, "candidate", {
+        **{key: value for key, value in base.items() if key not in {"id", "kind"}},
+        "artifact": f"artifacts/{broken_sha}.vhd", "sha256": broken_sha,
+        "size": len(broken_bytes),
+    })
+    failed = compile_wrapper(state_dir=state, candidate_id=broken["id"])
+    assert failed["status"] == "compile_failed"
+    trace = inspect_trace(state_dir=state, failure_kind="compile", failure_id=failed["id"])
+    assert trace["first_mismatch"] and trace["candidate_sha256"] == broken_sha
+    with pytest.raises(initial.WorkflowInputError, match="exactly once"):
+        propose_patch(state_dir=state, failure_kind="compile",
+                      failure_id=failed["id"],
+                      edits=[{"old": "not present", "new": "x"}])
+    proposal = propose_patch(state_dir=state, failure_kind="compile",
+                             failure_id=failed["id"],
+                             edits=[{"old": "THIS_IS_BROKEN", "new": "-- repaired fixture"}])
+    assert proposal["status"] == "pending" and proposal["diff"]
+    repaired = validate_patch(state_dir=state, proposal_id=proposal["id"])
+    assert repaired["status"] == "validated", repaired
+    assert validate_patch(state_dir=state, proposal_id=proposal["id"])["id"] == repaired["id"]
+    compared = compare_candidates(state_dir=state, proposal_id=proposal["id"],
+                                  patch_validation_id=repaired["id"])
+    assert compared["status"] == "improved"
+    assert compared["original_result_id"] == failed["id"]
+    code, via_cli = _cli("compare-candidates", "--state-dir", str(state),
+                         "--proposal-id", proposal["id"],
+                         "--patch-validation-id", repaired["id"])
+    assert code == 0 and via_cli == compared
+    pytest.importorskip("fastmcp")
+    from fastmcp import Client
+
+    async def check_repair_facade():
+        server = create_server(config=str(tmp_path / "fixture_core.json"),
+                               source_root=str(tmp_path / "source"),
+                               state_dir=str(state), frontend="ghdl")
+        async with Client(server) as client:
+            for name, arguments, wanted in (
+                ("inspect_trace", {"failure_kind": "compile", "failure_id": failed["id"]},
+                 trace["failure_id"]),
+                ("propose_patch", {"failure_kind": "compile", "failure_id": failed["id"],
+                                    "edits": [{"old": "THIS_IS_BROKEN", "new": "-- repaired fixture"}]},
+                 proposal["id"]),
+                ("validate_patch", {"proposal_id": proposal["id"]}, repaired["id"]),
+                ("compare_candidates", {"proposal_id": proposal["id"],
+                                        "patch_validation_id": repaired["id"]}, compared["id"]),
+            ):
+                response = await client.call_tool(name, arguments)
+                assert not response.is_error
+                record = json.loads(response.content[0].text)
+                assert record.get("id", record.get("failure_id")) == wanted
+
+    asyncio.run(check_repair_facade())
+
+
 @pytest.mark.parametrize("frontend", ("verilator", "ghdl"))
 def test_simple_axi4_single_uses_existing_fixed_oracle(tmp_path, frontend):
     from core.workflow.validation import compile_wrapper, validate_wrapper

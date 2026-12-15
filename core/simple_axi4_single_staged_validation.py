@@ -60,7 +60,7 @@ def _run(argv: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProces
 
 def validate_staged_simple_axi4_single(
     candidate: Path, validation_root: Path, *, is_vhdl: bool,
-    source_files: tuple[Path, ...],
+    source_files: tuple[Path, ...], candidate_sha256: str | None = None,
 ) -> dict[str, object]:
     """Compile and run a pinned selected Processor and staged wrapper.
 
@@ -73,7 +73,7 @@ def validate_staged_simple_axi4_single(
     source = Path(source_files[0])
     candidate = Path(candidate)
     validation_root = Path(validation_root)
-    checked = ((source, pins['source']), (candidate, pins['candidate']),
+    checked = ((source, pins['source']), (candidate, candidate_sha256 or pins['candidate']),
                (pins['bench'], pins['bench_sha']),
                (pins['adapter'], pins['adapter_sha']), (pins['tool'], pins['tool_sha']))
     for path, expected in checked:

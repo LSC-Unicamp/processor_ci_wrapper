@@ -53,7 +53,8 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
 
 def validate_staged_ahb_single(candidate: Path, validation_root: Path, *,
                                is_vhdl: bool,
-                               source_files: tuple[Path, ...]) -> dict[str, object]:
+                               source_files: tuple[Path, ...],
+                               candidate_sha256: str | None = None) -> dict[str, object]:
     """Run the exact one-store write/readback oracle on the staged wrapper.
 
     The selected source must be the one-file response-checking fixture. The
@@ -69,7 +70,7 @@ def validate_staged_ahb_single(candidate: Path, validation_root: Path, *,
     fixture_core = _FIXTURES / f'ahb_single_staged_core.{suffix}'
     adapter = _ROOT / f'internal/ahblite_to_wishbone.{suffix}'
     inputs = ((source, pins['source']), (fixture_core, pins['source']),
-              (bench, pins['bench']), (candidate, pins['candidate']),
+              (bench, pins['bench']), (candidate, candidate_sha256 or pins['candidate']),
               (adapter, pins['adapter']))
     for path, expected in inputs:
         if _sha(path) != expected:
