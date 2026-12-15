@@ -38,7 +38,8 @@ module processorci_top (
     output logic [31:0] core_data_out, // Dados de entrada (para escrita)
     input  logic [31:0] core_data_in,  // Dados de saída (para leitura)
 
-    input  logic        core_ack       // Confirmação da transação
+    input  logic        core_ack{% if sv_dual_error_ports %},
+    input  logic        core_err = 1'b0{% endif %}       // Confirmação da transação
 
     `ifdef ENABLE_SECOND_MEMORY
 ,
@@ -49,7 +50,8 @@ module processorci_top (
     output logic [31:0] data_mem_addr,
     output logic [31:0] data_mem_data_out,
     input  logic [31:0] data_mem_data_in,
-    input  logic        data_mem_ack
+    input  logic        data_mem_ack{% if sv_dual_error_ports %},
+    input  logic        data_mem_err = 1'b0{% endif %}
     `endif
 
     `endif
@@ -69,7 +71,9 @@ logic [3:0]  core_sel;
 logic [31:0] core_addr;
 logic [31:0] core_data_out;
 logic [31:0] core_data_in;
-logic        core_ack;
+logic        core_ack;{% if sv_dual_error_ports %}
+logic        core_err;
+assign core_err = 1'b0;{% endif %}
 
 `ifdef ENABLE_SECOND_MEMORY
 logic        data_mem_cyc;
@@ -79,7 +83,9 @@ logic [3:0]  data_mem_sel;
 logic [31:0] data_mem_addr;
 logic [31:0] data_mem_data_out;
 logic [31:0] data_mem_data_in;
-logic        data_mem_ack;
+logic        data_mem_ack;{% if sv_dual_error_ports %}
+logic        data_mem_err;
+assign data_mem_err = 1'b0;{% endif %}
 `endif
 `endif
 
@@ -134,6 +140,7 @@ Controller #(
     .data_mem_cyc_i     (data_mem_cyc),
     .data_mem_stb_i     (data_mem_stb),
     .data_mem_we_i      (data_mem_we),
+    .data_mem_sel_i     (data_mem_sel),
     .data_mem_addr_i    (data_mem_addr),
     .data_mem_data_i    (data_mem_data_out),
     .data_mem_data_o    (data_mem_data_in),

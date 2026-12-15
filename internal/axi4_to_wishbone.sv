@@ -1,7 +1,9 @@
 module axi4_to_wishbone_simple #(
     parameter ADDR_WIDTH = 32,
     parameter DATA_WIDTH = 32,
-    parameter ID_WIDTH   = 4
+    parameter ID_WIDTH   = 4,
+    parameter bit ACCEPTED_HANDSHAKE_OPT_IN = 1'b0,
+    parameter bit SINGLE_ALIGNED_ADDR_GUARD = 1'b0
 )(
     input  logic clk,
     input  logic rst_n,
@@ -48,6 +50,7 @@ module axi4_to_wishbone_simple #(
     input  logic                   WB_ACK
 );
 
+    if (!ACCEPTED_HANDSHAKE_OPT_IN) begin : gen_legacy
     // Estados
     typedef enum logic [2:0] {
         IDLE,
@@ -167,6 +170,103 @@ module axi4_to_wishbone_simple #(
                     id_reg    <= AXI_ARID;
                     AXI_ARREADY <= 1;
                 end
+            end
+        end
+    end
+    end else begin : gen_accepted_handshake
+        typedef enum logic [2:0] {
+            WAIT_AXI,
+            WB_WRITE,
+            WRITE_RESPONSE,
+            WB_READ,
+            READ_RESPONSE,
+            WRITE_ERROR,
+            READ_ERROR
+        } state_t;
+
+        state_t state;
+        logic have_aw, have_w;
+        logic [ADDR_WIDTH-1:0] addr_reg;
+        logic [DATA_WIDTH-1:0] wdata_reg, rdata_reg;
+        logic [(DATA_WIDTH/8)-1:0] wstrb_reg;
+        logic [ID_WIDTH-1:0] id_reg;
+        logic aw_accept, w_accept, ar_accept;
+
+        assign AXI_AWREADY = (state == WAIT_AXI) && !have_aw;
+        assign AXI_WREADY = (state == WAIT_AXI) && !have_w;
+        assign AXI_ARREADY = (state == WAIT_AXI) && !have_aw && !have_w &&
+                             !AXI_AWVALID && !AXI_WVALID;
+        assign aw_accept = AXI_AWVALID && AXI_AWREADY;
+        assign w_accept = AXI_WVALID && AXI_WREADY;
+        assign ar_accept = AXI_ARVALID && AXI_ARREADY;
+
+        assign WB_CYC = (state == WB_WRITE) || (state == WB_READ);
+        assign WB_STB = WB_CYC;
+        assign WB_WE = (state == WB_WRITE);
+        assign WB_ADDR = addr_reg;
+        assign WB_WDATA = wdata_reg;
+        assign WB_SEL = wstrb_reg;
+        assign AXI_BID = id_reg;
+        assign AXI_BRESP = (state == WRITE_ERROR) ? 2'b10 : 2'b00;
+        assign AXI_BVALID = (state == WRITE_RESPONSE) || (state == WRITE_ERROR);
+        assign AXI_RID = id_reg;
+        assign AXI_RRESP = (state == READ_ERROR) ? 2'b10 : 2'b00;
+        assign AXI_RDATA = (state == READ_ERROR) ? '0 : rdata_reg;
+        assign AXI_RVALID = (state == READ_RESPONSE) || (state == READ_ERROR);
+
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                state <= WAIT_AXI;
+                have_aw <= 1'b0;
+                have_w <= 1'b0;
+                addr_reg <= '0;
+                wdata_reg <= '0;
+                rdata_reg <= '0;
+                wstrb_reg <= '0;
+                id_reg <= '0;
+            end else begin
+                case (state)
+                    WAIT_AXI: begin
+                        if (aw_accept) begin
+                            addr_reg <= AXI_AWADDR;
+                            id_reg <= AXI_AWID;
+                            have_aw <= 1'b1;
+                        end
+                        if (w_accept) begin
+                            wdata_reg <= AXI_WDATA;
+                            wstrb_reg <= AXI_WSTRB;
+                            have_w <= 1'b1;
+                        end
+                        if ((have_aw || aw_accept) && (have_w || w_accept)) begin
+                            have_aw <= 1'b0;
+                            have_w <= 1'b0;
+                            if (SINGLE_ALIGNED_ADDR_GUARD &&
+                                ((have_aw ? addr_reg : AXI_AWADDR) & 32'h3) != 0)
+                                state <= WRITE_ERROR;
+                            else
+                                state <= WB_WRITE;
+                        end else if (ar_accept) begin
+                            addr_reg <= AXI_ARADDR;
+                            id_reg <= AXI_ARID;
+                            wstrb_reg <= '1;
+                            if (SINGLE_ALIGNED_ADDR_GUARD &&
+                                (AXI_ARADDR & 32'h3) != 0)
+                                state <= READ_ERROR;
+                            else
+                                state <= WB_READ;
+                        end
+                    end
+                    WB_WRITE: if (WB_ACK) state <= WRITE_RESPONSE;
+                    WRITE_RESPONSE: if (AXI_BREADY) state <= WAIT_AXI;
+                    WB_READ: if (WB_ACK) begin
+                        rdata_reg <= WB_RDATA;
+                        state <= READ_RESPONSE;
+                    end
+                    READ_RESPONSE: if (AXI_RREADY) state <= WAIT_AXI;
+                    WRITE_ERROR: if (AXI_BREADY) state <= WAIT_AXI;
+                    READ_ERROR: if (AXI_RREADY) state <= WAIT_AXI;
+                    default: state <= WAIT_AXI;
+                endcase
             end
         end
     end

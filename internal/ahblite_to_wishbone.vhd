@@ -5,7 +5,10 @@ use ieee.numeric_std.all;
 entity ahb_to_wishbone is
   generic (
     ADDR_WIDTH : natural := 32;
-    DATA_WIDTH : natural := 32
+    DATA_WIDTH : natural := 32;
+    HOLD_SINGLE_REQUEST : boolean := false;
+    REQUIRE_VALID_HTRANS : boolean := false;
+    SINGLE_ONLY_RUNTIME_GUARD : boolean := false
   );
   port (
     HCLK      : in  std_logic;
@@ -49,9 +52,12 @@ architecture rtl of ahb_to_wishbone is
   -- AHB access condition
   signal ahb_access : std_logic;
   signal ready      : std_logic;
+  signal reject_response : std_logic;
+  signal reject_wait_idle : std_logic;
 
   -- Burst type check
   signal is_burst : std_logic;
+  signal invalid_size_or_alignment : boolean;
 
   -- Write strobe
   signal wstrb : std_logic_vector(3 downto 0);
@@ -90,11 +96,15 @@ begin
   --------------------------------------------------------------------------
   -- Combinational assignments
   --------------------------------------------------------------------------
-  ahb_access <= (HTRANS(1) or HWRITE) and HREADY;
+  ahb_access <= (HTRANS(1) and HREADY) when REQUIRE_VALID_HTRANS else
+                ((HTRANS(1) or HWRITE) and HREADY);
 
   is_burst <= '1' when HBURST /= "000" else '0';
+  invalid_size_or_alignment <= wstrb = "0000" or
+    (HSIZE = "010" and HADDR(1 downto 0) /= "00");
 
-  HRESP <= "00"; -- OKAY
+  HRESP <= "01" when SINGLE_ONLY_RUNTIME_GUARD and reject_response = '1'
+           else "00";
 
   HREADYOUT <= ((not ahb_active) or ready) and HRESETn;
 
@@ -118,6 +128,8 @@ begin
       base_addr  <= (others => '0');
       beat_size  <= (others => '0');
       ready      <= '0';
+      reject_response <= '0';
+      reject_wait_idle <= '0';
 
       HRDATA     <= (others => '0');
 
@@ -125,13 +137,38 @@ begin
 
       -- Default deassertions
       ready  <= '0';
-      wb_cyc <= '0';
-      wb_stb <= '0';
+      if HOLD_SINGLE_REQUEST and ahb_active = '1' and burst_en = '0' and
+         wb_ack = '0' and reject_response = '0' then
+        wb_cyc <= '1';
+        wb_stb <= '1';
+      else
+        wb_cyc <= '0';
+        wb_stb <= '0';
+      end if;
 
-      if (ahb_access = '1') and (ahb_active = '0') then
+      if SINGLE_ONLY_RUNTIME_GUARD and reject_response = '1' and ahb_active = '0' then
+        reject_response <= '0';
+      end if;
+      if SINGLE_ONLY_RUNTIME_GUARD and reject_wait_idle = '1' and
+         ahb_active = '0' and HTRANS = "00" then
+        reject_wait_idle <= '0';
+      end if;
+
+      if (ahb_access = '1') and (ahb_active = '0') and
+         not (SINGLE_ONLY_RUNTIME_GUARD and reject_wait_idle = '1') then
+
+        if SINGLE_ONLY_RUNTIME_GUARD and (HBURST /= "000" or HTRANS /= "10" or
+                                          invalid_size_or_alignment) then
+          -- Selected NONSEQ SINGLE profile: visible error and no WB request.
+          wb_cyc <= '0';
+          wb_stb <= '0';
+          ahb_active <= '1';
+          reject_response <= '1';
+          reject_wait_idle <= '1';
+        else
 
         -- Start transaction
-        wb_adr <= std_logic_vector(unsigned(HADDR) and unsigned(not x"00000003"));
+        wb_adr <= std_logic_vector(unsigned(HADDR) and not to_unsigned(3, ADDR_WIDTH));
         wb_we  <= HWRITE;
         wb_wstrb <= wstrb;
 
@@ -145,6 +182,14 @@ begin
         beat_size <= HSIZE;
         burst_cnt <= get_burst_len(HBURST);
         burst_en  <= is_burst;
+
+        end if;
+
+      elsif (ahb_active = '1') and SINGLE_ONLY_RUNTIME_GUARD and
+            (reject_response = '1') then
+
+        ahb_active <= '0';
+        ready <= '1';
 
       elsif (ahb_active = '1') and (wb_ack = '1') then
 

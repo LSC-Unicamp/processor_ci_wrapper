@@ -1,37 +1,12 @@
-# ProcessorCI Wrapper Documentation
+# Wrapper documentation
 
-## Responsibilities
+| Guide | Use it for |
+| --- | --- |
+| [Requirements](requirements.md) | Python and HDL tool prerequisites |
+| [Commands](commands.md) | Generation, validation, workflow and report entry points |
+| [Configuration](configuration.md) | Effective inputs, interface data and output contracts |
+| [How Wrapper works](how-it-works.md) | Binding, rendering and validation flow |
+| [MCP workflow](mcp.md) | Optional inspect, selection, repair and review tools |
+| [Limitations](limitations.md) | Boundaries to revisit in future development |
 
-ProcessorCI Wrapper owns wrapper generation and interface connection assistance.
-It should not own processor discovery, execution testing, or trace comparison;
-those responsibilities belong to other ProcessorCI repositories.
-
-## Directory Boundaries
-
-- `core/`: Python implementation.
-- `templates/`: wrapper templates. Template changes can affect generated output
-  for many processors, so keep them reviewed and documented.
-- `internal/`: bus adapters, memory models, verification tops, and supporting
-  files copied or referenced by generated wrappers.
-- `main.py`: public CLI entrypoint.
-
-## Input Contract
-
-Wrapper generation assumes a ProcessorCI-style config with the processor name,
-folder, file list, include directories, repository URL, top module, extra flags,
-and language version.
-
-When adding a new input field, document:
-
-- Whether it is required.
-- Which template or core module consumes it.
-- How old configs behave without it.
-
-## Validation Checklist
-
-```bash
-python main.py --help
-```
-
-For generated wrappers, manually review the output and run the relevant HDL
-toolchain checks in the consuming repository.
+These guides describe current behavior. Historical qualification reports were removed from the working tree and remain in Git history. Four byte-pinned observations required by selected production profiles live in `core/data/`.

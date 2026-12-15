@@ -1,0 +1,285 @@
+{
+  "foundation": "0ef8c3d",
+  "config_path": "/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/VexRiscv.json",
+  "config_sha256": "0b93b78d9e513a3dc690a4b1ab4616cf1e240725966b4d42f13a3f72b9c05ce6",
+  "checkout_path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv",
+  "checkout_head": "2130484fe93c04edc0f17a4991108fdef9db89b3",
+  "selected_sources": [
+    {
+      "path": "/home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v",
+      "sha256": "465818cbe2ff15dce9fc73f1508b9513eb5eefdaa8700ed75757ca7001167b8f",
+      "size": 313709
+    }
+  ],
+  "top": "VexRiscv",
+  "verilator_path": "/usr/bin/verilator",
+  "verilator_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+  "verilator_version": "Verilator 5.054 2026-11-01 rev v5.054",
+  "preflight_mem_available_bytes": 14945529856,
+  "preflight_tmp_free_bytes": 7777927168,
+  "argv": [
+    "/usr/bin/verilator",
+    "--json-only",
+    "--json-only-output",
+    "/tmp/p2a-vex-json-observation-0ef8c3d/VexRiscv.json",
+    "--json-only-meta-output",
+    "/tmp/p2a-vex-json-observation-0ef8c3d/VexRiscv.meta.json",
+    "--top-module",
+    "VexRiscv",
+    "-Wno-fatal",
+    "/home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v"
+  ],
+  "exit_code": 0,
+  "raw_artifacts": {
+    "VexRiscv.json": {
+      "sha256": "0503aeeeb9bc19621b1c1f005697e13f51856d0192738c49e21acebec119f7ae",
+      "size": 2397869
+    },
+    "VexRiscv.meta.json": {
+      "sha256": "a51b9e19abb759f0a6e53e05f54862c13bf40c98b2f2bc93f44e3e1eac5a25ed",
+      "size": 437499
+    },
+    "stdout.txt": {
+      "sha256": "5414c6c434130b4d63f05bf51466cf9a7fe4dd65867210d5ccccf85eda5f7bec",
+      "size": 288
+    },
+    "stderr.txt": {
+      "sha256": "f978801ac0d555b4e98861028e32813591de774cf845ee6e6992281b4e508ce4",
+      "size": 7394
+    },
+    "time.txt": {
+      "sha256": "05c044f030eb819aeb09840a6e5e4b1bceebdf724794bee16b007cc482a1ba55",
+      "size": 996
+    }
+  },
+  "max_rss_kib": 22760,
+  "wall_seconds": 0.09,
+  "warning_counts": {
+    "UNOPTPUBLIC": 13,
+    "WIDTHTRUNC": 3
+  },
+  "warnings_raw": "%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:558:23: Public signal 'lastStageInstruction' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  558 |   wire       [31:0]   lastStageInstruction /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~\n                      ... For warning description see https://verilator.org/warn/UNOPTPUBLIC?v=5.054\n                      ... Use \"/* verilator lint_off UNOPTPUBLIC */\" and lint_on around source to disable this message.\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:559:23: Public signal 'lastStagePc' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  559 |   wire       [31:0]   lastStagePc /*verilator public*/ ;\n      |                       ^~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:560:23: Public signal 'lastStageIsValid' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  560 |   wire                lastStageIsValid /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:561:23: Public signal 'lastStageIsFiring' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  561 |   wire                lastStageIsFiring /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:639:23: Public signal 'CsrPlugin_inWfi' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  639 |   wire                CsrPlugin_inWfi /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:665:23: Public signal 'IBusCachedPlugin_fetchPc_pcReg' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  665 |   reg        [31:0]   IBusCachedPlugin_fetchPc_pcReg /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:834:23: Public signal 'lastStageRegFileWrite_valid' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  834 |   reg                 lastStageRegFileWrite_valid /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:835:23: Public signal 'lastStageRegFileWrite_payload_address' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  835 |   reg        [4:0]    lastStageRegFileWrite_payload_address /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:836:23: Public signal 'lastStageRegFileWrite_payload_data' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  836 |   reg        [31:0]   lastStageRegFileWrite_payload_data /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:987:23: Public signal 'CsrPlugin_interrupt_code' prevents optimization\n                                                                                              : ... Suggest use 'public_flat_rw' instead\n  987 |   reg        [3:0]    CsrPlugin_interrupt_code /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:1005:23: Public signal 'CsrPlugin_interruptJump' prevents optimization\n                                                                                               : ... Suggest use 'public_flat_rw' instead\n 1005 |   wire                CsrPlugin_interruptJump /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:1006:23: Public signal 'CsrPlugin_hadException' prevents optimization\n                                                                                               : ... Suggest use 'public_flat_rw' instead\n 1006 |   reg                 CsrPlugin_hadException /*verilator public*/ ;\n      |                       ^~~~~~~~~~~~~~~~~~~~~~\n%Warning-UNOPTPUBLIC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:1285:14: Public signal 'RegFilePlugin_regFile' prevents optimization\n                                                                                               : ... Suggest use 'public_flat_rw' instead\n 1285 |   reg [31:0] RegFilePlugin_regFile [0:31] /*verilator public*/ ;\n      |              ^~~~~~~~~~~~~~~~~~~~~\n%Warning-WIDTHTRUNC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:1311:44: Operator ASSIGNW expects 27 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.\n                                                                                              : ... note: In instance 'VexRiscv'\n 1311 |   assign _zz_io_cpu_flush_payload_lineId_1 = (execute_RS1 >>> 3'd5);\n      |                                            ^\n                     ... For warning description see https://verilator.org/warn/WIDTHTRUNC?v=5.054\n                     ... Use \"/* verilator lint_off WIDTHTRUNC */\" and lint_on around source to disable this message.\n%Warning-WIDTHTRUNC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:1352:33: Operator ASSIGNW expects 27 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.\n                                                                                              : ... note: In instance 'VexRiscv'\n 1352 |   assign _zz_iBusWishbone_ADR_1 = (iBus_cmd_payload_address >>> 3'd5);\n      |                                 ^\n%Warning-WIDTHTRUNC: /home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v:4402:27: Operator ASSIGNW expects 30 bits on the Assign RHS, but Assign RHS's SHIFTR generates 32 bits.\n                                                                                              : ... note: In instance 'VexRiscv'\n 4402 |   assign dBusWishbone_ADR = ((_zz_dBusWishbone_ADR_1 ? {{dBus_cmd_payload_address[31 : 5],_zz_dBusWishbone_ADR},2'b00} : {dBus_cmd_payload_address[31 : 2],2'b00}) >>> 2'd2);\n      |                           ^\n",
+  "top_location": "e,6:8,6:16",
+  "top_port_count": 27,
+  "top_ports": [
+    {
+      "name": "timerInterrupt",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,7:24,7:38",
+      "dtype": "(H)"
+    },
+    {
+      "name": "externalInterrupt",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,8:24,8:41",
+      "dtype": "(H)"
+    },
+    {
+      "name": "softwareInterrupt",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,9:24,9:41",
+      "dtype": "(H)"
+    },
+    {
+      "name": "iBusWishbone_CYC",
+      "direction": "output",
+      "width": 1,
+      "range": null,
+      "loc": "e,10:24,10:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "iBusWishbone_STB",
+      "direction": "output",
+      "width": 1,
+      "range": null,
+      "loc": "e,11:24,11:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "iBusWishbone_ACK",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,12:24,12:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "iBusWishbone_WE",
+      "direction": "output",
+      "width": 1,
+      "range": null,
+      "loc": "e,13:24,13:39",
+      "dtype": "(H)"
+    },
+    {
+      "name": "iBusWishbone_ADR",
+      "direction": "output",
+      "width": 30,
+      "range": "29:0",
+      "loc": "e,14:24,14:40",
+      "dtype": "(R)"
+    },
+    {
+      "name": "iBusWishbone_DAT_MISO",
+      "direction": "input",
+      "width": 32,
+      "range": "31:0",
+      "loc": "e,15:24,15:45",
+      "dtype": "(T)"
+    },
+    {
+      "name": "iBusWishbone_DAT_MOSI",
+      "direction": "output",
+      "width": 32,
+      "range": "31:0",
+      "loc": "e,16:24,16:45",
+      "dtype": "(T)"
+    },
+    {
+      "name": "iBusWishbone_SEL",
+      "direction": "output",
+      "width": 4,
+      "range": "3:0",
+      "loc": "e,17:24,17:40",
+      "dtype": "(W)"
+    },
+    {
+      "name": "iBusWishbone_ERR",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,18:24,18:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "iBusWishbone_CTI",
+      "direction": "output",
+      "width": 3,
+      "range": "2:0",
+      "loc": "e,19:24,19:40",
+      "dtype": "(BB)"
+    },
+    {
+      "name": "iBusWishbone_BTE",
+      "direction": "output",
+      "width": 2,
+      "range": "1:0",
+      "loc": "e,20:24,20:40",
+      "dtype": "(DB)"
+    },
+    {
+      "name": "dBusWishbone_CYC",
+      "direction": "output",
+      "width": 1,
+      "range": null,
+      "loc": "e,21:24,21:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "dBusWishbone_STB",
+      "direction": "output",
+      "width": 1,
+      "range": null,
+      "loc": "e,22:24,22:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "dBusWishbone_ACK",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,23:24,23:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "dBusWishbone_WE",
+      "direction": "output",
+      "width": 1,
+      "range": null,
+      "loc": "e,24:24,24:39",
+      "dtype": "(H)"
+    },
+    {
+      "name": "dBusWishbone_ADR",
+      "direction": "output",
+      "width": 30,
+      "range": "29:0",
+      "loc": "e,25:24,25:40",
+      "dtype": "(R)"
+    },
+    {
+      "name": "dBusWishbone_DAT_MISO",
+      "direction": "input",
+      "width": 32,
+      "range": "31:0",
+      "loc": "e,26:24,26:45",
+      "dtype": "(T)"
+    },
+    {
+      "name": "dBusWishbone_DAT_MOSI",
+      "direction": "output",
+      "width": 32,
+      "range": "31:0",
+      "loc": "e,27:24,27:45",
+      "dtype": "(T)"
+    },
+    {
+      "name": "dBusWishbone_SEL",
+      "direction": "output",
+      "width": 4,
+      "range": "3:0",
+      "loc": "e,28:24,28:40",
+      "dtype": "(W)"
+    },
+    {
+      "name": "dBusWishbone_ERR",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,29:24,29:40",
+      "dtype": "(H)"
+    },
+    {
+      "name": "dBusWishbone_CTI",
+      "direction": "output",
+      "width": 3,
+      "range": "2:0",
+      "loc": "e,30:24,30:40",
+      "dtype": "(BB)"
+    },
+    {
+      "name": "dBusWishbone_BTE",
+      "direction": "output",
+      "width": 2,
+      "range": "1:0",
+      "loc": "e,31:24,31:40",
+      "dtype": "(DB)"
+    },
+    {
+      "name": "clk",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,32:24,32:27",
+      "dtype": "(H)"
+    },
+    {
+      "name": "reset",
+      "direction": "input",
+      "width": 1,
+      "range": null,
+      "loc": "e,33:24,33:29",
+      "dtype": "(H)"
+    }
+  ],
+  "top_override_parameters": {},
+  "top_parameter_note": "No overridable parameter declaration on selected VexRiscv module; generated local enum parameters are internal constants.",
+  "physical_storage": "unknown"
+}

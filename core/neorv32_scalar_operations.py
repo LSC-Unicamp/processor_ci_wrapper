@@ -1,0 +1,1 @@
+profiles/neorv32_scalar_operations.py

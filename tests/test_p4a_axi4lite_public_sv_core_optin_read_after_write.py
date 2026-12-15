@@ -1,0 +1,239 @@
+"""One bounded executable check of the public generated SV core opt-in route."""
+
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+import main
+from core.make_wrapper import generate_instance
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = {
+    "main.py": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653",
+    "core/make_wrapper.py": "522c30bad86476fcd88c756b37ee05f692249a0131653ccd2c2955c62137e2ca",
+    "core/bus_defines.py": "e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5",
+    "templates/wrapper_sv.j2": "dcec084933aec5fc3702c62f8e3cc2d21930a48ba5c4404b00bbb1751762a64e",
+    "internal/axi4lite_to_wishbone.sv": "0299553c5a0c6541094b4519e1a7b06b793638bf9e5af0c03500a74080a07238",
+}
+CHANNELS = (
+    "AWADDR", "AWPROT", "AWVALID", "AWREADY", "WDATA", "WSTRB",
+    "WVALID", "WREADY", "BRESP", "BVALID", "BREADY", "ARADDR",
+    "ARPROT", "ARVALID", "ARREADY", "RDATA", "RRESP", "RVALID",
+    "RREADY",
+)
+ADAPTER_TO_CORE = (
+    "AWREADY", "WREADY", "BRESP", "BVALID", "ARREADY",
+    "RDATA", "RRESP", "RVALID",
+)
+DEFAULT_INSTANCE_SHA256 = "90aebd6b7b554f7658e2bd5f37bfa1bb96e24401966d5c4a794f85574ead9cba"
+CORE = r"""
+module fixture_core (
+  input logic clk_i, input logic rst_ni,
+  output logic [31:0] AWADDR, output logic [2:0] AWPROT,
+  output logic AWVALID, input logic AWREADY,
+  output logic [31:0] WDATA, output logic [3:0] WSTRB,
+  output logic WVALID, input logic WREADY,
+  input logic [1:0] BRESP, input logic BVALID, output logic BREADY,
+  output logic [31:0] ARADDR, output logic [2:0] ARPROT,
+  output logic ARVALID, input logic ARREADY,
+  input logic [31:0] RDATA, input logic [1:0] RRESP,
+  input logic RVALID, output logic RREADY
+);
+  int unsigned cycles;
+  logic aw_done, w_done, ar_done;
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      cycles <= 0;
+      aw_done <= 0;
+      w_done <= 0;
+      ar_done <= 0;
+    end else begin
+      cycles <= cycles + 1;
+      if (AWVALID && AWREADY) aw_done <= 1;
+      if (WVALID && WREADY) w_done <= 1;
+      if (ARVALID && ARREADY) ar_done <= 1;
+    end
+  end
+  assign AWADDR = 32'h00001040;
+  assign AWPROT = 0;
+  assign AWVALID = (cycles >= 1) && !aw_done;
+  assign WDATA = 32'hA1B2C3D4;
+  assign WSTRB = 4'hD;
+  assign WVALID = (cycles >= 7) && !w_done;
+  assign BREADY = cycles >= 22;
+  assign ARADDR = 32'h00002084;
+  assign ARPROT = 0;
+  assign ARVALID = (cycles >= 17) && !ar_done;
+  assign RREADY = cycles >= 37;
+endmodule
+"""
+BENCH = r"""
+module tb;
+  logic clk = 0, rst_n = 0;
+  logic core_cyc, core_stb, core_we, core_ack = 0;
+  logic [3:0] core_sel;
+  logic [31:0] core_addr, core_data_out, core_data_in = 32'hD15EA5E5;
+  int cycle = 0, aw_count = 0, w_count = 0, ar_count = 0;
+  int b_count = 0, r_count = 0, request_count = 0, ack_count = 0;
+  int aw_cycle = -1, w_cycle = -1, ar_cycle = -1;
+  int write_req_cycle = -1, write_ack_cycle = -1, b_cycle = -1;
+  int read_req_cycle = -1, read_ack_cycle = -1, r_cycle = -1;
+  int b_held = 0, r_held = 0, b_consumed = -1, r_consumed = -1;
+  int sink_samples = 0;
+  logic wb_prev = 0, ack_issued = 0;
+  logic [68:0] held_request;
+
+  processorci_top dut (
+    .sys_clk(clk), .rst_n(rst_n), .core_cyc(core_cyc),
+    .core_stb(core_stb), .core_we(core_we), .core_sel(core_sel),
+    .core_addr(core_addr), .core_data_out(core_data_out),
+    .core_data_in(core_data_in), .core_ack(core_ack)
+  );
+
+  // Rising-edge samples are accepted channel transfers and WB ACKs.
+  always @(posedge clk) if (rst_n) begin
+    cycle++;
+    if (dut.AWVALID && dut.AWREADY) begin
+      aw_count++;
+      if (aw_count != 1 || w_count != 0 || core_cyc || core_stb)
+        $fatal(1, "AW mismatch cycle=%0d aw=%0d w=%0d wb=%0b/%0b", cycle, aw_count, w_count, core_cyc, core_stb);
+      aw_cycle = cycle;
+    end
+    if (dut.WVALID && dut.WREADY) begin
+      w_count++;
+      if (w_count != 1 || aw_count != 1 || core_cyc || core_stb)
+        $fatal(1, "W mismatch cycle=%0d aw=%0d w=%0d wb=%0b/%0b", cycle, aw_count, w_count, core_cyc, core_stb);
+      w_cycle = cycle;
+    end
+    if (dut.ARVALID && dut.ARREADY) begin
+      ar_count++;
+      if (ar_count != 1 || b_consumed < 0 || core_cyc || core_stb || dut.BVALID)
+        $fatal(1, "AR mismatch cycle=%0d ar=%0d b_consumed=%0d wb=%0b/%0b", cycle, ar_count, b_consumed, core_cyc, core_stb);
+      ar_cycle = cycle;
+    end
+    if (core_cyc || core_stb) begin
+      if (!(core_cyc && core_stb)) $fatal(1, "partial WB request cycle=%0d", cycle);
+      if (!wb_prev) begin
+        request_count++;
+        held_request = {core_addr, core_we, core_data_out, core_sel};
+        case (request_count)
+          1: begin
+            write_req_cycle = cycle;
+            if (aw_count != 1 || w_count != 1 || ar_count != 0 || !core_we ||
+                core_addr != 32'h00001040 || core_data_out != 32'hA1B2C3D4 || core_sel != 4'hD)
+              $fatal(1, "write WB mismatch cycle=%0d addr=%h we=%b data=%h sel=%h counts=%0d/%0d/%0d", cycle, core_addr, core_we, core_data_out, core_sel, aw_count, w_count, ar_count);
+          end
+          2: begin
+            read_req_cycle = cycle;
+            if (ar_count != 1 || b_count != 1 || !b_consumed || core_we || core_addr != 32'h00002084)
+              $fatal(1, "read WB mismatch cycle=%0d addr=%h we=%b ar=%0d b=%0d", cycle, core_addr, core_we, ar_count, b_count);
+          end
+          default: $fatal(1, "duplicate WB request cycle=%0d count=%0d", cycle, request_count);
+        endcase
+      end
+      if ({core_addr, core_we, core_data_out, core_sel} !== held_request)
+        $fatal(1, "WB fields changed before ACK cycle=%0d request=%0d", cycle, request_count);
+    end
+    wb_prev = core_cyc && core_stb;
+    if (core_ack) begin
+      ack_count++;
+      if (ack_count != request_count || ack_count > 2 || !core_cyc || !core_stb || sink_samples < 4)
+        $fatal(1, "ACK mismatch cycle=%0d ack=%0d request=%0d samples=%0d", cycle, ack_count, request_count, sink_samples);
+      if (ack_count == 1) write_ack_cycle = cycle;
+      else read_ack_cycle = cycle;
+    end
+    if (dut.BVALID) begin
+      if (ack_count != 1 || dut.BRESP !== 2'b00 || core_cyc || core_stb)
+        $fatal(1, "B response mismatch cycle=%0d", cycle);
+      if (b_cycle < 0) b_cycle = cycle;
+      if (!dut.BREADY) b_held++;
+      else begin
+        b_count++;
+        if (b_count != 1 || b_held < 3) $fatal(1, "B hold/consumption mismatch cycle=%0d", cycle);
+        b_consumed = cycle;
+      end
+    end
+    if (dut.RVALID) begin
+      if (ack_count != 2 || dut.RRESP !== 2'b00 || dut.RDATA !== 32'hD15EA5E5 || core_cyc || core_stb)
+        $fatal(1, "R response mismatch cycle=%0d data=%h resp=%b", cycle, dut.RDATA, dut.RRESP);
+      if (r_cycle < 0) r_cycle = cycle;
+      if (!dut.RREADY) r_held++;
+      else begin
+        r_count++;
+        if (r_count != 1 || r_held < 3) $fatal(1, "R hold/consumption mismatch cycle=%0d", cycle);
+        r_consumed = cycle;
+      end
+    end
+    if (r_consumed >= 0 && cycle == r_consumed + 6) begin
+      if (dut.BVALID || dut.RVALID || core_cyc || core_stb || core_ack ||
+          aw_count != 1 || w_count != 1 || ar_count != 1 || b_count != 1 || r_count != 1 ||
+          request_count != 2 || ack_count != 2 ||
+          !(aw_cycle < w_cycle && w_cycle < write_req_cycle && write_req_cycle < write_ack_cycle &&
+            write_ack_cycle < b_cycle && b_cycle < b_consumed && b_consumed < ar_cycle &&
+            ar_cycle < read_req_cycle && read_req_cycle < read_ack_cycle &&
+            read_ack_cycle < r_cycle && r_cycle < r_consumed))
+        $fatal(1, "final count/order or duplicate mismatch cycle=%0d aw/w/ar/b/r=%0d/%0d/%0d/%0d/%0d wb/ack=%0d/%0d", cycle, aw_count, w_count, ar_count, b_count, r_count, request_count, ack_count);
+      $display("PUBLIC_SV_OPTIN_READ_AFTER_WRITE_PASS aw=%0d w=%0d write_wb=%0d write_ack=%0d b=%0d b_consume=%0d ar=%0d read_wb=%0d read_ack=%0d r=%0d r_consume=%0d held_b=%0d held_r=%0d", aw_cycle, w_cycle, write_req_cycle, write_ack_cycle, b_cycle, b_consumed, ar_cycle, read_req_cycle, read_ack_cycle, r_cycle, r_consumed, b_held, r_held);
+      $finish;
+    end
+  end
+
+  // Independent falling-edge slave: four stable request samples per ACK.
+  always @(negedge clk) if (!rst_n) begin
+    core_ack = 0;
+    sink_samples = 0;
+    ack_issued = 0;
+  end else if (core_cyc && core_stb) begin
+    sink_samples++;
+    core_ack = 0;
+    if (sink_samples > 4) $fatal(1, "WB request persisted after ACK request=%0d", request_count);
+    if (!ack_issued && sink_samples == 4) begin
+      core_ack = 1;
+      ack_issued = 1;
+    end
+  end else begin
+    if (sink_samples > 0 && sink_samples != 4)
+      $fatal(1, "WB request withdrawn before delayed ACK request=%0d samples=%0d", request_count, sink_samples);
+    if (ack_issued && request_count == 2) core_data_in = 32'h0;
+    core_ack = 0;
+    sink_samples = 0;
+    ack_issued = 0;
+  end
+
+  initial begin
+    #2 rst_n = 1;
+    repeat (55) begin
+      #5 clk = 1;
+      #5 clk = 0;
+    end
+    $fatal(1, "bounded sequence did not complete");
+  end
+  initial begin #600 $fatal(1, "bounded watchdog"); end
+endmodule
+"""
+
+def _scratch_bytes(path):
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def test_selected_feedback_bindings():
+    mapping = {name: name for name in CHANNELS}
+    options = {"instance_name": "Processor", "use_adapter": True}
+    baseline = generate_instance(CORE, mapping.copy(), **options)
+    assert baseline == generate_instance(CORE, mapping.copy(),
+                                         axi4lite_core_feedback=False, **options)
+    assert hashlib.sha256(json.dumps(baseline).encode()).hexdigest() == DEFAULT_INSTANCE_SHA256
+    instance, assignments, declarations = generate_instance(
+        CORE, mapping.copy(), axi4lite_core_feedback=True, **options)
+    assert (assignments, declarations) == baseline[1:]
+    for port in ADAPTER_TO_CORE:
+        assert re.search(rf"\.{port}\s*\({port}\)", instance)

@@ -1,0 +1,402 @@
+"""One-shot compilation and fixed-oracle validation of workflow candidates."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Callable
+
+from core.workflow.binding import _exact_bindings, _selection_context
+from core.workflow.budget import MAX_SCRATCH_BYTES
+from core.workflow.initial import (
+    ROOT, WorkflowInputError, _check_project, _read_state, _save_state,
+    _source, _state_dir, _tool_version,
+)
+
+
+def _candidate_context(state: Path, candidate_id: str) -> tuple[dict, dict, dict, Path, Path]:
+    candidate = _read_state(state, "candidate", candidate_id)
+    binding = _read_state(state, "binding", candidate["binding_id"])
+    selection, detection, interface, project = _selection_context(state, binding["selection_id"])
+    if (candidate["status"] != "rendered_unvalidated"
+            or candidate["project_id"] != project["id"]
+            or candidate["selection_id"] != selection["id"]
+            or candidate.get("request_path_count") != detection["request_path_count"]
+            or candidate.get("second_request_path") != detection["second_request_path"]
+            or candidate.get("second_memory_define") != detection["second_memory_define"]
+            or binding["status"] != "admitted_for_render"
+            or binding["project_id"] != project["id"]
+            or binding["interface_id"] != interface["id"]
+            or binding["connections"] != _exact_bindings(detection, interface, project)):
+        raise WorkflowInputError("candidate lineage differs from its selected project")
+    if not candidate["artifact"].startswith("artifacts/"):
+        raise WorkflowInputError("candidate artifact is outside the private artifact store")
+    if any(_source(ROOT, name)[1] != digest for name, digest in candidate["renderer_hashes"]):
+        raise WorkflowInputError("candidate renderer inputs changed")
+    artifact, digest = _source(state, candidate["artifact"])
+    if digest != candidate["sha256"] or artifact.stat().st_size != candidate["size"]:
+        raise WorkflowInputError("candidate artifact differs from its render receipt")
+    relative, _ = project["source_hashes"][0]
+    source, _ = _source(Path(project["source_root"]), relative)
+    _check_project(project)
+    _vex_endpoint_override(state, candidate, detection, project)
+    return candidate, detection, project, source, artifact
+
+
+def _vex_endpoint_override(state: Path, candidate: dict, detection: dict,
+                           project: dict) -> tuple[Path, str] | None:
+    """Resolve only a hash-pinned private Vex endpoint in a selected real job."""
+    relative = candidate.get("endpoint_override_artifact")
+    digest = candidate.get("endpoint_override_sha256")
+    if relative is None and digest is None:
+        return None
+    from core import vexriscv_dual_admission as pin
+    from core import vexriscv_dual_staged_validation as staged
+
+    if (detection["profile"] != "vexriscv-wishbone-dual" or
+            project["frontend"] != "verilator" or project["top"] != "VexRiscv" or
+            project["source_hashes"] != [["VexRiscv.v", pin._SOURCE_SHA256]] or
+            candidate["sha256"] != staged._CANDIDATE_SHA256 or
+            digest != "62a9b4dbeca909c1798a7fc2cf305fb95d70c8677ed49ba8eac8634760694dbd" or
+            not isinstance(digest, str) or len(digest) != 64 or
+            not isinstance(relative, str) or
+            relative != f"repair_assets/{digest}-vexriscv_wb_word30_endpoint.sv"):
+        raise WorkflowInputError("candidate endpoint override is outside the pinned Vex job")
+    endpoint, actual = _source(state, relative)
+    if actual != digest or endpoint.stat().st_size > 2 * 1024 * 1024:
+        raise WorkflowInputError("private Vex endpoint differs from its candidate pin")
+    return endpoint, digest
+
+
+def _attempts(state: Path) -> Path:
+    directory = state / "attempts"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.stat()
+    if (directory.is_symlink() or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise WorkflowInputError("attempt directory must be owner-only")
+    return directory
+
+
+def _read_marker(path: Path, stage: str, parent_id: str) -> dict:
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 1024:
+                raise WorkflowInputError("attempt marker is invalid")
+            marker = json.load(stream)
+    except (OSError, ValueError) as exc:
+        raise WorkflowInputError("attempt marker is unavailable") from exc
+    if (not isinstance(marker, dict) or marker.get("stage") != stage
+            or marker.get("parent_id") != parent_id):
+        raise WorkflowInputError("attempt marker differs from requested work")
+    return marker
+
+
+def _run_once(state: Path, stage: str, parent_id: str,
+              work: Callable[[], dict]) -> dict:
+    """Claim once; later calls read the saved result without rerunning a tool."""
+    directory = _attempts(state)
+    marker_path = directory / f"{stage}-{parent_id}.json"
+    try:
+        fd = os.open(marker_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        marker = _read_marker(marker_path, stage, parent_id)
+        result_id = marker.get("result_id")
+        if not isinstance(result_id, str):
+            raise WorkflowInputError("prior attempt is incomplete; it will not rerun")
+        return _read_state(state, stage, result_id)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(json.dumps({"stage": stage, "parent_id": parent_id,
+                                 "status": "started"}).encode() + b"\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    try:
+        payload = work()
+    except Exception as exc:
+        payload = {"status": "execution_error", "reason": str(exc)[-2048:]}
+    if payload.get("scratch_bytes", 0) > MAX_SCRATCH_BYTES:
+        payload = {"status": "execution_error", "reason": "workflow scratch budget exceeded",
+                   "scratch_bytes": payload["scratch_bytes"]}
+    record = _save_state(state, stage, {"schema_version": f"wrapper-workflow-{stage}/v1",
+                                        "parent_id": parent_id, **payload})
+    next_marker = directory / f".{stage}-{parent_id}.tmp"
+    try:
+        fd = os.open(next_marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(json.dumps({"stage": stage, "parent_id": parent_id,
+                                     "result_id": record["id"]}).encode() + b"\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(next_marker, marker_path)
+    finally:
+        next_marker.unlink(missing_ok=True)
+    return record
+
+
+def _run(argv: list[str], cwd: Path, timeout: int) -> dict:
+    started = time.monotonic()
+    process = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, start_new_session=True)
+    timed_out = False
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate()
+    return {"argv": argv, "returncode": process.returncode,
+            "timed_out": timed_out, "elapsed_s": round(time.monotonic() - started, 3),
+            "stdout_tail": stdout[-4096:], "stderr_tail": stderr[-4096:]}
+
+
+def _worktree_copy(root: Path, label: str, source: Path, expected_sha256: str) -> Path:
+    """Use pinned bytes from a disposable execution tree, never a patch target."""
+    if hashlib.sha256(source.read_bytes()).hexdigest() != expected_sha256:
+        raise WorkflowInputError(f"{label} changed before worktree staging")
+    directory = root / label
+    directory.mkdir(mode=0o700)
+    staged = directory / source.name
+    shutil.copyfile(source, staged, follow_symlinks=False)
+    if hashlib.sha256(staged.read_bytes()).hexdigest() != expected_sha256:
+        raise WorkflowInputError(f"{label} changed while staging worktree")
+    return staged
+
+
+def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
+    state = _state_dir(state_dir)
+    candidate, detection, project, source, artifact = _candidate_context(state, candidate_id)
+
+    def work() -> dict:
+        frontend = project["frontend"]
+        tool_name = "ghdl" if frontend == "ghdl" else "verilator"
+        executable = shutil.which(tool_name)
+        if executable is None or _tool_version(frontend) != project["frontend_version"]:
+            raise WorkflowInputError("pinned HDL frontend is unavailable or changed")
+        tool_path = Path(executable).resolve(strict=True)
+        tool_sha = hashlib.sha256(tool_path.read_bytes()).hexdigest()
+        adapter_relative = _read_state(state, "selection", candidate["selection_id"])["adapter"]["source"]
+        direct = detection['profile'] in {'picorv32-wishbone-master32',
+                                          'vexriscv-wishbone-dual'}
+        if not direct and not adapter_relative:
+            raise WorkflowInputError("selected binding has no fixed compile profile")
+        additional = []
+        if adapter_relative:
+            additional.append(str(_source(ROOT, adapter_relative)[0]))
+        elif detection['profile'] == 'vexriscv-wishbone-dual':
+            override = _vex_endpoint_override(state, candidate, detection, project)
+            additional.append(str(override[0] if override else
+                                  _source(ROOT, 'internal/vexriscv_wb_word30_endpoint.sv')[0]))
+        with tempfile.TemporaryDirectory(prefix="wrapper-workflow-compile-", dir=state.parent) as scratch:
+            root = Path(scratch)
+            worktree = root / "worktree"
+            worktree.mkdir(mode=0o700)
+            staged_source = _worktree_copy(worktree, "source", source,
+                                           project["source_hashes"][0][1])
+            staged_artifact = _worktree_copy(worktree, "candidate", artifact,
+                                             candidate["sha256"])
+            staged_additional = [str(_worktree_copy(
+                worktree, f"dependency-{index}", Path(path),
+                hashlib.sha256(Path(path).read_bytes()).hexdigest()))
+                for index, path in enumerate(additional)]
+            if frontend == "ghdl":
+                steps = [
+                    [executable, "-a", "--std=08", f"--workdir={root}",
+                     *staged_additional, str(staged_source), str(staged_artifact)],
+                    [executable, "-e", "--std=08", f"--workdir={root}", "processorci_top"],
+                ]
+                limits = (60, 30)
+            else:
+                steps = [[executable, "--binary", "-j", "1", "-DSIMULATION",
+                          *(["-DENABLE_SECOND_MEMORY"] if candidate["second_memory_define"] else []),
+                          "-Wno-fatal", "--top-module", "processorci_top",
+                          "--Mdir", str(root / "obj"), str(staged_source), *staged_additional,
+                          str(staged_artifact)]]
+                limits = (120,)
+            results = []
+            for argv, limit in zip(steps, limits):
+                outcome = _run(argv, root, limit)
+                results.append(outcome)
+                if outcome["returncode"] != 0 or outcome["timed_out"]:
+                    break
+            scratch_bytes = sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
+        _candidate_context(state, candidate_id)
+        if (hashlib.sha256(tool_path.read_bytes()).hexdigest() != tool_sha
+                or _tool_version(frontend) != project["frontend_version"]):
+            raise WorkflowInputError("HDL frontend changed during compilation")
+        failed = len(results) != len(steps) or any(
+            row["returncode"] != 0 or row["timed_out"] for row in results)
+        return {"status": "compile_failed" if failed else "compiled",
+                "candidate_id": candidate_id, "profile": detection["profile"],
+                "request_path_count": candidate["request_path_count"],
+                "second_request_path": candidate["second_request_path"],
+                "second_memory_define": candidate["second_memory_define"],
+                "frontend": frontend, "tool": executable,
+                "tool_sha256": tool_sha,
+                "steps": results, "scratch_bytes": scratch_bytes,
+                "qualification": "none; behavioral validation remains required"}
+
+    return _run_once(state, "compile", candidate_id, work)
+
+
+def _oracle(detection: dict, project: dict, candidate: dict, *,
+            repair: bool = False) -> tuple[Callable, str] | None:
+    """Only exact selected fixtures enter fixed behavioral oracles."""
+    profile = detection["profile"]
+    is_vhdl = project["frontend"] == "ghdl"
+    source_sha = project["source_hashes"][0][1]
+    candidate_sha = candidate["sha256"]
+    if profile == "axi4lite-master32-single":
+        from core import axi4lite_single_staged_validation as module
+        expected = ((module._VHDL_CORE_SHA256, module._VHDL_CANDIDATE_SHA256)
+                    if is_vhdl else (module._CORE_SHA256, module._CANDIDATE_SHA256))
+        if source_sha == expected[0] and (repair or candidate_sha == expected[1]):
+            return module.validate_staged_axi4lite_single, "axi4lite-single-pinned-v1"
+    if profile == "ahblite-master32-single":
+        from core import ahb_single_staged_validation as module
+        pins = module._PINS[is_vhdl]
+        if source_sha == pins["source"] and (repair or candidate_sha == pins["candidate"]):
+            return module.validate_staged_ahb_single, "ahb-single-pinned-v1"
+    if profile == "simple-axi4-single":
+        from core import simple_axi4_single_staged_validation as module
+        pins = module._FIXTURES[is_vhdl]
+        if source_sha == pins["source"] and (repair or candidate_sha == pins["candidate"]):
+            return module.validate_staged_simple_axi4_single, "simple-axi4-single-pinned-v1"
+    if profile == 'picorv32-wishbone-master32':
+        from core.workflow import pico_validation as module
+        if not is_vhdl and source_sha == module._SOURCE_SHA and (repair or candidate_sha == module._CANDIDATE_SHA):
+            return module.validate_staged_pico, 'pico-wishbone-masked-v1'
+    if profile == 'vexriscv-wishbone-dual':
+        from core import vexriscv_dual_admission as pin
+        from core import vexriscv_dual_staged_validation as module
+        if not is_vhdl and source_sha == pin._SOURCE_SHA256 and (repair or candidate_sha == module._CANDIDATE_SHA256):
+            return _validate_vex_direct, 'vex-wishbone-split-image-v1'
+    return None
+
+
+def _validate_vex_direct(candidate: Path, validation_root: Path, *,
+                         is_vhdl: bool, source_files: tuple[Path, ...],
+                         candidate_sha256: str | None = None,
+                         endpoint_path: Path | None = None,
+                         endpoint_sha256: str | None = None) -> dict:
+    from core import vexriscv_dual_admission as pin
+    from core import vexriscv_dual_staged_validation as staged
+
+    if (is_vhdl or len(source_files) != 1 or
+            hashlib.sha256(source_files[0].read_bytes()).hexdigest() != pin._SOURCE_SHA256):
+        raise ValueError('VexRiscv oracle requires the pinned generated SV source')
+    return staged.validate_staged_vexriscv_dual(candidate, validation_root,
+                                                candidate_sha256=candidate_sha256,
+                                                endpoint_path=endpoint_path,
+                                                endpoint_sha256=endpoint_sha256)
+
+
+def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
+    state = _state_dir(state_dir)
+    compiled = _read_state(state, "compile", compile_id)
+    if compiled["status"] != "compiled":
+        raise WorkflowInputError("candidate must compile before behavioral validation")
+    candidate_id = compiled["candidate_id"]
+    candidate, detection, project, source, artifact = _candidate_context(state, candidate_id)
+    tool_path = Path(compiled["tool"])
+    if (not tool_path.is_file() or
+            hashlib.sha256(tool_path.read_bytes()).hexdigest() != compiled["tool_sha256"]):
+        raise WorkflowInputError("compiled frontend tool changed before validation")
+
+    def work() -> dict:
+        repair = "repair_base_candidate_id" in candidate
+        if repair:
+            from core.workflow.repair import _failed_candidate
+            failed, base = _failed_candidate(
+                state, candidate.get("repair_failure_kind"),
+                candidate.get("repair_failure_id"))
+            if (base["id"] != candidate["repair_base_candidate_id"] or
+                    failed["candidate_id"] != base["id"]):
+                raise WorkflowInputError("patched candidate has no failed base")
+        chosen = _oracle(detection, project, candidate, repair=repair)
+        if chosen is None:
+            return {"status": "unsupported", "candidate_id": candidate_id,
+                    "reason": "no fixed behavioral oracle matches this exact source and candidate"}
+        validator, oracle_id = chosen
+        with tempfile.TemporaryDirectory(prefix="wrapper-workflow-validate-", dir=state.parent) as scratch:
+            validation_root = Path(scratch) / "run"
+            try:
+                override = _vex_endpoint_override(state, candidate, detection, project)
+                worktree = Path(scratch) / "worktree"
+                worktree.mkdir(mode=0o700)
+                staged_source = _worktree_copy(worktree, "source", source,
+                                               project["source_hashes"][0][1])
+                staged_artifact = _worktree_copy(worktree, "candidate", artifact,
+                                                 candidate["sha256"])
+                staged_override = (_worktree_copy(worktree, "endpoint", override[0],
+                                                  override[1]) if override else None)
+                verdict = validator(staged_artifact, validation_root,
+                                    is_vhdl=project["frontend"] == "ghdl",
+                                    source_files=(staged_source,),
+                                    **({"candidate_sha256": candidate["sha256"]} if repair else {}),
+                                    **({"endpoint_path": staged_override,
+                                        "endpoint_sha256": override[1]} if override else {}))
+                status, reason = ("behavior_pass", None) if verdict.get("status") == "pass" else (
+                    "behavior_failed", "fixed oracle returned a non-pass verdict")
+            except (OSError, RuntimeError, ValueError) as exc:
+                verdict, status, reason = None, "behavior_failed", str(exc)[-2048:]
+            logs = []
+            if validation_root.exists():
+                for path in sorted(validation_root.rglob("*")):
+                    if path.is_file() and path.suffix in {".stdout", ".stderr", ".argv", ".time", ".json"}:
+                        contents = path.read_bytes()
+                        logs.append({"path": str(path.relative_to(validation_root)),
+                                     "sha256": hashlib.sha256(contents).hexdigest(),
+                                     "tail": contents[-1024:].decode("utf-8", errors="replace")})
+                        if len(logs) == 32:
+                            break
+            scratch_bytes = sum(path.stat().st_size for path in validation_root.rglob("*")
+                                if path.is_file()) if validation_root.exists() else 0
+        _candidate_context(state, candidate_id)
+        if hashlib.sha256(tool_path.read_bytes()).hexdigest() != compiled["tool_sha256"]:
+            raise WorkflowInputError("compiled frontend tool changed during validation")
+        return {"status": status, "candidate_id": candidate_id,
+                "compile_id": compile_id, "oracle_id": oracle_id,
+                "verdict": verdict, "reason": reason, "logs": logs,
+                "scratch_bytes": scratch_bytes,
+                "qualification": "fixed-fixture-behavior-only" if status == "behavior_pass" else "none"}
+
+    return _run_once(state, "validation", compile_id, work)
+
+
+def read_result(*, state_dir: str | Path, result_kind: str, result_id: str) -> dict:
+    """Read one immutable compile or validation result without a tool call."""
+    if result_kind not in {"compile", "validation"}:
+        raise WorkflowInputError("result kind must be compile or validation")
+    return _read_state(_state_dir(state_dir), result_kind, result_id)
+
+
+def read_candidate(*, state_dir: str | Path, candidate_id: str,
+                   start: int = 0, length: int = 8192) -> dict:
+    """Read a bounded UTF-8 candidate window by immutable workflow ID."""
+    if type(start) is not int or type(length) is not int or start < 0 or not 1 <= length <= 16384:
+        raise WorkflowInputError("candidate read window is invalid")
+    state = _state_dir(state_dir)
+    candidate, _, _, _, artifact = _candidate_context(state, candidate_id)
+    try:
+        contents = artifact.read_text(encoding="utf-8")
+    except UnicodeError as exc:
+        raise WorkflowInputError("candidate is not UTF-8") from exc
+    if start > len(contents):
+        raise WorkflowInputError("candidate read starts past the end")
+    window = contents[start:start + length]
+    return {"schema_version": "wrapper-workflow-candidate-read/v1",
+            "candidate_id": candidate_id, "sha256": candidate["sha256"],
+            "size_bytes": candidate["size"], "start": start,
+            "next": start + len(window), "complete": start + len(window) == len(contents),
+            "text": window}

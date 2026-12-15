@@ -1,0 +1,9 @@
+# Synthetic VHDL response parity fixture
+
+The master reproduces the classic SystemVerilog fixture's four accepted operations: full store `0xA1B2C3D4` to byte address `0x20`, read from `0x20` returning that word, legacy signature write `5` to `0x3C`, and exactly one final tohost write `0xC0DEF00D` to `0xFC`. It reports each request and the actual `core_data_in` sampled at the rising ACK edge. `BAD_LOAD_ADDRESS=true` changes only the read address to `0x24`; it reads zero while signature and tohost remain intact.
+
+The stock repository `verification_tb` stops on the signature request before the master's signature ACK report can appear. Its existing prefix test therefore still checks the first two paired ACK reports and signature detection. The separate test-only `verification_tb_tohost` waits through the final tohost ACK, checks one signature and one final tohost among four accepted operations, then stops after the master's tohost reports. `test_vhdl_response_full.py` compiles that bench with the repository `Memory` and rendered `verification_top` in private temporary GHDL builds; the production VHDL validator remains signature smoke only.
+
+The independent full-sequence oracle requires exactly four paired requests and responses in each trace and compares order, address, write enable, write data, and load response. The positive fixture passes all four. The mutant first fails at load event index 1 (`0x24`, response zero), while retaining signature and tohost. The classic SV accepted cycles are 12, 14, 16, 18; VHDL ACK cycles are 2, 3, 4, 5 after reset release. Cycles are reported per language, not equated across simulators. The VHDL harness has no `core_sel` port, so byte select parity is outside this fixture.
+
+This is synthetic test-side evidence only. It does not promote production VHDL directed validation, establish cross-tool full protocol parity or real-core behavior, close P1-D/M1, or prove CFG-02 equality.
