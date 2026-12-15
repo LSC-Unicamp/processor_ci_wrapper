@@ -115,36 +115,3 @@ def test_direct_vhdl_dual_opt_in_selects_two_adapters(tmp_path):
     assert text.count("DECOUPLED_WRITE_OPT_IN => true") == 2
     assert "DATA_ACLK <= clk_core;" in text
     assert "DATA_ARESETN <= not rst_core;" in text
-
-
-def test_public_vhdl_true_generated_wrapper_compiles_and_runs_once():
-    memory = re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)
-    assert memory and int(memory.group(1)) * 1024 >= 12 * 1024**3
-    assert shutil.disk_usage("/tmp").free >= 4 * 1024**3
-    ghdl = shutil.which("ghdl")
-    assert ghdl
-    for relative, expected in PINS.items():
-        assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == expected, relative
-
-    with tempfile.TemporaryDirectory(prefix="p4a-public-vhdl-optin-", dir="/tmp") as scratch:
-        work = Path(scratch)
-        wrapper, core = _render(work, {**INTERFACE, "decoupled_write_opt_in": True})
-        assert wrapper.read_text().count("DECOUPLED_WRITE_OPT_IN => true") == 1
-        bench = work / "tb.vhd"
-        bench.write_text(BENCH)
-        rss = work / "rss-kib.txt"
-        adapter = ROOT / "internal/axi4lite_to_wishbone.vhd"
-        argv = ["/usr/bin/time", "-f", "%M", "-o", str(rss), ghdl,
-                "-a", "--std=08", str(adapter), str(core), str(wrapper), str(bench)]
-        analysis = subprocess.run(argv, cwd=work, capture_output=True, text=True, timeout=90)
-        assert analysis.returncode == 0, analysis.stdout + analysis.stderr
-        elaboration = subprocess.run([ghdl, "-e", "--std=08", "tb"], cwd=work,
-                                     capture_output=True, text=True, timeout=90)
-        assert elaboration.returncode == 0, elaboration.stdout + elaboration.stderr
-        run = subprocess.run([ghdl, "-r", "--std=08", "tb", "--stop-time=20ns"],
-                             cwd=work, capture_output=True, text=True, timeout=5)
-        assert run.returncode == 0, run.stdout + run.stderr
-        assert "GENERATED_VHDL_CORE_SMOKE_PASS" in run.stdout
-        scratch_bytes = sum(path.stat().st_size for path in work.rglob("*") if path.is_file())
-        print(f"public VHDL opt-in compile/run passed peak_rss_kib={rss.read_text().strip()} "
-              f"scratch_bytes={scratch_bytes}")

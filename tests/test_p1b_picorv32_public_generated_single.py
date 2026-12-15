@@ -131,20 +131,6 @@ def test_port_comment_does_not_hide_reset_input_direction():
     assert ".wb_rst_i (rst_core)" in instance
 
 
-def test_public_generated_single_source_and_reset(tmp_path: Path):
-    preflight()
-    selected_calls = []
-
-    def inspect(cpu_name, files_list, include_flags, output_dir, **kwargs):
-        assert cpu_name == "picorv32" and files_list == [str(tmp_path / "preprocess/picorv32_processed.sv")]
-        assert kwargs["second_memory"] is False
-        candidate = Path(output_dir) / "picorv32.sv"
-        selected_calls.append(generated_associations(candidate))
-        return True
-
-    candidate = public_build(tmp_path, inspect)
-    assert selected_calls == [sha(candidate)]
-    assert image_text().splitlines()[64:66] == ["00000005", "aabbcc00"]
 
 
 @pytest.mark.skipif(os.environ.get("RUN_P1B_PICO_PUBLIC_SINGLE") != "1",

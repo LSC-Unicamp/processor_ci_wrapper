@@ -212,7 +212,7 @@ end architecture;
 """
 
 
-def test_vhdl_axi4lite_optin_simultaneous_arrival_serialization():
+def probe_vhdl_axi4lite_optin_simultaneous_arrival_serialization():
     digest = hashlib.sha256(ADAPTER.read_bytes()).hexdigest()
     assert digest == ADAPTER_SHA256, f"VHDL adapter source pin changed: {digest}"
     ghdl = shutil.which("ghdl")

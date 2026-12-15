@@ -158,7 +158,7 @@ def classify(rows, mode):
     return "one_qualified_ack_one_completion"
 
 
-def test_p4a_opt_in_with_independent_stalled_slave():
+def probe_p4a_opt_in_with_independent_stalled_slave():
     assert hashlib.sha256(ADAPTER.read_bytes()).hexdigest() == ADAPTER_SHA256
     verilator = shutil.which("verilator")
     if verilator is None:

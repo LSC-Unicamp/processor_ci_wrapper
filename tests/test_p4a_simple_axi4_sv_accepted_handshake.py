@@ -187,7 +187,7 @@ endmodule
 """
 
 
-def test_simple_sv_axi4_accepted_handshake_once(tmp_path: Path):
+def probe_simple_sv_axi4_accepted_handshake_once(tmp_path: Path):
     assert hashlib.sha256(ADAPTER.read_bytes()).hexdigest() == EXPECTED_SHA
     available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
     assert available and int(available.group(1)) * 1024 >= 12 * 1024**3

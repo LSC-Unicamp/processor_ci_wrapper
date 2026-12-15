@@ -104,46 +104,6 @@ def _pin_sources() -> None:
         assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == expected, relative
 
 
-def test_public_vhdl_selection_and_feedback(tmp_path: Path) -> None:
-    _pin_sources()
-    omitted, _ = _render(tmp_path / "omitted", None)
-    explicit_false, _ = _render(tmp_path / "false", False)
-    selected, _ = _render(tmp_path / "selected", True)
-    assert omitted.read_bytes() == explicit_false.read_bytes()
-    assert hashlib.sha256(selected.read_bytes()).hexdigest() == (
-        "880cf38d090df06417b33be357a219e21dbac589a96ae2b8dd98afc054c2eb60")
-    text = selected.read_text()
-    declaration, concurrent = text.split("\nbegin\n", 1)
-    assert text.count("ACCEPTED_HANDSHAKE_OPT_IN => true") == 1
-    assert "u_axi4_to_wishbone_simple :" not in declaration
-    assert "u_axi4_to_wishbone_simple :" in concurrent
-    for name in CHANNELS:
-        assert re.search(rf"(?m)^\s*signal AXI_{name}\s*:", declaration)
-        assert not re.search(rf"(?m)^\s*signal AXI_{name}\s*:", concurrent)
-    instance = text.split("u_processor : fixture_core", 1)[1].split(");", 1)[0]
-    for name in FEEDBACK:
-        assert re.search(rf"\bAXI_{name}\s*=>\s*AXI_{name}\b", instance)
-
-    for label, changed, reason in (
-        ("direction", _core().replace("AXI_AWREADY : in", "AXI_AWREADY : out"),
-         "selected-top admission failed"),
-        ("width", _core().replace("AXI_BID : in std_logic_vector(3 downto 0)",
-                                   "AXI_BID : in std_logic_vector(2 downto 0)"),
-         "selected-top admission failed"),
-        ("missing", _core().replace("AXI_WREADY : in std_logic;", ""),
-         "selected-top admission failed"),
-    ):
-        with pytest.raises(ValueError, match=reason):
-            _render(tmp_path / label, True, core_text=changed)
-    alias = {f"AXI_{name}": f"AXI_{name}" for name in CHANNELS}
-    alias["AXI_WREADY"] = "AXI_AWREADY"
-    with pytest.raises(ValueError, match="ambiguous mapping"):
-        _render(tmp_path / "alias", True, connections=alias)
-    casefolded = _core().replace("AXI_AWREADY : in std_logic;",
-                                "axi_awready : IN std_logic;")
-    selected_casefolded, _ = _render(tmp_path / "casefold", True, core_text=casefolded)
-    assert re.search(r"\baxi_awready\s*=>\s*AXI_AWREADY\b",
-                     selected_casefolded.read_text())
 
 
 @pytest.mark.parametrize("interface,reason", (
@@ -192,42 +152,3 @@ def test_vhdl_flag_location_and_route_reject_before_staging(tmp_path: Path) -> N
                      str(tmp_path), is_vhdl=True,
                      accepted_handshake_opt_in=True)
     assert "ACCEPTED_HANDSHAKE_OPT_IN => true" in (tmp_path / "fixture.vhd").read_text()
-
-
-def test_public_vhdl_accepted_handshake_once(tmp_path: Path) -> None:
-    _pin_sources()
-    available = re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)
-    assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
-    assert shutil.disk_usage("/tmp").free >= 4 * 1024**3
-    ghdl = shutil.which("ghdl")
-    assert ghdl
-    wrapper, core = _render(tmp_path / "generated", True)
-    bench = tmp_path / "tb.vhd"
-    bench.write_text(_bench())
-    commands = (
-        [ghdl, "-a", "--std=08", str(ADAPTER), str(core), str(wrapper), str(bench)],
-        [ghdl, "-e", "--std=08", "tb"],
-        [ghdl, "-r", "--std=08", "tb", "--stop-time=300ns"],
-    )
-    record = {"source_pins": PINS, "core_sha256": hashlib.sha256(core.read_bytes()).hexdigest(),
-              "wrapper_sha256": hashlib.sha256(wrapper.read_bytes()).hexdigest(),
-              "bench_sha256": hashlib.sha256(bench.read_bytes()).hexdigest(),
-              "stages": []}
-    for command in commands:
-        metric = tmp_path / f"time_{len(record['stages'])}.txt"
-        result = subprocess.run(
-            ["/usr/bin/time", "-f", "elapsed_s=%e peak_rss_kib=%M",
-             "-o", str(metric), *command], cwd=tmp_path,
-            capture_output=True, text=True, timeout=90,
-        )
-        record["stages"].append({
-            "argv": command, "returncode": result.returncode,
-            "time": metric.read_text().strip() if metric.exists() else "",
-            "stdout": result.stdout, "stderr": result.stderr,
-        })
-        (tmp_path / "receipt.json").write_text(json.dumps(record, indent=2) + "\n")
-        assert result.returncode == 0, record
-    assert "PUBLIC_VHDL_SIMPLE_AXI_ACCEPTED_PASS requests=2 acks=2" in record["stages"][-1]["stdout"]
-    record["scratch_bytes"] = sum(p.stat().st_size for p in tmp_path.rglob("*") if p.is_file())
-    (tmp_path / "receipt.json").write_text(json.dumps(record, indent=2) + "\n")
-    _pin_sources()

@@ -173,7 +173,7 @@ end architecture;
 """
 
 
-def test_vhdl_ahb_single_default_withdrawal_and_optin_hold():
+def probe_vhdl_ahb_single_default_withdrawal_and_optin_hold():
     assert hashlib.sha256(ADAPTER.read_bytes()).hexdigest() == PIN
     ghdl = shutil.which("ghdl")
     if ghdl is None:

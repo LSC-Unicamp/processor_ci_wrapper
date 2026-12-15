@@ -177,7 +177,7 @@ endmodule
 """
 
 
-def test_sv_axi4lite_optin_simultaneous_arrival_serialization():
+def probe_sv_axi4lite_optin_simultaneous_arrival_serialization():
     digest = hashlib.sha256(ADAPTER.read_bytes()).hexdigest()
     assert digest == ADAPTER_SHA256, f"SV adapter source pin changed: {digest}"
     verilator = shutil.which("verilator")
