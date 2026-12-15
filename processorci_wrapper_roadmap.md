@@ -296,6 +296,13 @@ Inspector owns ISA support discovery and ProcessorCI Tests owns later test runs.
 
 **Goal:** Make improvements measurable and sustainable across heterogeneous cores.
 
+The owner-approved first-release closure uses two pinned real cores and the
+existing eight-route certified protocol fixtures, with executable local tiers;
+hosted CI is deferred. The original design inventory below includes broader
+mutation examples and future automation and is not a new gate denominator.
+The [accepted Phase 6 record](docs/p6-local-qualification-closure-2026-12-15.md)
+defines the finite closed scope and its limits.
+
 - [ ] Add unit tests for parsers, schema validation, connection plan validation, `two_memory` reconciliation, format rendering and error classification.
 - [ ] Add golden wrappers for one or more of each supported bus/language and tests for generated output changes.
 - [ ] Include negative tests: swapped memory ports, inverted reset, wrong read-data direction, byte lane swap, forced ACK, ignored stalls, missing request deassertion.
@@ -490,12 +497,18 @@ Other callable routes retain their separate compatibility or unsupported status.
 
 ### M4 — Reproducibility and downstream suite evaluation
 
-- [ ] Publish reproducible Wrapper validation metrics from pinned jobs and
-  retain the integration references consumed by later ProcessorCI Tests runs.
-- [ ] Keep wrapper, core and harness failure labels distinct where evidence
-  allows; downstream Tests and Inspector own their suite and ISA conclusions.
-- [ ] Compare known-good and known-bad Wrapper candidates on selected
-  RV-Bench cores under the same supported bus profiles.
+- [x] Publish reproducible Wrapper validation metrics from the pinned two-core
+  [local qualification](docs/p6-local-qualification-closure-2026-12-15.md) and
+  retain the [typed integration reference](docs/p5-wrap03-v1-handoff-closure-2026-12-15.md)
+  for later ProcessorCI Tests runs.
+- [x] Keep wrapper, core and harness failure labels distinct where evidence
+  allows. A mutant NEORV32 runtime timeout remains explicitly unclassified by
+  production validation; the separate trusted ACK mismatch is recorded as
+  bounded evidence. Tests and Inspector retain their suite and ISA conclusions.
+- [x] Compare known-good and known-bad candidates on selected pinned
+  PicoRV32 and NEORV32 jobs under identical effective jobs and directed
+  profiles; the Custom/native VHDL job is a compatibility qualification, not a
+  new P2-certified route.
 
 ## 11. Recommended immediate development sequence
 

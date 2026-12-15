@@ -1,0 +1,46 @@
+{
+  "schema": "wrapper-phase6-local-tier/v1",
+  "tier": "quick",
+  "input_sha256": {
+    "tests/test_contract_json.py": "688c7039d6e78d2f47fabc0233f97348893283b1407152a96eff05dc0f7e39b9",
+    "tests/test_interface_plan.py": "8b4f08069db3116e33af773d55bbd977699a7175507379d6da8edbd79e52f346",
+    "tests/test_neutral_input.py": "1a17fc7dea9e6cbbcc51848c31fd5a86866cc778bbd38d5b6b5e4c0f7a34e80e",
+    "tests/test_flat_compatibility.py": "ae5790487a3df1540ad2393a4c014956fff76770fd9f0b713d51f4b7f16fe08d",
+    "tests/test_p3_workflow_initial.py": "35023540aba3f9ad5fdea5b8c7988d9792d949e6bf8ee917d8205ed5ef5cfd36",
+    "tests/test_p5_integration_report.py": "728b1bd6ed90503d68d9e67ce49ec5ecf1c587bf75b33b0f3d9f8cb0219bd10b",
+    "scripts/p6_local_tiers.py": "4eb0f5b877e3829a179a530d823d866835b5bf71f04d8eaf3ed263472e323680"
+  },
+  "source_tree_sha256": "41515171a71703228d912b05ec4bf91adf5eca7e77f8056298c2118c3a588ed5",
+  "source_tree_file_count": 763,
+  "tool_sha256": {
+    "python": "a34ec3acf4780419842ea74b2655698cab4c7870575c112f96379c48616531c9"
+  },
+  "max_process_memory_bytes": 4294967296,
+  "max_process_cpu_seconds": 180,
+  "wall_timeout_s": 180,
+  "cache_key": "345be8bc167e69ccb5f292ca240c0d1220c192a6d258a08af30c28504f978ff7",
+  "steps": [
+    {
+      "argv": [
+        "/home/gabcro/.pyenv/versions/3.13.2/bin/python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_contract_json.py",
+        "tests/test_interface_plan.py",
+        "tests/test_neutral_input.py",
+        "tests/test_flat_compatibility.py",
+        "tests/test_p3_workflow_initial.py",
+        "tests/test_p5_integration_report.py"
+      ],
+      "returncode": 0,
+      "elapsed_s": 65.453,
+      "peak_child_rss_kib": 400096,
+      "previous_peak_child_rss_kib": 18216,
+      "artifact_bytes": 2081,
+      "stdout_sha256": "d58bd178332b8be58c8ba6441c72751c2ab9885bc7a85fd03b7bb6a20d27181e",
+      "stderr_sha256": "dae1fbf41c2158a4e91708e4e775734d16a84bc256cd0dc9460d46080e52d504"
+    }
+  ],
+  "status": "pass"
+}

@@ -335,12 +335,12 @@ records the exact evidence and limits.
 - [x] Distinguish mapping, bus, harness/environment, core behavior and unknown failures only when evidence supports the classification; preserve first-failure trace for later repair.
 - [x] Deliver a typed handoff to NTV, Inspector and Tests after shared report-contract decisions; reject stale digests. Inspector implementation remains outside this work.
 
-## Phase 6 — reproducibility and qualification (open)
+## Phase 6 — reproducibility and qualification (closed for the approved local scope)
 
-- [ ] Pin real representative core revisions, tools, seeds, wrappers, memory images and status reports beyond the current synthetic/API capture set.
-- [ ] Maintain CI tiers for quick unit/schema checks, simulator protocol checks, selected core integration and broader benchmark on demand; use risk-based testing rather than full-suite runs per micro-task.
-- [ ] Validate negative wiring mutations and benchmark known-good versus known-bad wrappers under the same supported protocol profile.
-- [ ] Establish stage resource limits, reproducible cache keys, documented manual/agent modes and artifact promotion policy.
+- [x] Pin the PicoRV32 SV and NEORV32 VHDL real-core revisions, tools, deterministic programs, wrappers, images, directed status and raw reports. The [local closure](p6-local-qualification-closure-2026-12-15.md) records the owner-approved two-core scope; the existing certified fixtures cover the six AHB/AXI bus-language profiles.
+- [x] Provide executable local quick, protocol, core and on-demand broad tiers. The accepted run passed 54 quick tests plus seven subtests, six current-source protocol fixtures and both real-core matrices; broad is available on demand and hosted CI is deferred by owner decision. The archived pin-drift skip policy remains intact.
+- [x] Run two one-bit wiring mutants against the same pinned effective job as the known-good wrapper for each real core. Both matrices detected 2/2 selected faults with the expected first directed mismatch; this is bounded coverage, not general mutation coverage.
+- [x] Record per-step launch, CPU, memory and wall limits; portable tier and core-job keys; identical manual/agent commands; immutable evidence and independent-review promotion rules in the [closure](p6-local-qualification-closure-2026-12-15.md). The Phase 6 runner never promotes a wrapper.
 
 ## Phase 7 — optional advanced scope (open)
 
