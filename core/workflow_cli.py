@@ -14,7 +14,7 @@ from core.workflow.validation import compile_wrapper, read_candidate, read_resul
 from core.workflow.repair import inspect_trace, propose_patch, validate_patch, compare_candidates
 from core.workflow.state_machine import (
     repair_contract, propose_state_machine_patch, validate_state_machine_patch,
-    compare_state_machine_candidates,
+    compare_state_machine_candidates, read_state_machine_asset,
 )
 
 
@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         "render-wrapper", "compile-wrapper", "validate-wrapper", "read-result",
         "read-candidate",
         "inspect-trace", "propose-patch", "validate-patch", "compare-candidates",
-        "repair-contract", "propose-state-machine-patch", "validate-state-machine-patch",
+        "repair-contract", "read-state-machine-asset", "propose-state-machine-patch", "validate-state-machine-patch",
         "compare-state-machine-candidates"))
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--config")
@@ -133,6 +133,12 @@ def main(argv: list[str] | None = None) -> int:
                 raise WorkflowInputError("repair-contract requires failure-kind and failure-id")
             result = repair_contract(state_dir=args.state_dir, failure_kind=args.failure_kind,
                                      failure_id=args.failure_id)
+        elif args.operation == "read-state-machine-asset":
+            if not args.failure_kind or not args.failure_id:
+                raise WorkflowInputError("state-machine asset read requires failure-kind and failure-id")
+            result = read_state_machine_asset(state_dir=args.state_dir,
+                                              failure_kind=args.failure_kind, failure_id=args.failure_id,
+                                              start=args.read_start, length=args.read_length)
         elif args.operation == "propose-state-machine-patch":
             if not args.failure_kind or not args.failure_id or args.asset_edits_json is None or args.behavior_contract_json is None:
                 raise WorkflowInputError("state-machine proposal requires failure, asset edits and behavior contract")

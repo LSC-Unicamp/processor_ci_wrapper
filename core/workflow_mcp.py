@@ -175,6 +175,13 @@ def create_server(*, config: str, source_root: str, state_dir: str,
         return call("repair-contract", failure_kind=failure_kind, failure_id=failure_id)
 
     @server.tool
+    def read_state_machine_asset(failure_kind: str, failure_id: str,
+                                 start: int = 0, length: int = 8192) -> str:
+        """Read a bounded, pinned private endpoint from a real-core failure."""
+        return call("read-state-machine-asset", failure_kind=failure_kind, failure_id=failure_id,
+                    read_start=start, read_length=length)
+
+    @server.tool
     def propose_state_machine_patch(failure_kind: str, failure_id: str,
                                     asset_edits: list[dict[str, str]],
                                     behavior_contract: dict) -> str:

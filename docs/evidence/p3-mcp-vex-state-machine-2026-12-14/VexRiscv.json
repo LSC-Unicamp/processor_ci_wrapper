@@ -1,0 +1,1 @@
+{"kind":"core-config","schema_version":"1.1.0","config_key":"VexRiscv","name":"VexRiscv","folder":"VexRiscv","repository":"pinned","source_revision":"2130484fe93c04edc0f17a4991108fdef9db89b3","source_sets":{"files":["VexRiscv.v"],"source_files":[],"include_dirs":[]},"elaboration":{"top":"VexRiscv"}}

@@ -43,7 +43,33 @@ def _candidate_context(state: Path, candidate_id: str) -> tuple[dict, dict, dict
     relative, _ = project["source_hashes"][0]
     source, _ = _source(Path(project["source_root"]), relative)
     _check_project(project)
+    _vex_endpoint_override(state, candidate, detection, project)
     return candidate, detection, project, source, artifact
+
+
+def _vex_endpoint_override(state: Path, candidate: dict, detection: dict,
+                           project: dict) -> tuple[Path, str] | None:
+    """Resolve only a hash-pinned private Vex endpoint in a selected real job."""
+    relative = candidate.get("endpoint_override_artifact")
+    digest = candidate.get("endpoint_override_sha256")
+    if relative is None and digest is None:
+        return None
+    from core import vexriscv_dual_admission as pin
+    from core import vexriscv_dual_staged_validation as staged
+
+    if (detection["profile"] != "vexriscv-wishbone-dual" or
+            project["frontend"] != "verilator" or project["top"] != "VexRiscv" or
+            project["source_hashes"] != [["VexRiscv.v", pin._SOURCE_SHA256]] or
+            candidate["sha256"] != staged._CANDIDATE_SHA256 or
+            digest != "62a9b4dbeca909c1798a7fc2cf305fb95d70c8677ed49ba8eac8634760694dbd" or
+            not isinstance(digest, str) or len(digest) != 64 or
+            not isinstance(relative, str) or
+            relative != f"repair_assets/{digest}-vexriscv_wb_word30_endpoint.sv"):
+        raise WorkflowInputError("candidate endpoint override is outside the pinned Vex job")
+    endpoint, actual = _source(state, relative)
+    if actual != digest or endpoint.stat().st_size > 2 * 1024 * 1024:
+        raise WorkflowInputError("private Vex endpoint differs from its candidate pin")
+    return endpoint, digest
 
 
 def _attempts(state: Path) -> Path:
@@ -148,7 +174,9 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
         if adapter_relative:
             additional.append(str(_source(ROOT, adapter_relative)[0]))
         elif detection['profile'] == 'vexriscv-wishbone-dual':
-            additional.append(str(_source(ROOT, 'internal/vexriscv_wb_word30_endpoint.sv')[0]))
+            override = _vex_endpoint_override(state, candidate, detection, project)
+            additional.append(str(override[0] if override else
+                                  _source(ROOT, 'internal/vexriscv_wb_word30_endpoint.sv')[0]))
         with tempfile.TemporaryDirectory(prefix="wrapper-workflow-compile-", dir=state.parent) as scratch:
             root = Path(scratch)
             if frontend == "ghdl":
@@ -224,14 +252,18 @@ def _oracle(detection: dict, project: dict, candidate: dict, *,
 
 def _validate_vex_direct(candidate: Path, validation_root: Path, *,
                          is_vhdl: bool, source_files: tuple[Path, ...],
-                         candidate_sha256: str | None = None) -> dict:
+                         candidate_sha256: str | None = None,
+                         endpoint_path: Path | None = None,
+                         endpoint_sha256: str | None = None) -> dict:
     from core import vexriscv_dual_admission as pin
     from core import vexriscv_dual_staged_validation as staged
 
     if is_vhdl or source_files != (pin._SOURCE,):
         raise ValueError('VexRiscv oracle requires the pinned generated SV source')
     return staged.validate_staged_vexriscv_dual(candidate, validation_root,
-                                                candidate_sha256=candidate_sha256)
+                                                candidate_sha256=candidate_sha256,
+                                                endpoint_path=endpoint_path,
+                                                endpoint_sha256=endpoint_sha256)
 
 
 def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
@@ -264,10 +296,13 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
         with tempfile.TemporaryDirectory(prefix="wrapper-workflow-validate-", dir=state.parent) as scratch:
             validation_root = Path(scratch) / "run"
             try:
+                override = _vex_endpoint_override(state, candidate, detection, project)
                 verdict = validator(artifact, validation_root,
                                     is_vhdl=project["frontend"] == "ghdl",
                                     source_files=(source,),
-                                    **({"candidate_sha256": candidate["sha256"]} if repair else {}))
+                                    **({"candidate_sha256": candidate["sha256"]} if repair else {}),
+                                    **({"endpoint_path": override[0],
+                                        "endpoint_sha256": override[1]} if override else {}))
                 status, reason = ("behavior_pass", None) if verdict.get("status") == "pass" else (
                     "behavior_failed", "fixed oracle returned a non-pass verdict")
             except (OSError, RuntimeError, ValueError) as exc:

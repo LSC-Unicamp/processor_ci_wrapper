@@ -47,9 +47,51 @@ _CASES = {
         "reset_recovery": "unqualified_by_this_fixture",
         "bounded_progress": "fixed_oracle_window",
     },
+    "vexriscv-wishbone-dual": {
+        "real_core": True, "adapter": "vexriscv_wb_word30_endpoint",
+        "capability": "vexriscv-dual-word30-v1",
+        "request_events": "instruction_line_and_data_classic",
+        "response_events": "ordered_instruction_beats_and_data_store_load",
+        "aw_w_ar_ordering": "not_applicable", "delayed_ack": "hold_request",
+        "backpressure": "one_outstanding_per_port", "arbitration": "split_instruction_data",
+        "byte_lanes": "four_select_lanes", "alignment": "word30_to_byte32",
+        "error_response": "unqualified_by_this_fixture",
+        "reset_recovery": "unqualified_by_this_fixture",
+        "bounded_progress": "fixed_vex_store_load_window",
+    },
 }
 _MAX_EDIT = 24 * 1024
 _MAX_ASSET = 2 * 1024 * 1024
+_VEX_ENDPOINT = "internal/vexriscv_wb_word30_endpoint.sv"
+_VEX_OLD_TRANSITION = "response_from_sink && saved_cti == 3'b010"
+_VEX_FAULT_TRANSITION = "response_from_sink && saved_cti == 3'b111"
+_VEX_FAULT_SHA256 = "62a9b4dbeca909c1798a7fc2cf305fb95d70c8677ed49ba8eac8634760694dbd"
+
+
+def _vex_fault_asset(state: Path, base: dict) -> tuple[Path, str]:
+    """Admit only the pinned private CTI transition mutant as failed parent."""
+    from core import vexriscv_dual_staged_validation as staged
+
+    relative = base.get("endpoint_override_artifact")
+    digest = base.get("endpoint_override_sha256")
+    if (not isinstance(relative, str) or not relative.startswith("repair_assets/")
+            or digest != _VEX_FAULT_SHA256):
+        raise WorkflowInputError("real-core failed endpoint is not the curated private mutant")
+    source, source_sha = _source(ROOT, _VEX_ENDPOINT)
+    if source_sha != staged._ENDPOINT_SHA256:
+        raise WorkflowInputError("pinned real-core endpoint changed")
+    original = source.read_text(encoding="utf-8")
+    if original.count(_VEX_OLD_TRANSITION) != 1:
+        raise WorkflowInputError("pinned real-core transition is not unique")
+    expected = original.replace(_VEX_OLD_TRANSITION, _VEX_FAULT_TRANSITION, 1).encode()
+    if hashlib.sha256(expected).hexdigest() != digest:
+        raise WorkflowInputError("curated real-core mutant pin differs")
+    path, actual = _source(state, relative)
+    info = path.stat()
+    if (info.st_uid != os.getuid() or info.st_mode & 0o077
+            or actual != digest or path.read_bytes() != expected):
+        raise WorkflowInputError("real-core failed endpoint bytes differ")
+    return path, digest
 
 
 def _case_context(state: Path, failure_kind: str, failure_id: str):
@@ -59,11 +101,27 @@ def _case_context(state: Path, failure_kind: str, failure_id: str):
     _, detection, project, _, _ = _candidate_context(state, base["id"])
     profile = detection["profile"]
     case = _CASES.get(profile)
-    if case is None or project["top"] != "fixture_core":
+    if case is None:
         raise WorkflowInputError("paired state-machine oracle is unavailable for this profile")
     selection = _read_state(state, "selection", base["selection_id"])
     if selection["adapter"]["capability_profile"] != case["capability"]:
         raise WorkflowInputError("adapter capability differs from fixed repair contract")
+    if case.get("real_core"):
+        from core import vexriscv_dual_admission as pin
+        from core import vexriscv_dual_staged_validation as staged
+
+        if (failure_kind != "validation" or project["frontend"] != "verilator"
+                or project["top"] != "VexRiscv"
+                or Path(project["source_root"]) != pin._CHECKOUT
+                or project["source_hashes"] != [["VexRiscv.v", pin._SOURCE_SHA256]]
+                or base["sha256"] != staged._CANDIDATE_SHA256
+                or failed.get("oracle_id") != "vex-wishbone-split-image-v1"
+                or not str(failed.get("reason", "")).startswith("Vex staged validation run failed:")):
+            raise WorkflowInputError("state-machine repair requires pinned failed VexRiscv job")
+        _vex_fault_asset(state, base)
+        return failed, base, project, profile, case
+    if project["top"] != "fixture_core":
+        raise WorkflowInputError("paired state-machine oracle is unavailable for this profile")
     suffix = "vhd" if project["frontend"] == "ghdl" else "sv"
     from core import ahb_single_staged_validation as ahb
     from core import axi4lite_single_staged_validation as lite
@@ -79,9 +137,9 @@ def _case_context(state: Path, failure_kind: str, failure_id: str):
     return failed, base, project, profile, case
 
 
-def _tool_pins() -> dict:
+def _tool_pins(frontends: tuple[str, ...] = ("verilator", "ghdl")) -> dict:
     pins = {}
-    for frontend in ("verilator", "ghdl"):
+    for frontend in frontends:
         executable = shutil.which(frontend)
         if executable is None:
             raise WorkflowInputError("paired state-machine frontend is unavailable")
@@ -98,12 +156,36 @@ def repair_contract(*, state_dir: str | Path, failure_kind: str, failure_id: str
             "failure_id": failed["id"], "base_candidate_id": base["id"],
             "profile": profile, "capability_profile": case["capability"],
             "behavior": {key: value for key, value in case.items()
-                         if key not in {"fixture", "adapter", "capability"}},
-            "required_frontends": ["verilator", "ghdl"],
-            "tools": _tool_pins(),
-            "unknowns": ["real-core repair effect", "broader reset and error behavior",
-                         "other topology and capability profiles"],
-            "qualification": "none; fixed paired oracles and independent review required"}
+                         if key not in {"fixture", "adapter", "capability", "real_core"}},
+            "required_frontends": ["verilator"] if case.get("real_core") else ["verilator", "ghdl"],
+            "tools": _tool_pins(("verilator",) if case.get("real_core") else ("verilator", "ghdl")),
+            "unknowns": (["other real cores", "reset and error behavior", "other topology and capability profiles"]
+                         if case.get("real_core") else
+                         ["real-core repair effect", "broader reset and error behavior",
+                          "other topology and capability profiles"]),
+            "qualification": "none; fixed real-core oracle and independent review required"
+            if case.get("real_core") else "none; fixed paired oracles and independent review required"}
+
+
+def read_state_machine_asset(*, state_dir: str | Path, failure_kind: str,
+                             failure_id: str, start: int = 0, length: int = 8192) -> dict:
+    """Read a bounded window of an admitted private failed endpoint."""
+    if type(start) is not int or type(length) is not int or start < 0 or not 1 <= length <= 16384:
+        raise WorkflowInputError("state-machine asset read window is invalid")
+    state = _state_dir(state_dir)
+    _, base, _, _, case = _case_context(state, failure_kind, failure_id)
+    if not case.get("real_core"):
+        raise WorkflowInputError("no private state-machine asset belongs to this failed fixture")
+    path, digest = _vex_fault_asset(state, base)
+    contents = path.read_text(encoding="utf-8")
+    if start > len(contents):
+        raise WorkflowInputError("state-machine asset read starts past the end")
+    window = contents[start:start + length]
+    return {"schema_version": "wrapper-workflow-state-machine-asset-read/v1",
+            "path": _VEX_ENDPOINT, "sha256": digest, "size_bytes": path.stat().st_size,
+            "start": start,
+            "next": start + len(window), "complete": start + len(window) == len(contents),
+            "text": window}
 
 
 def _asset_dir(state: Path) -> Path:
@@ -133,6 +215,8 @@ def _save_asset(state: Path, path: str, contents: bytes) -> tuple[str, str]:
 
 
 def _allowed(case: dict) -> set[str]:
+    if case.get("real_core"):
+        return {_VEX_ENDPOINT}
     return {f"internal/{case['adapter']}.{suffix}" for suffix in ("sv", "vhd")} | {
         "templates/wrapper_sv.j2", "templates/wrapper_vhdl.j2"}
 
@@ -160,7 +244,10 @@ def propose_state_machine_patch(*, state_dir: str | Path, failure_kind: str,
     _asset_dir(state)
     assets = []
     for path, edits in sorted(grouped.items()):
-        source, original_sha = _source(ROOT, path)
+        if case.get("real_core"):
+            source, original_sha = _vex_fault_asset(state, base)
+        else:
+            source, original_sha = _source(ROOT, path)
         try:
             original = source.read_text(encoding="utf-8")
         except UnicodeError as exc:
@@ -180,7 +267,9 @@ def propose_state_machine_patch(*, state_dir: str | Path, failure_kind: str,
             raise WorkflowInputError("asset review diff exceeds byte limit")
         artifact, digest = _save_asset(state, path, contents)
         assets.append({"path": path, "base_sha256": original_sha, "artifact": artifact,
-                       "sha256": digest, "size": len(contents), "diff": diff})
+                       "sha256": digest, "size": len(contents), "diff": diff,
+                       **({"base_artifact": base["endpoint_override_artifact"]}
+                          if case.get("real_core") else {})})
     _case_context(state, failure_kind, failure_id)
     return _save_state(state, "state_machine_proposal", {
         "schema_version": "wrapper-workflow-state-machine-proposal/v1",
@@ -210,7 +299,13 @@ def _verify_proposal(state: Path, proposal: dict) -> tuple[dict, dict]:
         if row["path"] in paths or row["path"] not in _allowed(case):
             raise WorkflowInputError("repair asset path is repeated or unsupported")
         paths.add(row["path"])
-        if _source(ROOT, row["path"])[1] != row["base_sha256"]:
+        if case.get("real_core"):
+            base_asset, base_sha = _vex_fault_asset(state, base)
+            if (row.get("base_artifact") != base["endpoint_override_artifact"]
+                    or base_asset != state / row["base_artifact"]
+                    or row["base_sha256"] != base_sha):
+                raise WorkflowInputError("private real-core repair input changed")
+        elif _source(ROOT, row["path"])[1] != row["base_sha256"]:
             raise WorkflowInputError("production repair input changed")
         artifact, digest = _source(state, row["artifact"])
         if digest != row["sha256"] or artifact.stat().st_size != row["size"]:
@@ -233,10 +328,91 @@ def _oracle(profile: str):
     return module.validate_staged_axi4lite_single, pins
 
 
+def _vex_oracle_result(candidate: Path, build_root: Path, *, endpoint: Path,
+                       endpoint_sha256: str, candidate_sha256: str) -> tuple[dict | None, str, str | None, list[dict]]:
+    from core import vexriscv_dual_staged_validation as staged
+
+    try:
+        verdict = staged.validate_staged_vexriscv_dual(
+            candidate, build_root, candidate_sha256=candidate_sha256,
+            endpoint_path=endpoint, endpoint_sha256=endpoint_sha256)
+        status, reason = ("pass", None) if verdict.get("status") == "pass" else (
+            "failed", str(verdict.get("reason", "fixed oracle did not pass"))[-2048:])
+    except (OSError, RuntimeError, ValueError) as exc:
+        verdict, status, reason = None, "failed", str(exc)[-2048:]
+    logs = []
+    if build_root.exists():
+        for log in sorted(build_root.rglob("*")):
+            if log.is_file() and log.suffix in {".stdout", ".stderr", ".argv", ".time", ".json"}:
+                raw = log.read_bytes()
+                logs.append({"path": str(log.relative_to(build_root)),
+                             "sha256": hashlib.sha256(raw).hexdigest(),
+                             "tail": raw[-1024:].decode("utf-8", errors="replace")})
+                if len(logs) == 16:
+                    break
+    return verdict, status, reason, logs
+
+
+def _validate_vex_state_machine_patch(state: Path, proposal: dict, project: dict) -> dict:
+    """Replay the real failed endpoint, then compare fixed control and repair."""
+    from core import vexriscv_dual_staged_validation as staged
+
+    base = _read_state(state, "candidate", proposal["base_candidate_id"])
+    failed_endpoint, fault_sha = _vex_fault_asset(state, base)
+    if len(proposal["assets"]) != 1 or proposal["assets"][0]["path"] != _VEX_ENDPOINT:
+        raise WorkflowInputError("real-core proposal must repair one endpoint asset")
+    asset = proposal["assets"][0]
+    repaired_endpoint, repaired_sha = _source(state, asset["artifact"])
+    candidate = state / base["artifact"]
+    with tempfile.TemporaryDirectory(prefix="wrapper-workflow-vex-state-machine-", dir=state.parent) as scratch:
+        root = Path(scratch)
+        replay_verdict, replay_status, replay_reason, replay_logs = _vex_oracle_result(
+            candidate, root / "failed-base-replay", endpoint=failed_endpoint,
+            endpoint_sha256=fault_sha, candidate_sha256=base["sha256"])
+        control_verdict, control_status, control_reason, control_logs = _vex_oracle_result(
+            candidate, root / "known-good-control", endpoint=staged._ENDPOINT,
+            endpoint_sha256=staged._ENDPOINT_SHA256, candidate_sha256=base["sha256"])
+        repaired_verdict, repaired_status, repaired_reason, repaired_logs = _vex_oracle_result(
+            candidate, root / "proposed-endpoint", endpoint=repaired_endpoint,
+            endpoint_sha256=repaired_sha, candidate_sha256=base["sha256"])
+        scratch_bytes = sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
+    _verify_proposal(state, proposal)
+    # This curated repair may establish only restoration of the exact pinned
+    # endpoint. An alternate passing design needs a separate capability matrix.
+    restored = repaired_sha == staged._ENDPOINT_SHA256
+    runtime_failed = replay_status == "failed" and any(
+        log["path"] == "run.argv" for log in replay_logs)
+    status = ("validated" if runtime_failed and control_status == "pass"
+              and repaired_status == "pass" and restored else "unresolved"
+              if control_status == "pass" and repaired_status == "pass" else "rejected")
+    replay = {"frontend": "verilator", "status": replay_status, "reason": replay_reason,
+              "candidate_sha256": base["sha256"], "adapter_sha256": fault_sha,
+              "verdict": replay_verdict, "logs": replay_logs}
+    controls = [{"frontend": "verilator", "status": control_status,
+                 "reason": control_reason, "candidate_sha256": base["sha256"],
+                 "adapter_sha256": staged._ENDPOINT_SHA256,
+                 "verdict": control_verdict, "logs": control_logs}]
+    matrix = [{"frontend": "verilator", "status": repaired_status,
+               "reason": repaired_reason, "source_sha256": project["source_hashes"][0][1],
+               "candidate_sha256": base["sha256"], "adapter_sha256": repaired_sha,
+               "patched_assets": [_VEX_ENDPOINT], "candidate_origin": "failed_base",
+               "reused_control": False, "verdict": repaired_verdict, "logs": repaired_logs}]
+    return {"status": status, "proposal_id": proposal["id"],
+            "profile": proposal["profile"], "failed_base_replay": replay,
+            "controls": controls, "matrix": matrix, "scratch_bytes": scratch_bytes,
+            "attribution": "same_failed_candidate" if runtime_failed else "failure_not_reproduced",
+            "restored_pinned_endpoint": restored,
+            "qualification": "one pinned real-core fixture; independent review required"
+            if status == "validated" else "none"}
+
+
 def validate_state_machine_patch(*, state_dir: str | Path, proposal_id: str) -> dict:
     state = _state_dir(state_dir)
     proposal = _read_state(state, "state_machine_proposal", proposal_id)
     project, case = _verify_proposal(state, proposal)
+    if case.get("real_core"):
+        return _run_once(state, "state_machine_validation", proposal_id,
+                         lambda: _validate_vex_state_machine_patch(state, proposal, project))
     oracle, pins = _oracle(proposal["profile"])
     asset_map = {row["path"]: row for row in proposal["assets"]}
 
