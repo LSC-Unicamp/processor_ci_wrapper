@@ -29,7 +29,7 @@ CURRENT_PINS = {
     'core/hdl_process.py': '56d842a568ef4e25c23e14b260d2698366c11535e718d736e08abd5b19177cbc',
     'core/validation/vhdl_response_oracle.py': 'c988390c1f6da9f9c679357f2a96d4fb99c826e0f4779e6eca79f63c51e032cb',
     'tests/test_p1d_neorv32_directed_five_word.py': 'd3863c24494b6f98087464db903cea22711add1f0dde8e8d87b8e704804dc500',
-    'tests/test_p1d_real_core_load_store_pair.py': '5d7dad497f5d41ad32af26783a3aa3043dd63197c90a5c46890a6100831be423',
+    'tests/test_p1d_real_core_load_store_pair.py': '4d66204f5e3ed2eb8ad7b9f5c0a21a154c04c1ea2531f76a6e4835bfdc047420',
     'tests/test_p4c_neorv32_selected_response_pair.py': 'f62557c3d3cdde55aa5cc2502a916fe15a793f997578e2b00001ef789812edc3',
 }
 MUTATIONS = {

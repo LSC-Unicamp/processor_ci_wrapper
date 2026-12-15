@@ -1,4 +1,4 @@
-"""Run the local Phase 6 qualification tiers in isolated artifact roots.
+"""Run local Wrapper qualification tiers in isolated artifact roots.
 
 Hosted CI is deferred. Each invocation is explicit and keeps its raw result;
 it never promotes a wrapper or changes an archived evidence receipt.
@@ -72,9 +72,9 @@ def preflight(tier: str) -> None:
         return
     match = re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)
     if not match or int(match.group(1)) * 1024 < 12 * 1024**3:
-        raise RuntimeError("Phase 6 requires 12 GiB MemAvailable before simulator launch")
+        raise RuntimeError("qualification requires 12 GiB MemAvailable before simulator launch")
     if shutil.disk_usage("/tmp").free < 4 * 1024**3:
-        raise RuntimeError("Phase 6 requires 4 GiB free in /tmp before simulator launch")
+        raise RuntimeError("qualification requires 4 GiB free in /tmp before simulator launch")
 
 
 def commands(tier: str, output: Path) -> list[list[str]]:
@@ -109,7 +109,7 @@ def run_tier(tier: str, output: Path) -> dict:
         for name in ("verilator", "ghdl"):
             path = shutil.which(name)
             if path is None:
-                raise RuntimeError(f"Phase 6 {tier} tier requires {name}")
+                raise RuntimeError(f"{tier} qualification tier requires {name}")
             tools[name] = path
     tool_hashes = {name: sha(Path(path)) for name, path in tools.items()}
     key = hashlib.sha256(json.dumps({"tier": tier, "inputs": pins,

@@ -1,7 +1,6 @@
 """Run the selected small PicoRV32 branch/jump workload against a candidate.
 
-ACT is outside this Wrapper-local Phase 1 workload.  The oracle below is an
-independent path, data and terminal-state plan; the legacy tohost result stays
+The oracle below is an independent path, data and terminal-state plan; the legacy tohost result stays
 smoke evidence only.
 """
 

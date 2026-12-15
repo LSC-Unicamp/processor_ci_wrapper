@@ -1,8 +1,8 @@
 # Runnable Wrapper evidence commands
 
 `python main.py` and `run-all.sh` are the public production and batch
-commands. This catalog covers the 69 pinned evidence runners at their
-original paths. Use the invocation and environment in each saved receipt;
+commands. This catalog covers the 42 current runnable qualification and capture
+files. Use the invocation and environment in each saved receipt;
 `PYTHONPATH=.:scripts python scripts/<name>.py ...` supplies both root and
 sibling imports when invoking from this repository root. A runner records a bounded
 comparison or qualification result; listing it here does not promote
@@ -21,22 +21,10 @@ that result into a production support claim.
 
 ## Executable baseline and failure classification
 
-- [`cv32e40s_arch_differential.py`](cv32e40s_arch_differential.py)
-- [`cv32e40s_fence_candidate.py`](cv32e40s_fence_candidate.py)
-- [`cv32e40s_fence_control.py`](cv32e40s_fence_control.py)
-- [`cv32e40s_historical_capture.py`](cv32e40s_historical_capture.py)
-- [`cv32e40s_passive_rvfi.py`](cv32e40s_passive_rvfi.py)
-- [`cv32e40s_public_overlay_generate.py`](cv32e40s_public_overlay_generate.py)
-- [`cv32e40s_public_overlay_rvfi.py`](cv32e40s_public_overlay_rvfi.py)
-- [`cv32e40s_response_control.py`](cv32e40s_response_control.py)
-- [`cv32e40s_response_trace.py`](cv32e40s_response_trace.py)
-- [`cv32e40s_wb_differential.py`](cv32e40s_wb_differential.py)
 - [`ahb_noelv_failure_receipt.py`](ahb_noelv_failure_receipt.py)
 - [`ahb_synthetic_receipt.py`](ahb_synthetic_receipt.py)
 - [`classic_wb_receipt.py`](classic_wb_receipt.py)
-- [`classify_cv32e40s_failures.py`](classify_cv32e40s_failures.py)
 - [`executable_corpus.py`](executable_corpus.py)
-- [`executable_profile_matrix.py`](executable_profile_matrix.py)
 - [`f03x_model_free_validate.py`](f03x_model_free_validate.py)
 - [`ibex_validate_cli.py`](ibex_validate_cli.py)
 - [`real_compile_failure_preservation.py`](real_compile_failure_preservation.py)
@@ -46,26 +34,11 @@ that result into a production support claim.
 
 ## Directed behavioral qualification
 
-- [`act_execution_oracle_audit.py`](act_execution_oracle_audit.py)
-- [`act_isw_case_oracle.py`](act_isw_case_oracle.py)
-- [`act_qualify_case.py`](act_qualify_case.py)
-- [`act_saved_failure_replay.py`](act_saved_failure_replay.py)
-- [`act_wait_qualify.py`](act_wait_qualify.py)
-- [`cv32e40s_act_breadth.py`](cv32e40s_act_breadth.py)
-- [`cv32e40s_high_region_lane.py`](cv32e40s_high_region_lane.py)
-- [`cv32e40s_high_region_smoke.py`](cv32e40s_high_region_smoke.py)
-- [`cv32e40s_read_lane_diagnostic.py`](cv32e40s_read_lane_diagnostic.py)
-- [`cv32e40s_response_edges.py`](cv32e40s_response_edges.py)
-- [`cv32e40s_t01_replay.py`](cv32e40s_t01_replay.py)
-- [`cv32e40s_t01_reset.py`](cv32e40s_t01_reset.py)
-- [`cv32e40s_write_high_byte.py`](cv32e40s_write_high_byte.py)
 - [`pico_alu_raw_qualify.py`](pico_alu_raw_qualify.py)
 - [`pico_control_small.py`](pico_control_small.py)
 - [`pico_fetch_candidate.py`](pico_fetch_candidate.py)
 - [`pico_subword_small_qualify.py`](pico_subword_small_qualify.py)
 - [`selected_candidate_matrix.py`](selected_candidate_matrix.py)
-- [`t01_fresh_candidate.py`](t01_fresh_candidate.py)
-- [`t06_sail_body_oracle.py`](t06_sail_body_oracle.py)
 - [`t09_fresh_candidate.py`](t09_fresh_candidate.py)
 - [`cross_backend_directed.py`](cross_backend_directed.py)
 - [`strict_cross_backend_directed.py`](strict_cross_backend_directed.py)
@@ -91,11 +64,10 @@ that result into a production support claim.
 - [`f03x_effective_job_manifest.py`](f03x_effective_job_manifest.py)
 - [`f03x_typed_route_compare.py`](f03x_typed_route_compare.py)
 
-Private helper modules live under `qualification/oracles/` and
-`qualification/support/`; they have no flat aliases. Historical receipts
-retain their original command, source hash, and outcome. Reproduce a pinned
-old command from its recorded checkout, then use the phase-free names here
-for current work.
+Historical receipts retain their original command, source hash, and outcome.
+The former architectural-test runners were retired from the current tree;
+reproduce a historical result from its recorded checkout. Current directed
+checks use the explicit local programs and bus oracles below.
 
 ## Current directed capture and local qualification
 

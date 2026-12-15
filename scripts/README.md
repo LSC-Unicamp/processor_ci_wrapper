@@ -1,7 +1,7 @@
 # Wrapper scripts by role
 
 `main.py` is Wrapper's public generation command and `run-all.sh` is its
-existing batch command. The 69 runnable files directly under `scripts/` are
+existing batch command. The 42 runnable files directly under `scripts/` are
 saved capture, replay, and qualification commands. Canonical filenames now
 describe the core, protocol or task. Phase IDs belong in checkpoints, not in
 executable names.
@@ -21,13 +21,13 @@ byte-for-byte reproduction requires their recorded checkout.
 | Final-job and legacy capture | Flat `scripts/`, catalogued under final-job and baseline | Effective argv and source comparisons. |
 | Directed qualification | Flat `scripts/`, catalogued under behavioral qualification | Pinned capture, replay, and bounded HDL jobs. |
 | Local tier orchestration | `scripts/qualification_tiers.py` | Focused schema, protocol, core and on-demand broad tiers. |
-| Private qualification oracles | `scripts/qualification/oracles/` | Saved ACT fetch, load, wait, and final-state comparisons. |
-| Private qualification support | `scripts/qualification/support/` | ACT memory map and disposable strict overlay construction. |
+| Directed real-core probes | `tests/` with local fixtures in `tests/fixtures/` | Explicit programs, bus events, completion, and wiring mutations. |
 
-The thirteen private helper files have no command entry point. They are
-imported from `scripts.qualification.oracles` or
-`scripts.qualification.support`; the old flat helper symlinks are removed.
-Old receipts remain immutable and refer to their historical checkout.
+The architectural-test runner and its private oracle chain were retired from
+the current tree. Old receipts and static reference fixtures remain immutable
+and refer to their historical checkout. See the
+[directed probe contract](../docs/custom-wrapper-probe-contract.md) for the
+current test boundary.
 
 New reusable production behavior belongs in `core/`, with tests under
 `tests/`. Add a new runner only when its command and evidence cannot be

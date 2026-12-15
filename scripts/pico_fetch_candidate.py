@@ -1,7 +1,7 @@
 """Qualify one small PicoRV32 Single reset/fetch candidate, independently of smoke.
 
 The selected RV32I profiles use reset PC zero or 0x80 and one memory image.
-The candidate is explicit; no ACT runner or reference signature is imported.
+The candidate and memory image are explicit and local to this probe.
 """
 
 from __future__ import annotations

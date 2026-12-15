@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "test_source": "wrapper_directed",
+  "test_id": "rv32i-load-store-completion",
+  "assembly_source": "tests/fixtures/wrapper_directed_load_store.S",
+  "isa": "rv32i",
+  "entry": 0,
+  "segments": [
+    {
+      "address": 0,
+      "virtual_address": 0,
+      "file_size": 20,
+      "memory_size": 20,
+      "flags": 5,
+      "hex": "9300001003a1000023a22000232e20026f000000"
+    },
+    {
+      "address": 256,
+      "virtual_address": 256,
+      "file_size": 4,
+      "memory_size": 4,
+      "flags": 6,
+      "hex": "05000000"
+    }
+  ],
+  "oracle": {
+    "type": "ordered_bus_events",
+    "events": [
+      {"kind": "read", "address": 256, "value": 5},
+      {"kind": "write", "address": 260, "value": 5},
+      {"kind": "write", "address": 60, "value": 5}
+    ]
+  },
+  "completion": {"type": "bus_write", "address": 60, "value": 5, "max_cycles": 4000}
+}

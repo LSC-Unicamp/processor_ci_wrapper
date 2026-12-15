@@ -1,4 +1,4 @@
-"""One opt-in same-program CV32E40S/NEORV32 response comparison."""
+"""One opt-in, package-style directed CV32E40S/NEORV32 wrapper probe."""
 
 from __future__ import annotations
 
@@ -22,13 +22,39 @@ from core.neorv32_record_binding import SOURCES
 
 
 BENCH = Path('/home/gabcro/Code/Processor_CI/RV-Bench')
-PROGRAM = (0x10000093, 0x0000A103, 0x0020A223, 0x02202E23, 0x0000006F)
-VALUE = 5
-DATA_EVENTS = (
-    ('read', 0x100, VALUE),
-    ('write', 0x104, VALUE),
-    ('write', 0x3C, VALUE),
-)
+PACKAGE_PATH = ROOT / 'tests/fixtures/wrapper_directed_load_store.json'
+PACKAGE = json.loads(PACKAGE_PATH.read_text())
+PROGRAM = tuple(int.from_bytes(bytes.fromhex(PACKAGE['segments'][0]['hex'])[i:i + 4], 'little')
+                for i in range(0, PACKAGE['segments'][0]['file_size'], 4))
+VALUE = PACKAGE['completion']['value']
+DATA_EVENTS = tuple((row['kind'], row['address'], row['value'])
+                    for row in PACKAGE['oracle']['events'])
+CV_CORE = BENCH / 'cores/cv32e40s'
+CV_CONFIG = BENCH / 'config/cores/cv32e40s.json'
+CV_WRAPPER = BENCH / 'overlay/cv32e40s/wrappers/cv32e40s.sv'
+CV_INTERNAL = BENCH / 'tools/wrappers/internal'
+CV_PINS = {
+    CV_CONFIG: 'a494b346757a8834116ec4548cc584734f462cbf8d72202b780000f569c799d8',
+    CV_WRAPPER: 'a956e7efae78fbc3b01716d5e10f610453136d50b512b73fa6c2f06ff3d17a20',
+    CV_INTERNAL / 'verification_top.sv': 'aadb98e68efb732d3f794ce5b9786d25599509e1e187497e81bcb4b97a4c374b',
+}
+COHERENT_MEMORY = r'''
+  logic [31:0] shared_words [0:1023];
+  initial $readmemh("processor_ci_connector/internal/memory.hex", shared_words);
+  assign core_data_in = (core_cyc && core_stb && !core_we) ? shared_words[core_addr[11:2]] : 32'b0;
+  assign core_ack = core_cyc && core_stb;
+  assign data_mem_data_in = (data_mem_cyc && data_mem_stb && !data_mem_we) ?
+      shared_words[data_mem_addr[11:2]] : 32'b0;
+  assign data_mem_ack = data_mem_cyc && data_mem_stb;
+  always_ff @(posedge clk) begin
+    if (data_mem_cyc && data_mem_stb && data_mem_we) begin
+      if (data_mem_sel[0]) shared_words[data_mem_addr[11:2]][7:0] <= data_mem_data_out[7:0];
+      if (data_mem_sel[1]) shared_words[data_mem_addr[11:2]][15:8] <= data_mem_data_out[15:8];
+      if (data_mem_sel[2]) shared_words[data_mem_addr[11:2]][23:16] <= data_mem_data_out[23:16];
+      if (data_mem_sel[3]) shared_words[data_mem_addr[11:2]][31:24] <= data_mem_data_out[31:24];
+    end
+  end
+'''
 CV_CPP = r'''#include <verilated.h>
 #include "Vverification_top.h"
 #include <cstdio>
@@ -45,17 +71,17 @@ int main(int argc, char **argv) {
       int kind = top.we ? 1 : 0;
       unsigned value = top.we ? top.data_out : top.data_in;
       if (kind != last_kind || top.addr != last_addr || value != last_value) {
-        std::printf("P1D_EVENT:%d,%08X,%08X,%d\n", kind, top.addr, value, cycle);
+        std::printf("WRAPPER_EVENT:%d,%08X,%08X,%d\n", kind, top.addr, value, cycle);
         last_kind = kind; last_addr = top.addr; last_value = value;
       }
       if (kind && top.addr == 0x3C) {
-        std::printf("P1D_COMPLETE:%08X\n", value);
+        std::printf("WRAPPER_COMPLETE:%08X\n", value);
         std::printf("0x%08X,0x%08X,%d\n", top.addr, value, cycle);
         return 0;
       }
     }
   }
-  std::puts("P1D_TIMEOUT");
+  std::puts("WRAPPER_TIMEOUT");
   return 1;
 }
 '''
@@ -97,82 +123,72 @@ def resource_gate() -> dict:
 
 
 def cv_case(root: Path) -> None:
-    """Subprocess boundary keeps RV-Bench's historical core module private."""
-    sys.path.insert(0, str(ROOT / 'scripts'))
-    import cv32e40s_arch_differential as prior
-
+    """Run the explicit five-word package against the selected real wrapper."""
     root.mkdir(parents=True)
     record = {'case': 'CV32E40S-SV', 'status': 'unsupported', 'calls': [],
               'resource_gate': resource_gate()}
     (root / 'checkpoint.json').write_text(json.dumps(record, indent=2))
-    actual_revision = prior.git(BENCH, 'rev-parse', 'HEAD').decode().strip()
-    # The containing RV-Bench checkout advanced, but selected core/config/C
-    # wrapper inputs must retain their accepted bytes and revision.
-    assert actual_revision == '218473a77b9b0baeadc6166145465ab6386afa2c'
-    original_verify = prior.verify_pins
-
-    def verify_selected(actual: dict, expected: dict = prior.PINS) -> None:
-        original_verify(actual, dict(expected, rv_bench_revision=actual_revision))
-
-    prior.verify_pins = verify_selected
-    pins, wrappers, _, top, _, _, _ = prior.preflight()
-    assert sha(BENCH / 'overlay/cv32e40s/wrappers/cv32e40s.sv') == prior.PINS['reference_wrapper_sha256']
-    assert prior.sha(wrappers['C']) == prior.PINS['reference_wrapper_sha256']
-    record['pins'] = dict(pins, rv_bench_revision=actual_revision)
-    record['wrapper_sha256'] = prior.sha(wrappers['C'])
+    assert PACKAGE['test_source'] == 'wrapper_directed'
+    assert PACKAGE['isa'] == 'rv32i' and PACKAGE['entry'] == 0
+    assert PACKAGE['completion']['type'] == 'bus_write'
+    for path, digest in CV_PINS.items():
+        assert path.is_file() and not path.is_symlink() and sha(path) == digest
+    assert subprocess.check_output(['git', '-C', str(CV_CORE), 'rev-parse', 'HEAD'],
+                                   text=True).strip() == '9d9cae78b01a11458953133d1173c61933a2ba86'
+    record['pins'] = {str(path): digest for path, digest in CV_PINS.items()}
+    record['package_sha256'] = sha(PACKAGE_PATH)
+    record['wrapper_sha256'] = sha(CV_WRAPPER)
 
     internal = root / 'internal'
-    shutil.copytree(prior.INTERNAL, internal)
-    image = [0] * 131072
-    image[:len(PROGRAM)] = PROGRAM
-    image[0x100 // 4] = VALUE
+    shutil.copytree(CV_INTERNAL, internal)
+    image = [0] * 1024
+    for segment in PACKAGE['segments']:
+        raw = bytes.fromhex(segment['hex'])
+        assert segment['address'] % 4 == 0
+        assert len(raw) == segment['file_size'] == segment['memory_size']
+        assert len(raw) % 4 == 0
+        for offset in range(0, len(raw), 4):
+            image[(segment['address'] + offset) // 4] = int.from_bytes(raw[offset:offset + 4], 'little')
     memory_file = internal / 'memory.hex'
     memory_file.write_text(''.join(f'{word:08x}\n' for word in image))
+    top_source = (CV_INTERNAL / 'verification_top.sv').read_text()
+    marker = '// Instância da primeira memória'
+    assert top_source.count(marker) == 1
+    top = top_source.split(marker, 1)[0] + COHERENT_MEMORY + '\nendmodule\n'
     (internal / 'verification_top.sv').write_text(top)
     (internal / 'soc_main.cpp').write_text(CV_CPP)
     record['image_sha256'] = sha(memory_file)
     record['top_sha256'] = sha(internal / 'verification_top.sv')
     record['cpp_sha256'] = sha(internal / 'soc_main.cpp')
     wrapper = root / 'cv32e40s.sv'
-    wrapper.write_bytes(wrappers['C'])
-    import types
-    package = types.ModuleType('core')
-    package.__path__ = [str(BENCH / 'tools/wrappers/core')]
-    package.BUILD_DIR = str(root / 'build')
-    package.INTERNAL_DIR = str(internal)
-    sys.modules['core'] = package
-    sys.path.insert(0, str(BENCH / 'tools/wrappers'))
-    from core import hdl_process as legacy
-
-    raw_capture = legacy._run_capture
+    wrapper.write_bytes(CV_WRAPPER.read_bytes())
+    raw_capture = hdl_process._run_capture
 
     def capture(argv, cwd, env=None, timeout=None):
         call = {'argv': [str(item) for item in argv], 'cwd': str(cwd), 'timeout': timeout}
         record['calls'].append(call)
         result = raw_capture(argv, cwd, env=env, timeout=timeout)
         call.update(returncode=result.returncode,
-                    stdout_sha256=prior.sha(result.stdout.encode()),
-                    stderr_sha256=prior.sha(result.stderr.encode()))
+                    stdout_sha256=hashlib.sha256(result.stdout.encode()).hexdigest(),
+                    stderr_sha256=hashlib.sha256(result.stderr.encode()).hexdigest())
         (root / f'call-{len(record["calls"])}.stdout').write_text(result.stdout)
         (root / f'call-{len(record["calls"])}.stderr').write_text(result.stderr)
         return result
 
-    legacy._run_capture = capture
-    legacy.BUILD_DIR = package.BUILD_DIR
-    legacy.INTERNAL_DIR = package.INTERNAL_DIR
-    legacy.EXPECTED_SIGNATURE = (0x3C, VALUE)
-    config = json.loads(prior.CONFIG.read_text())
-    files = [str(prior.CORE / name) for name in (config.get('sim_files') or config['files'])]
-    includes = [f'-I{prior.CORE}'] + [f'-I{prior.CORE / name}' for name in config['include_dirs']]
-    outcome = legacy.validate_wrapper_simulation(
-        'cv32e40s', files, includes, wrapper_path=wrapper,
-        config_path=prior.CONFIG, second_memory=True, build_dir=root / 'build',
-        simulation_cycles=4000, timeout=120, memory_file=memory_file,
-    )
+    config = json.loads(CV_CONFIG.read_text())
+    files = [str(CV_CORE / name) for name in (config.get('sim_files') or config['files'])]
+    includes = [f'-I{CV_CORE}'] + [f'-I{CV_CORE / name}' for name in config['include_dirs']]
+    with mock.patch.object(hdl_process, '_run_capture', side_effect=capture), \
+            mock.patch.object(hdl_process, 'INTERNAL_DIR', str(internal)):
+        outcome = hdl_process.validate_wrapper_simulation(
+            'cv32e40s', files, includes, wrapper_path=wrapper,
+            config_path=CV_CONFIG, second_memory=True, build_dir=root / 'build',
+            simulation_cycles=4000, timeout=120, memory_file=memory_file,
+        )
     stdout = (root / f'call-{len(record["calls"])}.stdout').read_text() if record['calls'] else ''
     events = []
     for line in stdout.splitlines():
-        if line.startswith('P1D_EVENT:'):
+        if line.startswith('WRAPPER_EVENT:'):
             kind, addr, value, cycle = line.split(':', 1)[1].split(',')
             events.append({'kind': 'write' if kind == '1' else 'read',
                            'address': int(addr, 16), 'value': int(value, 16),
@@ -180,7 +196,7 @@ def cv_case(root: Path) -> None:
     record.update(status=outcome['status'], stage=outcome['stage'],
                   reason=outcome['reason'], events=events,
                   first_mismatch=mismatch(events),
-                  completion='P1D_COMPLETE:00000005' in stdout,
+                  completion='WRAPPER_COMPLETE:00000005' in stdout,
                   scratch_bytes=sum(p.stat().st_size for p in root.rglob('*') if p.is_file()))
     (root / 'checkpoint.json').write_text(json.dumps(record, indent=2) + '\n')
 
@@ -250,6 +266,16 @@ def neo_case(root: Path) -> dict:
 
 
 def test_pure_shared_expectation():
+    assert PACKAGE['schema_version'] == 1
+    assert PACKAGE['test_source'] == 'wrapper_directed'
+    assert PACKAGE['assembly_source'] == 'tests/fixtures/wrapper_directed_load_store.S'
+    assert (ROOT / PACKAGE['assembly_source']).is_file()
+    assert PACKAGE['oracle']['type'] == 'ordered_bus_events'
+    assert PACKAGE['segments'][0]['address'] == 0
+    assert PACKAGE['segments'][1]['address'] == 0x100
+    assert bytes.fromhex(PACKAGE['segments'][1]['hex']) == VALUE.to_bytes(4, 'little')
+    assert PACKAGE['completion'] == {
+        'type': 'bus_write', 'address': 60, 'value': 5, 'max_cycles': 4000}
     assert PROGRAM == (0x10000093, 0x0000A103, 0x0020A223, 0x02202E23, 0x0000006F)
     assert mismatch([{'kind': kind, 'address': addr, 'value': value}
                      for kind, addr, value in DATA_EVENTS]) is None
@@ -257,18 +283,21 @@ def test_pure_shared_expectation():
         'index': 0, 'expected': DATA_EVENTS[0], 'observed': ('read', 0x100, 6)}
 
 
-@pytest.mark.skipif(os.environ.get('RUN_P1D_REAL_CORE_PAIR') != '1',
+@pytest.mark.skipif(not any(os.environ.get(name) == '1' for name in
+                           ('RUN_WRAPPER_DIRECTED_REAL_CORES', 'RUN_P1D_REAL_CORE_PAIR')),
                     reason='requires exclusive Wrapper simulator slot')
 def test_real_core_pair(tmp_path: Path):
-    root = Path(os.environ.get('P1D_PAIR_ROOT', tmp_path))
+    root = Path(os.environ.get('WRAPPER_DIRECTED_ROOT',
+                               os.environ.get('P1D_PAIR_ROOT', tmp_path)))
     root.mkdir(parents=True, exist_ok=True)
     gate = resource_gate()
     subprocess.run([sys.executable, str(Path(__file__)), '--cv-case', str(root / 'cv')],
                    cwd=ROOT, capture_output=True, text=True, timeout=240, check=True)
     cv = json.loads((root / 'cv/checkpoint.json').read_text())
     neo = neo_case(root / 'neo')
-    pair = {'schema': 'p1d-real-core-load-store-pair/v1', 'foundation': 'b7d6af3',
-            'resource_gate': gate, 'program': [f'{word:08x}' for word in PROGRAM],
+    pair = {'schema': 'wrapper-directed-real-core-pair/v1',
+            'resource_gate': gate, 'package_sha256': sha(PACKAGE_PATH),
+            'program': [f'{word:08x}' for word in PROGRAM],
             'expected_data_events': DATA_EVENTS,
             'cv': {'status': cv['status'], 'first_mismatch': cv['first_mismatch'],
                    'completion': cv['completion']},
