@@ -208,7 +208,7 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
         inputs += ['core/workflow/direct.py', 'core/vexriscv_dual_selected_renderer.py',
                    'core/vexriscv_dual_direct_plan.py',
                    'internal/vexriscv_wb_word30_endpoint.sv',
-                   'docs/p2a-vex-top-observation-2026-12-14.json']
+                   'core/data/p2a-vex-top-observation-2026-12-14.json']
     elif selection["adapter"]["source"]:
         inputs.append(selection["adapter"]["source"])
     renderer_hashes = [[name, _source(ROOT, name)[1]] for name in inputs]

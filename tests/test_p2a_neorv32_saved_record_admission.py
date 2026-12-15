@@ -43,7 +43,7 @@ def test_pinned_native_records_require_distinct_dual_roles(tmp_path):
         SOURCE, ASSOCIATIONS, selected_memory_interface="Single",
         legacy_two_memory=False).status == "unsupported"
 
-    evidence = Path(__file__).resolve().parents[1] / "docs/p2a-neorv32-xml-ports-2026-12-10.json"
+    evidence = Path(__file__).resolve().parents[1] / "core/data/p2a-neorv32-xml-ports-2026-12-10.json"
     changed = tmp_path / "changed.json"
     changed.write_bytes(evidence.read_bytes() + b"\n")
     assert admit_saved_neorv32_records(

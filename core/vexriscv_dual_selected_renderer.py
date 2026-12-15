@@ -28,11 +28,11 @@ _ENDPOINT_PORTS = ('clk', 'reset', 'sink_quiesced_i', 'cpu_cyc_i', 'cpu_stb_i',
 def _current_plan() -> VexRiscvDualDirectPlan:
     top = pin.admit_pinned_vexriscv_dual(
         pin._CONFIG, pin._CHECKOUT,
-        Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-2026-12-14.json',
+        Path(__file__).resolve().parents[1] / 'core/data/p2a-vex-top-observation-2026-12-14.json',
         pin.pinned_vexriscv_roles())
     protocol = classify_pinned_vexriscv_dual(
         pin._CONFIG, pin._CHECKOUT,
-        Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-2026-12-14.json')
+        Path(__file__).resolve().parents[1] / 'core/data/p2a-vex-top-observation-2026-12-14.json')
     return build_pinned_vexriscv_dual_direct_plan(
         top, protocol, interrupt_policy=_POLICIES[0],
         error_policy=_POLICIES[1], burst_policy=_POLICIES[2])

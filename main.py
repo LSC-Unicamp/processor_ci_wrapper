@@ -1140,7 +1140,7 @@ def _build_vexriscv_dual_simulation_wrapper(
     if hashlib.sha256(vex_pin._CONFIG.read_bytes()).hexdigest() != vex_pin._CONFIG_SHA256:
         raise ValueError('VexRiscv Dual config or selected top differs')
 
-    saved = Path(__file__).resolve().parent / 'docs/p2a-vex-top-observation-2026-12-14.json'
+    saved = Path(__file__).resolve().parent / 'core/data/p2a-vex-top-observation-2026-12-14.json'
     def checked_render() -> tuple[str, object]:
         top = vex_pin.admit_pinned_vexriscv_dual(
             vex_pin._CONFIG, vex_pin._CHECKOUT, saved, vex_pin.pinned_vexriscv_roles())

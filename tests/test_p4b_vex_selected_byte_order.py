@@ -57,7 +57,7 @@ def test_selected_vex_uncached_byte_order(tmp_path):
                      if line.startswith('MemAvailable:'))
     assert available >= 12 * 1024 * 1024
     assert shutil.disk_usage(tmp_path).free >= 4 * 1024**3
-    saved = ROOT / 'docs/p2a-vex-top-observation-2026-12-14.json'
+    saved = ROOT / 'core/data/p2a-vex-top-observation-2026-12-14.json'
     admission = pin.admit_pinned_vexriscv_dual(pin._CONFIG, pin._CHECKOUT,
                                                saved, pin.pinned_vexriscv_roles())
     protocol = classify_pinned_vexriscv_dual(pin._CONFIG, pin._CHECKOUT, saved)

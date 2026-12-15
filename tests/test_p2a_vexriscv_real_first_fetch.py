@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VEX = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v')
 CONFIG = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/VexRiscv.json')
 ENDPOINT = ROOT / 'internal/vexriscv_wb_word30_endpoint.sv'
-SAVED = ROOT / 'docs/p2a-vex-top-observation-2026-12-14.json'
+SAVED = ROOT / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 PLAN = ROOT / 'core/vexriscv_dual_direct_plan.py'
 PINS = {
     CONFIG: '0b93b78d9e513a3dc690a4b1ab4616cf1e240725966b4d42f13a3f72b9c05ce6',

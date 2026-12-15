@@ -1,1 +1,0 @@
-contracts/wishbone-edge-profile.md

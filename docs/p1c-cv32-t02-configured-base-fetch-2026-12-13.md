@@ -1,5 +1,0 @@
-# Configured-base T02 fetch/retirement replay
-
-The selected CV32E40S wrapper hardwires `boot_addr_i` to zero, so its configured reset-base profile is zero. The saved, byte-pinned ACT I-sw, I-beq and I-jal runs each complete at tohost 1. A new source-only replay reconstructs the independently pinned ACT instruction image and reads each run's raw stdout in order. Every CORE ACK must return the image word at its aligned address. Every non-trap RVFI retirement must name an aligned PC whose instruction equals that image word and for which a matching CORE ACK has already appeared. Speculative or squashed CORE fetches are permitted. The first CORE ACK is address zero with the image's first word in each run.
-
-Four focused pure cases passed, including missing fetch, changed fetch data and changed retirement negatives. No HDL was rerun. This qualifies the selected zero-base fetch scaling and retirement association only; an alternate reset base is unsupported by this exact hardwired wrapper, and neither a full ISA result nor all P1-C workloads follow from this replay. The frozen checklist remains unchanged.

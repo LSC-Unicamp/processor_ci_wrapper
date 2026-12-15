@@ -38,11 +38,11 @@ def test_selected_vex_pending_request_reset_and_late_ack(tmp_path):
     assert shutil.disk_usage(tmp_path).free >= 4 * 1024**3
 
     admission = pin.admit_pinned_vexriscv_dual(
-        pin._CONFIG, pin._CHECKOUT, ROOT / 'docs/p2a-vex-top-observation-2026-12-14.json',
+        pin._CONFIG, pin._CHECKOUT, ROOT / 'core/data/p2a-vex-top-observation-2026-12-14.json',
         pin.pinned_vexriscv_roles(),
     )
     protocol = classify_pinned_vexriscv_dual(
-        pin._CONFIG, pin._CHECKOUT, ROOT / 'docs/p2a-vex-top-observation-2026-12-14.json',
+        pin._CONFIG, pin._CHECKOUT, ROOT / 'core/data/p2a-vex-top-observation-2026-12-14.json',
     )
     plan = build_pinned_vexriscv_dual_direct_plan(
         admission, protocol, interrupt_policy='interrupts-low-v1',

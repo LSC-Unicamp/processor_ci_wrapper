@@ -1,1 +1,0 @@
-contracts/p0-classic-interface-semantics.md

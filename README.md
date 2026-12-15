@@ -1,109 +1,43 @@
 # ProcessorCI Wrapper
 
-ProcessorCI Wrapper generates and assists with processor wrapper integration.
-Given a processor repository and a ProcessorCI configuration, it can inspect HDL
-source, order files, resolve interfaces, and produce wrapper code that connects
-the processor to ProcessorCI verification and test infrastructure.
+Wrapper connects a selected processor core to ProcessorCI bus, memory, clock, and reset interfaces. It consumes Discover's effective source list, generates SystemVerilog or VHDL, and can validate an existing or generated wrapper.
 
-## Repository Layout
-
-```text
-core/             Production code, grouped by contract and input roles
-internal/         ProcessorCI bus adapters, memory models, and test assets
-templates/        Jinja templates for SystemVerilog and VHDL wrappers
-main.py           CLI entrypoint
-run-all.sh        Batch helper script
-scripts/          Pinned evidence commands and private qualification helpers
-docs/             Roadmap, contracts, decisions, and historical evidence
-requirements.txt  Python dependencies
-```
-
-## Installation
+## Install
 
 ```bash
-git clone https://github.com/LSC-Unicamp/processor_ci_wrapper.git
-cd processor_ci_wrapper
 python3 -m venv env
 . env/bin/activate
 pip install -r requirements.txt
 ```
 
-External dependencies may include:
+Verilator is needed for SystemVerilog validation and GHDL for VHDL validation. The optional MCP server additionally needs `fastmcp`.
 
-- Python 3.8 or newer.
-- Verilator or other HDL tools for validation-oriented workflows.
-- OLLAMA when model-assisted interface resolution is enabled.
-
-## Inputs
-
-The wrapper flow uses:
-
-- Processor name.
-- Path to the processor repository.
-- ProcessorCI JSON configuration directory.
-- Optional explicit `-m/--model` for legacy Ollama inference when interface
-  metadata or connections are missing.
-- Explicit `OLLAMA_HOST` (or the historical `SERVER_URL`) for that route.
-
-By default, configs are searched under `/eda/processor_ci/config`. Override this
-with `-c`.
-
-## Quick Start
-
-Show all options:
+## Commands
 
 ```bash
 python main.py --help
+python main.py -p <processor> -P <source-repository> -c <config-directory> -o <output-directory>
+python main.py -p <processor> --validate --wrapper-path <wrapper.sv> --rtl-file <core.sv>
+python -m core.workflow_cli --help
+python -m core.workflow_mcp --help
+python -m core.reporting.integration_cli --help
 ```
 
-Generate a wrapper from authored interface metadata and connections:
+The legacy `-m` model option remains explicit and requires `OLLAMA_HOST` or `SERVER_URL`. Ordinary generation does not start a model service.
 
-```bash
-python main.py -p <processor_name> -P /path/to/processor/repository -c /path/to/config/folder
-```
+## Repository
 
-Use the legacy model-assisted route when the config lacks those fields:
+| Path | Purpose |
+| --- | --- |
+| `main.py` | Public generation and validation CLI |
+| `core/` | Input, binding, generation, validation, workflow, and report code |
+| `core/data/` | Immutable observations consumed by selected production profiles |
+| `internal/` | ProcessorCI adapters and validation harness assets |
+| `templates/` | SystemVerilog and VHDL wrapper templates |
+| `schema/` | JSON contracts |
+| `tests/` | Regression tests and source fixtures |
+| `docs/` | Current usage guides and limitations |
 
-```bash
-python main.py \
-  -p <processor_name> \
-  -P /path/to/processor/repository \
-  -c /path/to/config/folder \
-  -m <ollama_model>
-```
+Start with the [documentation index](docs/README.md). Historical qualification reports and runner scripts remain in Git history; they are not needed to run Wrapper.
 
-Select the Ollama service explicitly:
-
-```bash
-export SERVER_URL="http://server:port"
-python main.py -p <processor_name> -P /path/to/repo -m <ollama_model>
-```
-
-## Outputs
-
-Outputs depend on the selected mode and processor language. The main generated
-artifacts are wrapper files derived from:
-
-- `templates/wrapper_sv.j2`
-- `templates/wrapper_vhdl.j2`
-
-The generated wrapper should connect the processor core to ProcessorCI memory,
-clock, reset, and bus interfaces. Review generated code before using it in CI.
-
-## Development
-
-Keep `main.py` as the public CLI entrypoint. Implementation changes should live
-under `core/`, and reusable HDL/template assets should stay under `internal/` or
-`templates/`.
-
-See [docs/README.md](docs/README.md) for the documentation and source role map,
-and [scripts/README.md](scripts/README.md) for the qualification runner boundary.
-
-## Contributing
-
-Issues and pull requests are welcome. Include a small processor/config example
-when changing interface resolution or generated wrapper structure.
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).
+Wrapper is distributed under the [MIT License](LICENSE).

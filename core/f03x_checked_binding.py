@@ -105,7 +105,7 @@ OPERATION_ASSIGNMENTS = (
     ('core_stb', 1, 'instruction_strobe', 'identity', 'core_cyc', None),
     ('data_mem_stb', 1, 'data_strobe', 'identity', 'data_mem_cyc', None),
 )
-SAVED_GHDL_PORTS = Path(__file__).resolve().parents[1] / 'docs/p2a-f03x-ghdl-ports-2026-12-10.json'
+SAVED_GHDL_PORTS = Path(__file__).resolve().parents[1] / 'core/data/p2a-f03x-ghdl-ports-2026-12-10.json'
 SAVED_GHDL_SHA = '379c8fe1a22df89852786fdbb7797b1f683936e77a37366af4b2e713429082f5'
 
 

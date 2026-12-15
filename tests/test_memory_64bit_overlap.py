@@ -2,10 +2,8 @@
 check for the synthetic 64-bit classic non-pipelined SV Memory profile.
 
 Bounded runtime check of the Option A decision (word-aligned sliding 64-bit
-windows) recorded in docs/p4b-memory-64bit-alignment-boundary-2026-12-12.md
-(commit c97030d), extending the source-only audit 1466223 (0x40 -> backing
-words 16/17, 0x44 -> words 17/18, overlap in word 17) beyond the accepted
-0x40-only runtime evidence 0262c13.
+windows): 0x40 reads backing words 16/17 and 0x44 reads words 17/18,
+overlapping in word 17.
 
 One real Verilator build of internal/memory.sv with DATA_WIDTH=64,
 ACK_DELAY_CYCLES=2, STRICT_ADDRESS_CHECKS=1, default MEMORY_SIZE=4096

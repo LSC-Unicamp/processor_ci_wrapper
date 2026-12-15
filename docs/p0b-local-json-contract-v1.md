@@ -1,1 +1,0 @@
-contracts/p0b-local-json-contract-v1.md

@@ -12,7 +12,7 @@ from core.vexriscv_dual_protocol import (
 )
 
 
-_SAVED = Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-2026-12-14.json'
+_SAVED = Path(__file__).resolve().parents[1] / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 _INTERRUPTS = 'interrupts-low-v1'
 _ERROR = 'error-free-sink-v1'
 _BURSTS = 'linear-cti-bte-per-beat-v1'

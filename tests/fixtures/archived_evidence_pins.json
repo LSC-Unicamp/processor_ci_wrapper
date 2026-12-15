@@ -1,79 +1,6 @@
 {
   "schema": "wrapper-archived-evidence-pins/v1",
   "cases": {
-    "tests/test_cfg02_actual_job_probe.py::ActualJobProbeTests::test_t02x_frozen_and_current_final_argv": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/T02x.json",
-          "sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
-        }
-      ]
-    },
-    "tests/test_cfg02_ibex_main_job_probe.py::IbexMainJobTests::test_actual_main_final_job_stage_and_signature_smoke": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/overlay/ibex/wrappers/ibex.sv",
-          "sha256": "795a51ea66647b20ce0085e3a9958bb956b1037ac1b61a5702a548608e216021"
-        }
-      ]
-    },
-    "tests/test_cfg02_klessydra_main_job_probe.py::KlessydraMainJobTests::test_real_main_jobs_forward_generic_and_report_outcomes": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/T02x.json",
-          "sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
-        }
-      ]
-    },
-    "tests/test_legacy_wrapper_capture.py::TestCaptureApiArgv::test_five_case_regeneration_and_command_drift": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/neorv32.json",
-          "sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87"
-        },
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/T02x.json",
-          "sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
-        }
-      ]
-    },
-    "tests/test_legacy_wrapper_capture.py::TestCaptureApiArgv::test_legacy_fields_preserve_selection_and_nulls": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/neorv32.json",
-          "sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87"
-        },
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/T02x.json",
-          "sha256": "b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d"
-        }
-      ]
-    },
-    "tests/test_p0c_vexriscv_isolated_check.py::VexRiscvIsolatedCheckTests::test_frozen_pins_and_authored_script": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench",
-          "git_head": "bc479527debe00bee704f16a86b2ae739114adad"
-        }
-      ]
-    },
-    "tests/test_p0c_vexriscv_validate_repeat.py::RepeatReportTests::test_report_has_explicit_pins_and_no_promotion": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "scripts/p0c_vexriscv_validate_repeat.py",
-          "sha256": "e1f01b82334b27ea778998aa1dad15764cb863561b4e835566901ba5cb6c74ed"
-        }
-      ]
-    },
     "tests/test_p1a_ahb_public_profile_runtime.py::test_public_ahb_single_read[False]": {
       "pins": [
         {
@@ -200,111 +127,12 @@
         }
       ]
     },
-    "tests/test_p1c_pico_alu_raw_qualify.py::test_candidate_hash_and_selected_structure_fail_before_build": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_alu_raw_qualify.py::test_candidate_pins_and_fresh_oracle_reject_changed_terminal_register": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_alu_raw_qualify.py::test_signed_srai_profile_changes_only_operands_and_distinguishes_shifts": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_control_small.py::test_candidate_change_fails_before_build": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_control_small.py::test_selected_program_and_source_bound_candidate": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_fetch_candidate.py::test_candidate_bytes_and_structure_fail_closed": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_fetch_candidate.py::test_nonzero_reset_base_moves_program_and_rejects_zero_base_fetch": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_fetch_candidate.py::test_reset_reassertion_replays_two_completed_epochs_and_rejects_missing_hold": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
-    "tests/test_p1c_pico_fetch_candidate.py::test_selected_candidate_and_explicit_image": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "core/hdl_process.py",
-          "sha256": "475dfaac3201f10cfbff9021fab30137bed85f563101e875bea5735d1aee8ae8"
-        }
-      ]
-    },
     "tests/test_p2a_neorv32_bridge_reset_recovery.py::test_neorv32_pending_reset_and_distinct_recovery": {
       "pins": [
         {
           "root": "wrapper",
           "path": "core/neorv32_record_binding.py",
           "sha256": "0b32d8b5667ca340161c1cf87d07379f75cbb2e0a22e77c776d29273e8939701"
-        }
-      ]
-    },
-    "tests/test_p2a_neorv32_typed_render_probe.py::test_exact_candidate_renders_but_record_bridge_is_absent": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653"
-        }
-      ]
-    },
-    "tests/test_p2a_neorv32_typed_render_probe.py::test_missing_generic_rejected_but_swapped_record_roles_are_not_checked": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "0cdae95ff3c5a39be520548c0d291517bd0ef7b600799d6fe4af1d6ede906653"
         }
       ]
     },
@@ -947,66 +775,12 @@
         }
       ]
     },
-    "tests/test_p4a_simple_sv_dual_crossed.py::test_crossed_fixture_and_source_pins": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_dual_crossed.py::test_crossed_generated_dual_once": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_dual_crossed.py::test_saved_crossed_receipt": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4"
-        }
-      ]
-    },
     "tests/test_p4a_simple_sv_dual_public_accepted.py::test_selected_dual_source_and_fail_closed_controls": {
       "pins": [
         {
           "root": "wrapper",
           "path": "main.py",
           "sha256": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_dual_public_accepted.py::test_selected_generated_dual_once": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_dual_reset_cancellation.py::test_reset_fixture_source_only": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "internal/axi4_to_wishbone.sv",
-          "sha256": "38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_dual_reset_cancellation.py::test_selected_sv_dual_reset_once": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "internal/axi4_to_wishbone.sv",
-          "sha256": "38a177241810e0a5bf231b3128834aff6315f396408e19fd1c350730c431255d"
         }
       ]
     },
@@ -1025,24 +799,6 @@
           "root": "wrapper",
           "path": "main.py",
           "sha256": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_single_masks.py::test_generated_single_masks_once": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_sv_single_masks.py::test_mask_source_and_render": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "3fbe6817c18f9f367cbd1a935114f12ebea7e5952823074fd67962edca16c4b4"
         }
       ]
     },
@@ -1118,24 +874,6 @@
         }
       ]
     },
-    "tests/test_p4a_simple_vhdl_single_masks.py::test_generated_single_mask_sequence": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b"
-        }
-      ]
-    },
-    "tests/test_p4a_simple_vhdl_single_masks.py::test_source_only_mask_sequence": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b"
-        }
-      ]
-    },
     "tests/test_p4a_sv_dual_cancel_sink.py::test_memory_short_reset_pulse_once": {
       "pins": [
         {
@@ -1169,24 +907,6 @@
           "root": "wrapper",
           "path": "main.py",
           "sha256": "65bdd7304600bafa41e1ca9c92de5aab83fd3d546fac4dfb90cbc272cc944c58"
-        }
-      ]
-    },
-    "tests/test_p4c_neorv32_selected_effective_job.py::test_selected_job_preflight_is_source_pinned": {
-      "pins": [
-        {
-          "root": "wrapper",
-          "path": "main.py",
-          "sha256": "65bdd7304600bafa41e1ca9c92de5aab83fd3d546fac4dfb90cbc272cc944c58"
-        }
-      ]
-    },
-    "tests/test_pinned_neorv32_library_gate.py::PinnedNeorv32LibraryGateTests::test_missing_selections_then_disposable_candidate_runs_final_harness": {
-      "pins": [
-        {
-          "root": "processor_ci",
-          "path": "RV-Bench/config/cores/neorv32.json",
-          "sha256": "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87"
         }
       ]
     }

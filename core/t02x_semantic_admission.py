@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 
-ARTIFACT = Path(__file__).resolve().parents[1] / 'docs/p2a-t02x-ghdl-ports-2026-12-12.json'
+ARTIFACT = Path(__file__).resolve().parents[1] / 'core/data/p2a-t02x-ghdl-ports-2026-12-12.json'
 ARTIFACT_SHA256 = '06d237afcbabfa23b85aef265ffafc40073594314245b7612a2d0b2589c0f40a'
 SOURCE_REVISION = '9eee6d732b2fd023d5fc3b99d77a9c500b0d2750'
 ORIGINAL_CONFIG_SHA256 = 'b173d5524e956838690ca75a16f5186d634a98f98bfb09b896db4f1b97478c1d'

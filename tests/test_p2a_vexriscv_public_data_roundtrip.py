@@ -17,7 +17,7 @@ from core.vexriscv_dual_selected_renderer import render_selected_vexriscv_dual_s
 ROOT = Path(__file__).resolve().parents[1]
 VEX = pin._CHECKOUT / 'VexRiscv.v'
 ENDPOINT = ROOT / 'internal/vexriscv_wb_word30_endpoint.sv'
-SAVED = ROOT / 'docs/p2a-vex-top-observation-2026-12-14.json'
+SAVED = ROOT / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 RENDERER = ROOT / 'core/vexriscv_dual_selected_renderer.py'
 PRIOR = ROOT / 'tests/test_p2a_vexriscv_generated_dual_hdl.py'
 FIXED_SHA = 'af1499bc47f9de177a48ba4a9c47745db7d82923ae5cee4152602a5838547a22'

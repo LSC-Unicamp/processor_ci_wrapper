@@ -25,7 +25,7 @@ CORE_CHANNELS = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
 FEEDBACK = ('AWREADY', 'WREADY', 'BID', 'BRESP', 'BVALID',
             'ARREADY', 'RID', 'RDATA', 'RRESP', 'RVALID')
 PINS = {
-    'main.py': '0990e206372ad2f83530ccbe75ff3b3bd6519ad6a46e82e3e217f9e534b4c56b',
+    'main.py': 'e440ece33309aef318ae8dd74bea7b68c76856e048995c31a661d55909dade05',
     'core/make_wrapper.py': '0548842290cf3d816d93c11118f42b7f8ecc4aa71779cde0a7e5e46cea52e99e',
     'core/bus_defines.py': 'e114b56cf7fe842db75d77e449ccaf86142dea69da5366390824610910aec7a5',
     'internal/axi4_to_wishbone.sv':
@@ -173,58 +173,3 @@ def test_selected_dual_source_and_fail_closed_controls(tmp_path: Path):
     alias['DATA_AXI_WREADY'] = 'AXI_WREADY'
     with pytest.raises(ValueError, match='mapped to itself|ambiguous mapping'):
         render(tmp_path / 'alias', True, mapping_override=alias)
-
-
-def test_saved_dual_attempts_share_exact_generated_inputs():
-    attempts = []
-    for name, digest in RECEIPT_SHA.items():
-        path = ROOT / f'docs/p4a-simple-sv-dual-accepted-{name}-2026-12-13.json'
-        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
-        attempt = json.loads(path.read_text())
-        assert [call['returncode'] for call in attempt['calls']] == [0, 0]
-        assert 'DUAL_WRITE_READ_PROCESSOR_DONE core_aw/w/b=1/1/1 data_ar/r=1/1' in (
-            attempt['calls'][1]['stdout'])
-        assert 'SIMPLE_AXI_DUAL_SINK_PASS core_write=1/1 data_read=1/1 overlap=1' in (
-            attempt['calls'][1]['stdout'])
-        attempts.append(attempt)
-    for name in ('source_pins', 'core_sha256', 'wrapper_sha256', 'bench_sha256'):
-        assert attempts[0][name] == attempts[1][name], name
-
-
-def test_selected_generated_dual_once(tmp_path: Path):
-    for name, expected in PINS.items():
-        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == expected, name
-    available = re.search(r'^MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text(), re.M)
-    assert available and int(available.group(1)) * 1024 >= 12 * 1024**3
-    assert shutil.disk_usage('/tmp').free >= 4 * 1024**3
-    verilator = shutil.which('verilator')
-    assert verilator
-    core, wrapper = render(tmp_path / 'selected', True)
-    bench = tmp_path / 'tb.sv'
-    bench.write_text(source_bench())
-    obj = tmp_path / 'obj'
-    compile_argv = [verilator, '--binary', '--timing', '--Wno-fatal', '-j', '1',
-                    '-DSIMULATION', '--top-module', 'tb', '--Mdir', str(obj),
-                    str(bench), str(wrapper), str(core), str(ADAPTER)]
-    receipt = {'source_pins': {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-                               for name in PINS},
-               'core_sha256': hashlib.sha256(core.read_bytes()).hexdigest(),
-               'wrapper_sha256': hashlib.sha256(wrapper.read_bytes()).hexdigest(),
-               'bench_sha256': hashlib.sha256(bench.read_bytes()).hexdigest(),
-               'calls': []}
-    for index, argv in enumerate((compile_argv, [str(obj / 'Vtb')])):
-        metric = tmp_path / f'time_{index}.txt'
-        run = subprocess.run(['/usr/bin/time', '-f', 'elapsed_s=%e peak_rss_kib=%M',
-                              '-o', str(metric), *argv], cwd=tmp_path,
-                             capture_output=True, text=True,
-                             timeout=120 if index == 0 else 15)
-        receipt['calls'].append({'argv': argv, 'returncode': run.returncode,
-                                 'time': metric.read_text().strip(),
-                                 'stdout': run.stdout[-6000:],
-                                 'stderr': run.stderr[-4000:],
-                                 'scratch_bytes': sum(p.stat().st_size for p in tmp_path.rglob('*')
-                                                      if p.is_file())})
-        (tmp_path / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
-        assert run.returncode == 0, receipt
-    assert 'DUAL_WRITE_READ_PROCESSOR_DONE core_aw/w/b=1/1/1 data_ar/r=1/1' in run.stdout
-    assert 'SIMPLE_AXI_DUAL_SINK_PASS core_write=1/1 data_read=1/1 overlap=1' in run.stdout

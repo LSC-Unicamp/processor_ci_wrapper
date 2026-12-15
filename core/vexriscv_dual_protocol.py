@@ -10,7 +10,7 @@ import subprocess
 from core import vexriscv_dual_admission as pin
 
 
-_SAVED = Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-2026-12-14.json'
+_SAVED = Path(__file__).resolve().parents[1] / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 _SOURCE_LINES = {
     1352: "  assign _zz_iBusWishbone_ADR_1 = (iBus_cmd_payload_address >>> 3'd5);",
     1531: '    .io_cpu_fetch_isValid                  (IBusCachedPlugin_cache_io_cpu_fetch_isValid               ), //i',

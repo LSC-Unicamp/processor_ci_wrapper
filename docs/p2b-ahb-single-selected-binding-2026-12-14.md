@@ -1,9 +1,0 @@
-# Selected AHB Single binding admission
-
-The public `ahb32-nonseq-single-okay-v1` selection previously checked only the three SV feedback inputs after instance generation. The selected SV and VHDL paths could render an authored 16-bit `HWDATA` into the adapter's 32-bit write-data net, accept a duplicate alias to a bus net, or leave an extra core endpoint to a renderer fallback. The selected adapter templates use 32-bit address/data, and the public fixture has eight forward AHB ports, three feedback ports and `clk_i`/`rst_ni`.
-
-The selected generator calls now require that exact 13-port flat core shape before rendering. The eleven bus ports need exact name, direction, resolved width, identity map and unique use; the clock and active-low reset inputs need one-bit declarations and are reserved for the existing clock/reset connections. Extra source endpoints and mapping keys fail closed. The SV check handles grouped declarations such as `HSIZE, HBURST`; VHDL requires resolved `std_logic` or descending `std_logic_vector` types. The existing SV feedback substitution and selected adapter parameters remain unchanged. Omitted/false routes do not enter the new guard.
-
-Risk: medium, because this tightens selected mapping admission. `python -m pytest -q tests/test_p1a_ahb_public_profile.py` passed 10 pure tests, including the new SV/VHDL wrong-width, alias, clock, extra-endpoint and valid-control cases. Python syntax and staged diff checks passed. No GHDL or Verilator build or runtime was launched while the shared Wrapper heavy slot was occupied.
-
-This is a pre-render contract for the selected flat 32-bit AHB Single profile, not a general HDL port observer or proof of AHB timing, bursts, response behavior, reset or other cores. P2-B remains Open; the frozen checklist and ledger were not edited.

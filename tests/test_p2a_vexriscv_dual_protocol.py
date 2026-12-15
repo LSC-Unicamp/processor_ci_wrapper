@@ -9,7 +9,7 @@ from core.vexriscv_dual_protocol import classify_pinned_vexriscv_dual
 
 _CONFIG = Path('/home/gabcro/Code/Processor_CI/RV-Bench/config/cores/VexRiscv.json')
 _CHECKOUT = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv')
-_SAVED = Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-2026-12-14.json'
+_SAVED = Path(__file__).resolve().parents[1] / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 
 
 def test_pinned_dual_protocol_and_saved_shape_mutations(tmp_path):

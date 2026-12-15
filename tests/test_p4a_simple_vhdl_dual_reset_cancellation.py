@@ -398,40 +398,6 @@ def test_source_only_vhdl_dual_reset(tmp_path: Path) -> None:
     assert "pending_old_ack" in BENCH and "fresh_data_samples" in BENCH
 
 
-def test_saved_reset_receipts() -> None:
-    names = (
-        "p4a-simple-vhdl-dual-reset-first-receipt-2026-12-13.json",
-        "p4a-simple-vhdl-dual-reset-corrected-receipt-2026-12-13.json",
-        "p4a-simple-vhdl-dual-reset-response-clear-receipt-2026-12-13.json",
-    )
-    hashes = (
-        "7b2dd0526ec4612667fdfabcf2151c559a2ae472c8a68bcc6796926844053bdf",
-        "4c5ca118bf66a6bf125db85f2d3d4eb7dcbfae4fd011d7d3aaa646b1a3a6e44b",
-        "faa82f22fa3901289234ea92067339b79d2e1eb932222e717d00a49758da38e2",
-    )
-    first, corrected, response_clear = (
-        json.loads((ROOT / "docs" / name).read_text()) for name in names
-    )
-    for name, digest in zip(names, hashes):
-        assert hashlib.sha256((ROOT / "docs" / name).read_bytes()).hexdigest() == digest
-    assert [stage["returncode"] for stage in first["stages"]] == [0, 0, 1]
-    assert "pre-reset AXI acceptance or held DATA response missing" in (
-        first["stages"][-1]["stdout"])
-    assert [stage["returncode"] for stage in corrected["stages"]] == [0, 0, 0]
-    assert corrected["bench_sha256"] == hashlib.sha256(BENCH.encode()).hexdigest()
-    assert corrected["stages"][-1]["stdout"].count("VHDL_DUAL_RESET_PASS") == 1
-    assert [stage["returncode"] for stage in response_clear["stages"]] == [0, 0, 0]
-    assert response_clear["stages"][-1]["stdout"].count("RESET_RESPONSE_CLEARED") == 1
-    assert response_clear["core_sha256"] == hashlib.sha256(core_source().encode()).hexdigest()
-    assert response_clear["bench_sha256"] == hashlib.sha256(BENCH.encode()).hexdigest()
-    assert first["config_sha256"] == corrected["config_sha256"]
-    assert first["wrapper_sha256"] == corrected["wrapper_sha256"] == (
-        response_clear["wrapper_sha256"])
-    assert first["bench_sha256"] != corrected["bench_sha256"]
-    assert corrected["bench_sha256"] == response_clear["bench_sha256"]
-    assert corrected["core_sha256"] != response_clear["core_sha256"]
-
-
 def test_generated_vhdl_dual_reset_once(tmp_path: Path) -> None:
     _pin()
     mem = re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)

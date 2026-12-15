@@ -19,7 +19,7 @@ from core.vexriscv_dual_selected_renderer import (
 ROOT = Path(__file__).resolve().parents[1]
 VEX = Path('/home/gabcro/Code/Processor_CI/RV-Bench/cores/VexRiscv/VexRiscv.v')
 ENDPOINT = ROOT / 'internal/vexriscv_wb_word30_endpoint.sv'
-SAVED = ROOT / 'docs/p2a-vex-top-observation-2026-12-14.json'
+SAVED = ROOT / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 PRIOR = ROOT / 'tests/test_p2a_vexriscv_real_first_fetch.py'
 RENDERER = ROOT / 'core/vexriscv_dual_selected_renderer.py'
 PINS = {

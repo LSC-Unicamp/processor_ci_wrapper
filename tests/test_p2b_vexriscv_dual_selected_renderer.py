@@ -14,7 +14,7 @@ from core.vexriscv_dual_selected_renderer import (
 )
 
 
-SAVED = Path(__file__).resolve().parents[1] / 'docs/p2a-vex-top-observation-2026-12-14.json'
+SAVED = Path(__file__).resolve().parents[1] / 'core/data/p2a-vex-top-observation-2026-12-14.json'
 POLICY = 'error-free-sink-v1'
 
 

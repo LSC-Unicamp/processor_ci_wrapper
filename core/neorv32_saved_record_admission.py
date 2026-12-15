@@ -13,7 +13,7 @@ from typing import Mapping
 from core.neorv32_record_binding import SOURCES
 
 
-_ARTIFACT = Path(__file__).resolve().parents[1] / "docs/p2a-neorv32-xml-ports-2026-12-10.json"
+_ARTIFACT = Path(__file__).resolve().parents[1] / "core/data/p2a-neorv32-xml-ports-2026-12-10.json"
 _ARTIFACT_SHA256 = "e1174f0ee6cc6a8967baa041631888a91beba70a654d9e1b503158919989b137"
 _CONFIG_SHA256 = "ad10a5c0ee6c4495931137c37816c0008f761fe711fd376cab870f9f68bafc87"
 _SOURCE_REVISION = "352535060d629fe2d268020e85b7959b83774581"
