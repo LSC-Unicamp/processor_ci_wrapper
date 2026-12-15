@@ -1133,7 +1133,7 @@ def build_wrapper(
     config: str,
     processor: str,
     context: int,
-    model: str,
+    model: str | None,
     processor_path: str,
     output: str,
     convert: bool,
@@ -1720,7 +1720,7 @@ def _build_wrapper(
     config: str,
     processor: str,
     context: int,
-    model: str,
+    model: str | None,
     processor_path: str,
     output: str,
     convert: bool,
@@ -2075,7 +2075,7 @@ def _build_wrapper(
         return
 
     # A present authored key is a selection, including when its value is
-    # null.  Only a missing key permits the legacy model inference route.
+    # null. Missing data may use the legacy model only when -m was explicit.
     interface_key = ('interface_sv' if not is_vhdl and 'interface_sv' in config_data
                      else 'interface')
     authored_interface = interface_key in config_data
@@ -2093,6 +2093,10 @@ def _build_wrapper(
     ok = authored_interface
     if ok:
         logging.info('Using deterministic interface metadata from config.')
+    elif not model:
+        raise ValueError(
+            'interface metadata is missing; provide interface/interface_sv '
+            'or explicitly select legacy Ollama compatibility with -m/--model')
     tentativas = 0
     # Tenta 3 vezes obter um json valido
     while not ok and tentativas < 3:
@@ -2127,6 +2131,10 @@ def _build_wrapper(
     )
     if connections is not None:
         logging.info('Using deterministic interface connections from config.')
+    elif not model:
+        raise ValueError(
+            'interface connections are missing; provide connections/connections_sv '
+            'or explicitly select legacy Ollama compatibility with -m/--model')
 
     while connections is None and tentativas < 3:
         tentativas += 1
@@ -2800,8 +2808,8 @@ def main() -> None:
         '-m',
         '--model',
         type=str,
-        default='qwen3:14b',
-        help='LLM model to use',
+        default=None,
+        help='Explicit legacy Ollama compatibility model for missing interface metadata or connections; requires OLLAMA_HOST or SERVER_URL',
     )
     parser.add_argument(
         '-P',

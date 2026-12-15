@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 from core.workflow.binding import _exact_bindings, _selection_context
+from core.workflow.budget import MAX_SCRATCH_BYTES
 from core.workflow.initial import (
     ROOT, WorkflowInputError, _check_project, _read_state, _save_state,
     _source, _state_dir, _tool_version,
@@ -120,6 +121,9 @@ def _run_once(state: Path, stage: str, parent_id: str,
         payload = work()
     except Exception as exc:
         payload = {"status": "execution_error", "reason": str(exc)[-2048:]}
+    if payload.get("scratch_bytes", 0) > MAX_SCRATCH_BYTES:
+        payload = {"status": "execution_error", "reason": "workflow scratch budget exceeded",
+                   "scratch_bytes": payload["scratch_bytes"]}
     record = _save_state(state, stage, {"schema_version": f"wrapper-workflow-{stage}/v1",
                                         "parent_id": parent_id, **payload})
     next_marker = directory / f".{stage}-{parent_id}.tmp"
@@ -153,6 +157,19 @@ def _run(argv: list[str], cwd: Path, timeout: int) -> dict:
             "stdout_tail": stdout[-4096:], "stderr_tail": stderr[-4096:]}
 
 
+def _worktree_copy(root: Path, label: str, source: Path, expected_sha256: str) -> Path:
+    """Use pinned bytes from a disposable execution tree, never a patch target."""
+    if hashlib.sha256(source.read_bytes()).hexdigest() != expected_sha256:
+        raise WorkflowInputError(f"{label} changed before worktree staging")
+    directory = root / label
+    directory.mkdir(mode=0o700)
+    staged = directory / source.name
+    shutil.copyfile(source, staged, follow_symlinks=False)
+    if hashlib.sha256(staged.read_bytes()).hexdigest() != expected_sha256:
+        raise WorkflowInputError(f"{label} changed while staging worktree")
+    return staged
+
+
 def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
     state = _state_dir(state_dir)
     candidate, detection, project, source, artifact = _candidate_context(state, candidate_id)
@@ -179,18 +196,28 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
                                   _source(ROOT, 'internal/vexriscv_wb_word30_endpoint.sv')[0]))
         with tempfile.TemporaryDirectory(prefix="wrapper-workflow-compile-", dir=state.parent) as scratch:
             root = Path(scratch)
+            worktree = root / "worktree"
+            worktree.mkdir(mode=0o700)
+            staged_source = _worktree_copy(worktree, "source", source,
+                                           project["source_hashes"][0][1])
+            staged_artifact = _worktree_copy(worktree, "candidate", artifact,
+                                             candidate["sha256"])
+            staged_additional = [str(_worktree_copy(
+                worktree, f"dependency-{index}", Path(path),
+                hashlib.sha256(Path(path).read_bytes()).hexdigest()))
+                for index, path in enumerate(additional)]
             if frontend == "ghdl":
                 steps = [
                     [executable, "-a", "--std=08", f"--workdir={root}",
-                     *additional, str(source), str(artifact)],
+                     *staged_additional, str(staged_source), str(staged_artifact)],
                     [executable, "-e", "--std=08", f"--workdir={root}", "processorci_top"],
                 ]
                 limits = (60, 30)
             else:
                 steps = [[executable, "--binary", "-j", "1", "-DSIMULATION",
                           "-Wno-fatal", "--top-module", "processorci_top",
-                          "--Mdir", str(root / "obj"), str(source), *additional,
-                          str(artifact)]]
+                          "--Mdir", str(root / "obj"), str(staged_source), *staged_additional,
+                          str(staged_artifact)]]
                 limits = (120,)
             results = []
             for argv, limit in zip(steps, limits):
@@ -258,7 +285,8 @@ def _validate_vex_direct(candidate: Path, validation_root: Path, *,
     from core import vexriscv_dual_admission as pin
     from core import vexriscv_dual_staged_validation as staged
 
-    if is_vhdl or source_files != (pin._SOURCE,):
+    if (is_vhdl or len(source_files) != 1 or
+            hashlib.sha256(source_files[0].read_bytes()).hexdigest() != pin._SOURCE_SHA256):
         raise ValueError('VexRiscv oracle requires the pinned generated SV source')
     return staged.validate_staged_vexriscv_dual(candidate, validation_root,
                                                 candidate_sha256=candidate_sha256,
@@ -297,11 +325,19 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
             validation_root = Path(scratch) / "run"
             try:
                 override = _vex_endpoint_override(state, candidate, detection, project)
-                verdict = validator(artifact, validation_root,
+                worktree = Path(scratch) / "worktree"
+                worktree.mkdir(mode=0o700)
+                staged_source = _worktree_copy(worktree, "source", source,
+                                               project["source_hashes"][0][1])
+                staged_artifact = _worktree_copy(worktree, "candidate", artifact,
+                                                 candidate["sha256"])
+                staged_override = (_worktree_copy(worktree, "endpoint", override[0],
+                                                  override[1]) if override else None)
+                verdict = validator(staged_artifact, validation_root,
                                     is_vhdl=project["frontend"] == "ghdl",
-                                    source_files=(source,),
+                                    source_files=(staged_source,),
                                     **({"candidate_sha256": candidate["sha256"]} if repair else {}),
-                                    **({"endpoint_path": override[0],
+                                    **({"endpoint_path": staged_override,
                                         "endpoint_sha256": override[1]} if override else {}))
                 status, reason = ("behavior_pass", None) if verdict.get("status") == "pass" else (
                     "behavior_failed", "fixed oracle returned a non-pass verdict")

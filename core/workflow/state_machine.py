@@ -12,7 +12,7 @@ from pathlib import Path
 
 from core.workflow.binding import _PROFILES, _TIMING, _render_profile
 from core.workflow.initial import ROOT, WorkflowInputError, _read_state, _save_state, _source, _state_dir, _tool_version
-from core.workflow.validation import _candidate_context, _run_once
+from core.workflow.validation import _candidate_context, _run_once, _worktree_copy
 from core.workflow.repair_policy import guard_repair_surface
 
 
@@ -368,14 +368,22 @@ def _validate_vex_state_machine_patch(state: Path, proposal: dict, project: dict
     candidate = state / base["artifact"]
     with tempfile.TemporaryDirectory(prefix="wrapper-workflow-vex-state-machine-", dir=state.parent) as scratch:
         root = Path(scratch)
+        worktree = root / "worktree"
+        worktree.mkdir(mode=0o700)
+        staged_candidate = _worktree_copy(worktree, "candidate", candidate, base["sha256"])
+        staged_failed = _worktree_copy(worktree, "failed-endpoint", failed_endpoint, fault_sha)
+        staged_control = _worktree_copy(worktree, "control-endpoint", staged._ENDPOINT,
+                                        staged._ENDPOINT_SHA256)
+        staged_repaired = _worktree_copy(worktree, "proposed-endpoint", repaired_endpoint,
+                                         repaired_sha)
         replay_verdict, replay_status, replay_reason, replay_logs = _vex_oracle_result(
-            candidate, root / "failed-base-replay", endpoint=failed_endpoint,
+            staged_candidate, root / "failed-base-replay", endpoint=staged_failed,
             endpoint_sha256=fault_sha, candidate_sha256=base["sha256"])
         control_verdict, control_status, control_reason, control_logs = _vex_oracle_result(
-            candidate, root / "known-good-control", endpoint=staged._ENDPOINT,
+            staged_candidate, root / "known-good-control", endpoint=staged_control,
             endpoint_sha256=staged._ENDPOINT_SHA256, candidate_sha256=base["sha256"])
         repaired_verdict, repaired_status, repaired_reason, repaired_logs = _vex_oracle_result(
-            candidate, root / "proposed-endpoint", endpoint=repaired_endpoint,
+            staged_candidate, root / "proposed-endpoint", endpoint=staged_repaired,
             endpoint_sha256=repaired_sha, candidate_sha256=base["sha256"])
         scratch_bytes = sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
     _verify_proposal(state, proposal)

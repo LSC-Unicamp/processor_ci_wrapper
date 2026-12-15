@@ -16,6 +16,7 @@ from core.workflow.state_machine import (
     repair_contract, propose_state_machine_patch, validate_state_machine_patch,
     compare_state_machine_candidates, read_state_machine_asset,
 )
+from core.workflow.budget import apply_process_limits, reserve_operation
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-machine-validation-id")
     args = parser.parse_args(argv)
     try:
+        reserve_operation(args.state_dir, args.operation)
+        apply_process_limits(args.operation)
         if args.operation == "inspect-project":
             if not args.config or not args.source_root or not args.frontend:
                 raise WorkflowInputError("inspect-project requires config, source-root and frontend")

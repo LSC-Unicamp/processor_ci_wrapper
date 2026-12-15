@@ -177,11 +177,11 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 - [x] Observe one T02x registered instruction response and PC progression in the selected real GHDL job. `6c5fc96`, [core-side VCD checkpoint](p2b-t02x-registered-response-checkpoint-2026-12-12.md), sees the fetched word latched and PC reach 4; the data-write response reaches a core input, but load-result consumption and broader P2-B/M2 remain open. The first run had truncated output; one authorized identical rerun saved the result.
 
-## Phase 3 — optional agent-driven creation and repair (open; M3 open)
+## Phase 3 — optional agent-driven creation and repair (closed; M3 closed)
 
-- [ ] Remove hardcoded Ollama endpoint/model defaults from deterministic generation and provide model-neutral CLI or optional MCP tools with typed inputs/errors.
-- [ ] Use bounded inspect → plan → edit → validate → diagnose/retry with minimal context, disposable worktree patches and reviewable provenance.
-- [x] Demonstrate repair of curated real mapping failures without allowing agents to alter tests/references, disable assertions or self-approve failures. The pinned PicoRV32 connection and VexRiscv endpoint agent runs, real-core MCP rejection and noncanonical-pass controls, conservative edit guard, and independent review are recorded in [the real-core repair guard checkpoint](p3-real-core-repair-guard-review-2026-12-14.md). This closes the curated-case demonstration only; arbitrary future HDL, route promotion, and the other Phase 3 bullets remain open.
+- [x] Remove hardcoded Ollama endpoint/model defaults from deterministic generation and provide model-neutral CLI or optional MCP tools with typed inputs/errors. The ordinary CLI now requires authored metadata or explicit `-m` and service selection; the model-neutral CLI/MCP boundary is recorded in [the Phase 3 closure checkpoint](p3-explicit-model-and-bounded-workflow-2026-12-14.md).
+- [x] Use bounded inspect → plan → edit → validate → diagnose/retry with minimal context, disposable worktree patches and reviewable provenance. The private call ledger, process limits, copied input staging, one-shot attempt receipts, and saved review evidence are recorded in [the Phase 3 closure checkpoint](p3-explicit-model-and-bounded-workflow-2026-12-14.md).
+- [x] Demonstrate repair of curated real mapping failures without allowing agents to alter tests/references, disable assertions or self-approve failures. The pinned PicoRV32 connection and VexRiscv endpoint agent runs, real-core MCP rejection and noncanonical-pass controls, conservative edit guard, and independent review are recorded in [the real-core repair guard checkpoint](p3-real-core-repair-guard-review-2026-12-14.md). This closes the curated-case demonstration only; arbitrary future HDL and route promotion remain outside its scope.
 
 ## Phase 4 / WRAP-02 — bus adapters, VHDL and nonintrusive integration (in progress)
 

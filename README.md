@@ -41,8 +41,9 @@ The wrapper flow uses:
 - Processor name.
 - Path to the processor repository.
 - ProcessorCI JSON configuration directory.
-- Optional LLM model name.
-- Optional `SERVER_URL` environment variable for a remote OLLAMA server.
+- Optional explicit `-m/--model` for legacy Ollama inference when interface
+  metadata or connections are missing.
+- Explicit `OLLAMA_HOST` (or the historical `SERVER_URL`) for that route.
 
 By default, configs are searched under `/eda/processor_ci/config`. Override this
 with `-c`.
@@ -55,7 +56,13 @@ Show all options:
 python main.py --help
 ```
 
-Generate or assist a wrapper for a processor:
+Generate a wrapper from authored interface metadata and connections:
+
+```bash
+python main.py -p <processor_name> -P /path/to/processor/repository -c /path/to/config/folder
+```
+
+Use the legacy model-assisted route when the config lacks those fields:
 
 ```bash
 python main.py \
@@ -65,7 +72,7 @@ python main.py \
   -m <ollama_model>
 ```
 
-Use a remote OLLAMA server:
+Select the Ollama service explicitly:
 
 ```bash
 export SERVER_URL="http://server:port"
