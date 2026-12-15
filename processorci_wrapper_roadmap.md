@@ -254,20 +254,36 @@ No unsupported signal connection should quietly become an unreported constant. A
 
 **Acceptance:** Each declared supported adapter passes protocol-level acceptance tests across supported widths, topologies and stall patterns. Unsupported features fail explicitly.
 
-### Phase 5 — Tight integration with ProcessorCI Tests (P1/P2)
+### Phase 5 — Integration report and consumer handoff (P1/P2)
 
-**Goal:** Catch failures earlier using the existing directed suite without misattributing CPU ISA bugs to wrapper wiring.
+**Goal:** Publish the Wrapper integration evidence already established by the
+qualified Phase 1 and Phase 4 validation workloads, without turning Wrapper
+into an ISA discovery or ProcessorCI Tests runner. [The owner scope decision](docs/p5-wrap03-scope-decision-2026-12-14.md)
+supersedes the earlier proposed extra RV32I qualification subset.
 
-- [ ] Define a machine-readable test manifest consumed by Wrapper and ProcessorCI Tests: test name, ISA requirement, compiled image, memory layout, completion rule, reference, timeout.
-- [ ] Reuse representative RV32I basic tests in simulation as a **qualification subset**, not duplicate the full test ownership.
-- [ ] Include `march` from config as a compatibility default (e.g., `rv32i`) but record whether it is assumed or confirmed, and select tests only from explicitly applicable features.
-- [ ] Ensure the same program image and reference state can run with both Wrapper's simulator and the ProcessorCI hardware test runner, accounting for platform-specific completion methods.
-- [ ] Add optional differential checks: known-good native testbench/known-good wrapper or NTV/Spike comparison if a reliable trace source exists.
+- [ ] Identify the existing qualified validation profile, effective job,
+  image, expected transactions, completion rule and timeout in each report.
+  Reference a Tests-owned package ID when an existing case has one; do not
+  create a second ISA test manifest or require a new ISA-specific run.
+- [ ] Reuse the accepted directed, protocol and real-core validation evidence
+  from earlier phases. Run an existing focused check only if current report
+  fields cannot be established from its pinned receipt.
+- [ ] Preserve configured `march`, when present, as an authored or assumed
+  input with its provenance. Do not infer confirmed ISA support, select new
+  workloads from an assumption, or treat a Wrapper run as ISA discovery.
+- [ ] Publish an immutable integration report tied to authored input,
+  source, wrapper and effective-job digests, commands, artifacts, transaction
+  evidence, validation level and per-test status.
 - [ ] Separate test outcomes into `wrapper_mapping`, `bus_protocol`, `harness_or_environment`, `core_behavior`, `unknown` where evidence allows; do not infer an unsupported root cause.
-- [ ] Add artifact handoff to FPGA/Controller tests as a later promotion stage; no FPGA requirement for a simulation-level qualification.
+- [ ] Deliver a typed, stale-digest-rejecting reference to NTV, Inspector and
+  Tests. Those consumers choose and execute their own later workloads.
 - [ ] Preserve test traces and first-failure details to feed automated agent repair.
 
-**Acceptance:** At least a defined small subset of RV32I workloads succeeds through simulation for a known-good core/wrapper pair, and known mapping defects are rejected before full test suite execution.
+**Acceptance:** A reviewed immutable report and typed consumer reference
+faithfully describe the already qualified Wrapper profiles, preserve unknown
+failure attribution, and reject stale source, wrapper or effective-job digests.
+The earlier phases retain responsibility for executable wrapper qualification;
+Inspector owns ISA support discovery and ProcessorCI Tests owns later test runs.
 
 ### Phase 6 — Quality, benchmark and reproducibility (P2)
 
@@ -302,8 +318,8 @@ Use **explicit levels** rather than one boolean `is_valid`:
 | `elaborated` | HDL compiles and resolves instances | Strict compile report and warnings/waivers |
 | `smoke_pass` | Basic processor reaches an expected store | Minimal fixed program completion |
 | `protocol_pass` | Adapter/wrapper bus contract is checked | Protocol tests including stalls, masks, reset, repeated transactions |
-| `directed_pass` | Representative supported ISA workloads finish | Per-test output/reference and completion checks |
-| `suite_pass` | Defined ProcessorCI Tests subset/full selected suite passes | Test manifest and report |
+| `directed_pass` | A named Wrapper-directed workload meets its selected transaction and completion contract | Per-test expected events, output and completion checks; no ISA support inference |
+| `suite_pass` | Downstream ProcessorCI Tests suite passes outside Wrapper qualification | Tests-owned manifest and report; not a Wrapper Phase 5 gate |
 | `hardware_pass` | Optional Controller/FPGA integration pass | Board/firmware/runtime evidence |
 
 **Promotion rules**:
@@ -465,11 +481,14 @@ Other callable routes retain their separate compatibility or unsupported status.
 - [ ] Every suggested change is recompiled and rerun against the same required test matrix.
 - [ ] Agent cannot modify tests/references or approve its own failures.
 
-### M4 — Suite evaluation
+### M4 — Reproducibility and downstream suite evaluation
 
-- [ ] Reuse selected RV32I assets from ProcessorCI Tests via stable test manifests.
-- [ ] Clearly identify wrapper versus core versus harness failures where evidence allows.
-- [ ] Publish pinned success/failure metrics across a representative subset of RV-Bench cores.
+- [ ] Publish reproducible Wrapper validation metrics from pinned jobs and
+  retain the integration references consumed by later ProcessorCI Tests runs.
+- [ ] Keep wrapper, core and harness failure labels distinct where evidence
+  allows; downstream Tests and Inspector own their suite and ISA conclusions.
+- [ ] Compare known-good and known-bad Wrapper candidates on selected
+  RV-Bench cores under the same supported bus profiles.
 
 ## 11. Recommended immediate development sequence
 
@@ -506,7 +525,7 @@ The behavioral gate, nonintrusive wrapper, agent harness, bus adapters and Proce
 |---|---|---|---|---|
 | WRAP-01 / P0 | Wrapper disambiguates `two_memory`, `interface`, `connections`, `connections_sv`, clock/reset and diagnostic width. | CFG-01 and DIS-01; resolved source/top/variant → versioned port/bus/binding report and wrapper artifact. | Signature plus behavioral tests; explicit null stays null; inspect `F03x`, `T02x` and `neorv32` conflicts without silently correcting them; single and dual bus cases. | Strengthens Phases 0–2 and the Phase 1 behavioral pass gate. |
 | WRAP-02 / P1 | Wrapper separates reusable validation timeout/program/backend policy from intrinsic core integration. | WRAP-01, CFG-01 profiles; effective job + diagnostic profile → reproducible validation command and outcome. | VHDL `neorv32` with library/generic resolution, Verilog/SystemVerilog `ibex`, stage-specific source selection and exactly recorded flags. | Extends Phase 4 parameterization and VHDL support while retaining the nonintrusive wrapper rule. |
-| WRAP-03 / P1 | Wrapper exposes stable handoff to NTV, Inspector and Tests. | WRAP-01/02; validated integration report → typed consumer reference. | A wrapper failure is distinct from a core failure; consumer rejects stale source/variant digest; boot/memory assumptions remain explicit. | Implements Phase 5 suite integration; agent-driven Phase 3 can reuse the same deterministic gates. |
+| WRAP-03 / P1 | Wrapper exposes stable handoff to NTV, Inspector and Tests. | WRAP-01/02; validated integration report → typed consumer reference. | A wrapper failure is distinct from a core failure; consumer rejects stale source/variant digest; boot/memory assumptions remain explicit. | Implements Phase 5 report and handoff without another ISA workload; agent-driven Phase 3 can reuse the same deterministic gates. |
 
 The agent harness may propose a binding, but promotion requires the same behavioral evidence and reviewed source/variant digest. Cross-tool dependencies are indexed in `RV-Bench/docs/audits/configuration-consolidation/roadmap-dependencies.md`.
 
@@ -536,6 +555,10 @@ Compare GHDL and Verilator against the same transaction expectations, recording 
 ### WRAP-03 / P1: consumer handoff
 
 Publish a versioned Wrapper integration reference containing source/effective-job digest, observed interface/bindings, explicit nulls, topology uncertainty, validation level and test artifact references. Inspector consumes operational observations without receiving descriptive characterization claims from Wrapper. NTV and Tests select workloads from their own contracts. Consumers reject stale digests; an integration failure must not be relabeled as a core ISA failure without paired evidence.
+
+The Phase 5 owner decision reuses prior qualified Wrapper validation receipts.
+Wrapper does not schedule a new ISA test subset or discover `march`; later
+ProcessorCI Tests and Inspector workflows own those activities.
 
 **Pending cross-tool decisions:** CFG-01 effective-job field/API contract is approved for shadow comparison; the Wrapper-local synthetic directed result boundary is approved for T4, while the shared integration report contract, pinned-core timing variants, minimum directed suite and VHDL parity gate remain open. The synthetic classic timing profile and interface-count versus storage distinction are settled for T3/T4 only. These decisions do not block the bounded fixture, transaction and input-immutability work above.
 

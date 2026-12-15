@@ -318,9 +318,9 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 **Selected AXI4 port exclusions, 2026-12-13.** [x] Reject extra AXI-prefixed Processor ports absent from the selected simple adapter and require exact forward output widths, directions and unique bindings for VHDL Single/Dual (`52a6475`) and SV Single/Dual (`c1e5755`, `002c4af`). Valid selected wrapper bytes and omitted/false behavior stay unchanged; the merged width-table reference is fixed at `1670a16`. [x] Requalify active source pins after these guards; 84 pure tests pass with six HDL cases deselected (`fb44ab4`). The support profile, broader protocol checks and frozen P4-A gate remain Open.
 
-## Phase 5 / WRAP-03 — ProcessorCI Tests and consumer handoff (open)
+## Phase 5 / WRAP-03 — integration report and consumer handoff (open)
 
-- [ ] Define stable test manifests (ISA requirement, image, layout, completion, reference and timeout) and run a representative qualification subset through the Wrapper simulator.
+- [ ] Identify the existing qualified Wrapper validation profiles, effective jobs, images, expected transactions, completion rules and timeouts in the report; reuse accepted execution evidence without scheduling a separate ISA workload. [Owner scope decision](p5-wrap03-scope-decision-2026-12-14.md).
 - [ ] Publish an immutable integration report tied to authored input, source and effective-job digests, commands, artifacts, transaction evidence and per-test status. `WRAP-03-T1`.
 - [ ] Distinguish mapping, bus, harness/environment, core behavior and unknown failures only when evidence supports the classification; preserve first-failure trace for later repair.
 - [ ] Deliver a typed handoff to NTV, Inspector and Tests after shared report-contract decisions; reject stale digests. Inspector implementation remains outside this work.

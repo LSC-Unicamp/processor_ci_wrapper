@@ -5,8 +5,9 @@ This plan reads the [Wrapper roadmap](../processorci_wrapper_roadmap.md), the
 [closure audit](wrapper-frozen-gate-closure-audit-2026-12-12.md), and the
 [P4-A decision](p4a-frozen-gate-decision-2026-12-13.md) at foundation
 `6a367bc`. It is an implementation order, not a new checklist or a change to
-the thirteen frozen P0/P1/P2/P4 criteria. The project checklist and its
-checked states remain byte-for-byte unchanged. A fixture pass establishes
+the thirteen frozen P0/P1/P2/P4 criteria. At that plan's 2026-12-13 baseline,
+the project checklist and its checked states remained byte-for-byte unchanged;
+the later Phase 5 owner decision is recorded below. A fixture pass establishes
 only its pinned protocol, width, topology, source and sink schedule. A CPU
 signature is smoke evidence, never a substitute for transaction or ISA proof.
 
@@ -332,13 +333,15 @@ disposable worktree, forbid test/reference edits and self-approval, and show
 reproducible fixes on curated real failures without regressing known-good
 cases. Phase 3 is not needed to close the thirteen active gates.
 
-**Phase 5 / WRAP-03:** agree a stable test manifest with ProcessorCI Tests,
-including ISA applicability, image, layout, completion, reference and
-timeout. Run a representative qualified subset on a known-good core/wrapper,
-publish immutable digest-linked per-test and first-failure evidence, and
-deliver typed references to NTV, Inspector and Tests only after shared report
-contract review. Keep wrapper, bus, harness, core and unknown classifications
-separate. No Inspector implementation is part of Wrapper closure.
+**Phase 5 / WRAP-03:** under the [owner scope decision](p5-wrap03-scope-decision-2026-12-14.md),
+reuse already qualified Phase 1 and Phase 4 Wrapper validation receipts
+instead of scheduling an additional ISA workload. Identify their exact
+profiles, images, expected transactions, completion and timeout, then publish
+immutable digest-linked per-test and first-failure evidence. Deliver typed
+references to NTV, Inspector and Tests only after shared report-contract
+review. Keep wrapper, bus, harness, core and unknown classifications separate.
+Inspector owns ISA discovery and ProcessorCI Tests owns later ISA test runs;
+neither implementation belongs to Wrapper closure.
 
 **Phase 6 / M4:** pin a representative real corpus and a small fault mutation
 set, compare known-good and known-bad wrappers under identical profiles,
