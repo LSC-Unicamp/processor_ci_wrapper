@@ -223,9 +223,18 @@ def test_unconsumed_include_inputs_do_not_produce_bus_selection(tmp_path):
 
 
 def _selected_case(tmp_path: Path, frontend: str,
-                   fixture: str = "axi4lite_single_core") -> tuple[Path, Path, Path, dict]:
+                   fixture: str = "axi4lite_single_core",
+                   body: str | None = None) -> tuple[Path, Path, Path, dict]:
     suffix = "vhd" if frontend == "ghdl" else "sv"
     source, config, state = _case(tmp_path, suffix, fixture)
+    if body is not None:
+        (source / f"rtl/fixture_core.{suffix}").write_text(body)
+        _git(source, "add", ".")
+        _git(source, "-c", "user.name=Workflow", "-c", "user.email=workflow@example.invalid",
+             "commit", "-qm", "pin selected body")
+        document = json.loads(config.read_text())
+        document["source_revision"] = _git(source, "rev-parse", "HEAD")
+        config.write_text(json.dumps(document))
     project = initial.inspect_project(config_path=config, source_root=source,
                                       state_dir=state, stage="validation", frontend=frontend)
     interface = initial.inspect_interface(state_dir=state, project_id=project["id"])
@@ -327,6 +336,26 @@ def test_ahb_fixed_oracle_and_unmatched_candidate_boundary(tmp_path):
     unsupported = validate_wrapper(state_dir=state, compile_id=compiled["id"])
     assert unsupported["status"] == "unsupported"
     assert "oracle_id" not in unsupported and unsupported["candidate_id"] == candidate["id"]
+
+
+@pytest.mark.parametrize("frontend", ("verilator", "ghdl"))
+def test_simple_axi4_single_uses_existing_fixed_oracle(tmp_path, frontend):
+    from core.workflow.validation import compile_wrapper, validate_wrapper
+
+    if shutil.which(frontend) is None:
+        pytest.skip(f"{frontend} required")
+    if frontend == "ghdl":
+        from test_p4a_simple_vhdl_public_accepted import _core as selected_body
+    else:
+        from test_p4a_simple_sv_public_accepted import source_core as selected_body
+    _, _, state, selected = _selected_case(tmp_path, frontend, body=selected_body())
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    candidate = render_wrapper(state_dir=state, binding_id=binding["id"])
+    compiled = compile_wrapper(state_dir=state, candidate_id=candidate["id"])
+    assert compiled["status"] == "compiled", compiled
+    validated = validate_wrapper(state_dir=state, compile_id=compiled["id"])
+    assert validated["status"] == "behavior_pass", validated
+    assert validated["oracle_id"] == "simple-axi4-single-pinned-v1"
 
 
 @pytest.mark.parametrize("frontend,profile,adapter", (

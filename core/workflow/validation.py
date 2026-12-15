@@ -182,7 +182,7 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
 
 
 def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, str] | None:
-    """Only exact current single-route fixtures enter existing fixed oracles."""
+    """Only exact selected Single fixtures enter existing fixed oracles."""
     profile = detection["profile"]
     is_vhdl = project["frontend"] == "ghdl"
     source_sha = project["source_hashes"][0][1]
@@ -198,6 +198,11 @@ def _oracle(detection: dict, project: dict, candidate: dict) -> tuple[Callable, 
         pins = module._PINS[is_vhdl]
         if (source_sha, candidate_sha) == (pins["source"], pins["candidate"]):
             return module.validate_staged_ahb_single, "ahb-single-pinned-v1"
+    if profile == "simple-axi4-single":
+        from core import simple_axi4_single_staged_validation as module
+        pins = module._FIXTURES[is_vhdl]
+        if (source_sha, candidate_sha) == (pins["source"], pins["candidate"]):
+            return module.validate_staged_simple_axi4_single, "simple-axi4-single-pinned-v1"
     return None
 
 
