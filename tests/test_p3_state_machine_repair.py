@@ -187,3 +187,123 @@ def test_axi4lite_template_repair_runs_both_pinned_controls(tmp_path: Path):
     assert [row["status"] for row in result["matrix"]] == ["pass", "pass"]
     assert [row["candidate_origin"] for row in result["matrix"]] == [
         "isolated_rerender", "isolated_rerender"]
+
+
+@pytest.mark.skipif(shutil.which("ghdl") is None or shutil.which("verilator") is None,
+                    reason="GHDL and Verilator required")
+def test_simple_axi4_paired_adapter_repair_preserves_failed_wrapper(tmp_path: Path):
+    _, _, state, selected = _selected_case(tmp_path, "ghdl", "p3_simple_axi4_single_core")
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    canonical = render_wrapper(state_dir=state, binding_id=binding["id"])
+    broken_bytes = b"THIS_IS_BROKEN\n" + (state / canonical["artifact"]).read_bytes()
+    digest = hashlib.sha256(broken_bytes).hexdigest()
+    artifact = state / "artifacts" / f"{digest}.vhd"
+    artifact.write_bytes(broken_bytes)
+    artifact.chmod(0o600)
+    broken = _save_state(state, "candidate", {
+        **{key: value for key, value in canonical.items() if key not in {"id", "kind"}},
+        "artifact": f"artifacts/{digest}.vhd", "sha256": digest,
+        "size": len(broken_bytes),
+    })
+    compile_failure = compile_wrapper(state_dir=state, candidate_id=broken["id"])
+    assert compile_failure["status"] == "compile_failed"
+    faulty = propose_patch(state_dir=state, failure_kind="compile",
+                           failure_id=compile_failure["id"], edits=[
+                               {"old": "THIS_IS_BROKEN", "new": "-- faulty handshake selection"},
+                               {"old": "ACCEPTED_HANDSHAKE_OPT_IN => true",
+                                "new": "ACCEPTED_HANDSHAKE_OPT_IN => false"},
+                           ])
+    faulty_run = validate_patch(state_dir=state, proposal_id=faulty["id"])
+    assert faulty_run["status"] == "rejected", faulty_run
+    failed = read_result(state_dir=state, result_kind="validation",
+                         result_id=faulty_run["validation_id"])
+    assert failed["status"] == "behavior_failed", failed
+    contract = repair_contract(state_dir=state, failure_kind="validation", failure_id=failed["id"])
+    proposal = propose_state_machine_patch(
+        state_dir=state, failure_kind="validation", failure_id=failed["id"],
+        asset_edits=[
+            {"path": "internal/axi4_to_wishbone.vhd",
+             "old": "legacy : if not ACCEPTED_HANDSHAKE_OPT_IN generate",
+             "new": "legacy : if false generate"},
+            {"path": "internal/axi4_to_wishbone.vhd",
+             "old": "accepted_handshake : if ACCEPTED_HANDSHAKE_OPT_IN generate",
+             "new": "accepted_handshake : if true generate"},
+        ], behavior_contract=contract)
+    result = validate_state_machine_patch(state_dir=state, proposal_id=proposal["id"])
+    assert result["status"] == "validated", result
+    assert result["failed_base_replay"]["status"] == "failed"
+    assert [row["status"] for row in result["controls"]] == ["pass", "pass"]
+    assert [row["status"] for row in result["matrix"]] == ["pass", "pass"]
+    assert result["matrix"][1]["candidate_origin"] == "failed_base"
+    assert result["matrix"][1]["candidate_sha256"] == faulty["candidate_sha256"]
+
+
+@pytest.mark.parametrize("frontend,fixture,parameter,adapter,asset_edits", (
+    ("verilator", "ahb_single_staged_core", ".HOLD_SINGLE_REQUEST(1'b1)",
+     "ahblite_to_wishbone", (
+         ("wb_cyc <= HOLD_SINGLE_REQUEST && ahb_active",
+          "wb_cyc <= (HOLD_SINGLE_REQUEST || SINGLE_ONLY_RUNTIME_GUARD) && ahb_active"),
+         ("wb_stb <= HOLD_SINGLE_REQUEST && ahb_active",
+          "wb_stb <= (HOLD_SINGLE_REQUEST || SINGLE_ONLY_RUNTIME_GUARD) && ahb_active"),
+     )),
+    ("verilator", "axi4lite_single_core", ".DECOUPLED_WRITE_OPT_IN (1)",
+     "axi4lite_to_wishbone", (
+         ("if (!DECOUPLED_WRITE_OPT_IN) begin : legacy", "if (0) begin : legacy"),
+     )),
+    ("ghdl", "axi4lite_single_core", "DECOUPLED_WRITE_OPT_IN => true",
+     "axi4lite_to_wishbone", (
+         ("legacy : if not DECOUPLED_WRITE_OPT_IN generate", "legacy : if false generate"),
+         ("decoupled : if DECOUPLED_WRITE_OPT_IN generate", "decoupled : if true generate"),
+     )),
+    ("verilator", "p3_simple_axi4_single_core", ".ACCEPTED_HANDSHAKE_OPT_IN (1)",
+     "axi4_to_wishbone", (
+         ("if (!ACCEPTED_HANDSHAKE_OPT_IN) begin : gen_legacy",
+          "if (0) begin : gen_legacy"),
+     )),
+))
+def test_remaining_single_profile_adapter_repairs(tmp_path: Path, frontend: str,
+                                                  fixture: str, parameter: str,
+                                                  adapter: str,
+                                                  asset_edits: tuple[tuple[str, str], ...]):
+    if shutil.which("ghdl") is None or shutil.which("verilator") is None:
+        pytest.skip("GHDL and Verilator required")
+    _, _, state, selected = _selected_case(tmp_path, frontend, fixture)
+    binding = propose_connections(state_dir=state, selection_id=selected["id"])
+    canonical = render_wrapper(state_dir=state, binding_id=binding["id"])
+    suffix = "vhd" if frontend == "ghdl" else "sv"
+    broken_bytes = b"THIS_IS_BROKEN\n" + (state / canonical["artifact"]).read_bytes()
+    digest = hashlib.sha256(broken_bytes).hexdigest()
+    artifact = state / "artifacts" / f"{digest}.{suffix}"
+    artifact.write_bytes(broken_bytes)
+    artifact.chmod(0o600)
+    broken = _save_state(state, "candidate", {
+        **{key: value for key, value in canonical.items() if key not in {"id", "kind"}},
+        "artifact": f"artifacts/{digest}.{suffix}", "sha256": digest,
+        "size": len(broken_bytes),
+    })
+    compile_failure = compile_wrapper(state_dir=state, candidate_id=broken["id"])
+    assert compile_failure["status"] == "compile_failed"
+    disabled = parameter.replace("1'b1", "1'b0").replace(" (1)", " (0)").replace("=> true", "=> false")
+    faulty = propose_patch(state_dir=state, failure_kind="compile",
+                           failure_id=compile_failure["id"], edits=[
+                               {"old": "THIS_IS_BROKEN", "new": "-- disabled adapter profile" if suffix == "vhd" else "// disabled adapter profile"},
+                               {"old": parameter, "new": disabled},
+                           ])
+    faulty_run = validate_patch(state_dir=state, proposal_id=faulty["id"])
+    assert faulty_run["status"] == "rejected", faulty_run
+    failed = read_result(state_dir=state, result_kind="validation",
+                         result_id=faulty_run["validation_id"])
+    assert failed["status"] == "behavior_failed", failed
+    contract = repair_contract(state_dir=state, failure_kind="validation", failure_id=failed["id"])
+    proposed = propose_state_machine_patch(
+        state_dir=state, failure_kind="validation", failure_id=failed["id"],
+        asset_edits=[{"path": f"internal/{adapter}.{suffix}", "old": old, "new": new}
+                     for old, new in asset_edits], behavior_contract=contract)
+    result = validate_state_machine_patch(state_dir=state, proposal_id=proposed["id"])
+    assert result["status"] == "validated", result
+    assert result["failed_base_replay"]["status"] == "failed"
+    assert [row["status"] for row in result["controls"]] == ["pass", "pass"]
+    assert [row["status"] for row in result["matrix"]] == ["pass", "pass"]
+    selected_row = result["matrix"][0 if frontend == "verilator" else 1]
+    assert selected_row["candidate_origin"] == "failed_base"
+    assert selected_row["candidate_sha256"] == faulty["candidate_sha256"]

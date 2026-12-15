@@ -6,8 +6,11 @@ The optional workflow CLI and MCP facade now expose `repair-contract`,
 candidate repair path. Existing generation commands and the frozen checklist
 are unchanged.
 
-This bounded path supports the pinned AHB-Lite Single and AXI4-Lite Single
-fixture profiles. A proposal must name a saved failed compile or behavioral
+This bounded path supports the pinned AHB-Lite Single, AXI4-Lite Single, and
+simple AXI4 Single fixture profiles. The simple AXI4 SV/VHDL source bodies
+are copied byte-for-byte into `core/fixtures/p3_simple_axi4_single_core.*`;
+their hashes match the existing fixed-oracle source pins. A proposal must
+name a saved failed compile or behavioral
 result and return the exact host-supplied behavior contract. The contract
 records request and response events, ordering, delayed ACK, backpressure,
 arbitration, byte lanes, alignment, error, reset, bounded progress, and both
@@ -51,8 +54,16 @@ edit. Its selected template result is `validated_rebased`, since the failed
 wrapper bytes were separately altered. Forbidden fixture edits and weakened
 behavior contracts fail before execution.
 
-This checkpoint is limited to two selected Single fixture families. Simple
-AXI4 lacks an equivalent checked-in paired source fixture for this path;
-Dual and real-core matrices, broader reset/error/burst behavior, and
-independent review are still required before Phase 3 closure or production
-adapter/template promotion.
+The simple AXI4 Single case disables the VHDL accepted-handshake branch,
+reproduces the resulting behavioral failure, and validates a staged adapter
+branch correction against the identical failed wrapper bytes. Separate SV
+AHB, SV AXI4-Lite, VHDL AXI4-Lite, and SV simple AXI4 cases also reproduce
+their disabled selected branches and pass after isolated adapter edits. Each
+case checks both language controls and both proposed language results.
+
+This checkpoint covers only the six selected Single fixture route types.
+The two supported direct Wishbone real-core repairs are recorded separately
+in [the real-core checkpoint](p3-real-core-repair-checkpoint-2026-12-14.md).
+Named Dual and custom routes remain outside the approved support set.
+Broader reset/error/burst behavior and independent review are still required
+before Phase 3 closure or production adapter/template promotion.

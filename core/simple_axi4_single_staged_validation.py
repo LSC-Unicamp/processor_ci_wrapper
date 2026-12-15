@@ -61,6 +61,7 @@ def _run(argv: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProces
 def validate_staged_simple_axi4_single(
     candidate: Path, validation_root: Path, *, is_vhdl: bool,
     source_files: tuple[Path, ...], candidate_sha256: str | None = None,
+    adapter_path: Path | None = None, adapter_sha256: str | None = None,
 ) -> dict[str, object]:
     """Compile and run a pinned selected Processor and staged wrapper.
 
@@ -72,10 +73,11 @@ def validate_staged_simple_axi4_single(
     pins = _FIXTURES[is_vhdl]
     source = Path(source_files[0])
     candidate = Path(candidate)
+    adapter = Path(adapter_path) if adapter_path is not None else pins['adapter']
     validation_root = Path(validation_root)
     checked = ((source, pins['source']), (candidate, candidate_sha256 or pins['candidate']),
                (pins['bench'], pins['bench_sha']),
-               (pins['adapter'], pins['adapter_sha']), (pins['tool'], pins['tool_sha']))
+               (adapter, adapter_sha256 or pins['adapter_sha']), (pins['tool'], pins['tool_sha']))
     for path, expected in checked:
         if _digest(path) != expected:
             raise RuntimeError(f'Simple AXI4 staged validation input drift: {path}')
@@ -87,7 +89,7 @@ def validate_staged_simple_axi4_single(
 
     if is_vhdl:
         steps = (
-            ([str(pins['tool']), '-a', '--std=08', str(pins['adapter']),
+            ([str(pins['tool']), '-a', '--std=08', str(adapter),
               str(source), str(candidate), str(pins['bench'])], 90),
             ([str(pins['tool']), '-e', '--std=08', 'tb'], 30),
             ([str(pins['tool']), '-r', '--std=08', 'tb', '--stop-time=300ns'], 15),
@@ -97,7 +99,7 @@ def validate_staged_simple_axi4_single(
         steps = (
             ([str(pins['tool']), '--binary', '--timing', '-j', '1',
               '--top-module', 'tb', '-DSIMULATION', '--Wno-fatal', '--Mdir', str(obj),
-              str(pins['bench']), str(source), str(candidate), str(pins['adapter'])], 120),
+              str(pins['bench']), str(source), str(candidate), str(adapter)], 120),
             ([str(obj / 'Vtb')], 15),
         )
 

@@ -36,6 +36,17 @@ _CASES = {
         "error_response": "OKAY_only", "reset_recovery": "unqualified_by_this_fixture",
         "bounded_progress": "fixed_oracle_window",
     },
+    "simple-axi4-single": {
+        "fixture": "p3_simple_axi4_single_core", "adapter": "axi4_to_wishbone",
+        "capability": "simple32-id4-onebeat-okay-v1",
+        "request_events": "AW_W_AR_one_beat", "response_events": "B_R_with_ID_and_LAST",
+        "aw_w_ar_ordering": "accepted_handshake_write_then_read",
+        "delayed_ack": "hold_request", "backpressure": "hold_B_R",
+        "arbitration": "single_outstanding", "byte_lanes": "four_write_strobes",
+        "alignment": "word_aligned_fixture", "error_response": "OKAY_only",
+        "reset_recovery": "unqualified_by_this_fixture",
+        "bounded_progress": "fixed_oracle_window",
+    },
 }
 _MAX_EDIT = 24 * 1024
 _MAX_ASSET = 2 * 1024 * 1024
@@ -56,8 +67,13 @@ def _case_context(state: Path, failure_kind: str, failure_id: str):
     suffix = "vhd" if project["frontend"] == "ghdl" else "sv"
     from core import ahb_single_staged_validation as ahb
     from core import axi4lite_single_staged_validation as lite
-    pins = (ahb._PINS[project["frontend"] == "ghdl"] if profile == "ahblite-master32-single"
-            else {"source": lite._VHDL_CORE_SHA256 if suffix == "vhd" else lite._CORE_SHA256})
+    from core import simple_axi4_single_staged_validation as simple
+    if profile == "ahblite-master32-single":
+        pins = ahb._PINS[project["frontend"] == "ghdl"]
+    elif profile == "axi4lite-master32-single":
+        pins = {"source": lite._VHDL_CORE_SHA256 if suffix == "vhd" else lite._CORE_SHA256}
+    else:
+        pins = simple._FIXTURES[project["frontend"] == "ghdl"]
     if len(project["source_hashes"]) != 1 or project["source_hashes"][0][1] != pins["source"]:
         raise WorkflowInputError("state-machine repair requires the pinned selected fixture source")
     return failed, base, project, profile, case
@@ -206,6 +222,9 @@ def _oracle(profile: str):
     if profile == "ahblite-master32-single":
         from core import ahb_single_staged_validation as module
         return module.validate_staged_ahb_single, module._PINS
+    if profile == "simple-axi4-single":
+        from core import simple_axi4_single_staged_validation as module
+        return module.validate_staged_simple_axi4_single, module._FIXTURES
     from core import axi4lite_single_staged_validation as module
     pins = {
         False: {"source": module._CORE_SHA256, "candidate": module._CANDIDATE_SHA256},
