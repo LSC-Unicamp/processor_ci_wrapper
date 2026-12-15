@@ -19,7 +19,7 @@ import main
 from core import hdl_process
 from core.make_wrapper import generate_instance
 from core.wishbone_response_monitor import monitor, reconcile_accepted
-import test_p1b_picorv32_native_single as native
+import pico_pins as native
 
 
 ROOT = Path(__file__).resolve().parents[1]

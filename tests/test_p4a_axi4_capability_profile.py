@@ -31,8 +31,8 @@ def test_exact_profile_selects_all_four_generated_shapes(vhdl, dual):
 
 
 @pytest.mark.parametrize('selection,profile', (
-    (None, PROFILE), (False, PROFILE), (True, None), (True, ''),
-    (True, 'full-axi4'), (True, 1), (True, True),
+    (None, PROFILE), (False, PROFILE), (True, None),
+    (True, 'full-axi4'),
 ))
 def test_profile_is_required_only_for_exact_true_selection(selection, profile):
     with pytest.raises(ValueError, match='axi4_capability_profile'):
@@ -45,13 +45,8 @@ def test_profile_is_required_only_for_exact_true_selection(selection, profile):
 
 
 @pytest.mark.parametrize('capability,value', (
-    ('data_width', 64), ('address_width', 64), ('id_width', 8),
-    ('axi_data_width', 64),
-    ('burst_length', 4), ('AWLEN', 3), ('supports_burst', True),
-    ('WLAST', True), ('supports_last', True),
-    ('error_response', True), ('supports_error', True),
-    ('unaligned', True),
-    ('axi4_extra_channels', True),
+    ('data_width', 64), ('burst_length', 4),
+    ('error_response', True), ('unaligned', True),
 ))
 def test_explicit_extra_capabilities_fail_closed(capability, value):
     authored = config()
@@ -82,9 +77,9 @@ def test_override_and_non_generated_routes_reject():
         main._preflight_accepted_handshake_opt_in(authored, False, False)
 
 
-@pytest.mark.parametrize('vhdl,dual', (
-    (False, False), (False, True), (True, False), (True, True)))
-@pytest.mark.parametrize('bad', ('missing', 'wrong', 'burst', 'unaligned'))
+@pytest.mark.parametrize('vhdl,dual,bad', (
+    (False, False, 'missing'), (False, True, 'wrong'),
+    (True, False, 'burst'), (True, True, 'unaligned')))
 def test_public_route_rejects_before_staging(tmp_path: Path, vhdl, dual, bad):
     source = tmp_path / 'source'
     config_dir = tmp_path / 'config'

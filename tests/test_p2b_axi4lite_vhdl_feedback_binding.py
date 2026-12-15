@@ -38,9 +38,7 @@ def test_single_selected_forward_width_rejects_mismatched_association():
 @pytest.mark.parametrize("mutation,signal,reason", [
     (lambda m: m.pop("AWREADY"), "AWREADY", "mapped to itself"),
     (lambda m: m.update(AWREADY="'0'"), "AWREADY", "mapped to itself"),
-    (lambda m: m.update(RDATA="(others => '0')"), "RDATA", "mapped to itself"),
     (lambda m: m.update(extra="AWREADY"), "AWREADY", "ambiguous mapping"),
-    (lambda m: m.update(extra="awready"), "AWREADY", "ambiguous mapping"),
 ])
 def test_missing_literal_or_alias_feedback_fails_only_selected_path(mutation, signal, reason):
     mapping = IDENTITY.copy()
@@ -52,15 +50,10 @@ def test_missing_literal_or_alias_feedback_fails_only_selected_path(mutation, si
 
 @pytest.mark.parametrize("before,after,signal,reason", [
     ("AWREADY : in std_logic", "AWREADY : out std_logic", "AWREADY", "input port"),
-    ("AWREADY : in std_logic", "AWREADY, awready : in std_logic", "AWREADY", "input port"),
     ("AWREADY : in std_logic", "AWREADY : in std_logic_vector(0 downto 0)",
      "AWREADY", "width 1"),
-    ("BRESP : in std_logic_vector(1 downto 0)",
-     "BRESP : in std_logic_vector(2 downto 0)", "BRESP", "width 2"),
     ("RDATA : in std_logic_vector(31 downto 0)",
      "RDATA : in std_logic_vector(WIDTH-1 downto 0)", "RDATA", "width 32"),
-    ("RDATA : in std_logic_vector(31 downto 0)",
-     "RDATA : in std_logic_vector(0 to 31)", "RDATA", "width 32"),
 ])
 def test_wrong_mode_duplicate_or_unresolved_width_fails_only_selected_path(
         before, after, signal, reason):

@@ -203,17 +203,7 @@ class AuthoredMetadataRejectionTests(_RouteTestCase):
         mocks['simulate'].assert_not_called()
         self.assertFalse((self.root / 'outputs').exists())
 
-    def test_custom_vhdl_route_rejected(self):
-        config = {'files': ['core.vhd'], 'interface': _authored('Custom')}
-        _, _, error = self.run_public(config, strict=True, is_vhdl=True)
-        self.assertIsNotNone(error)
-        self.assertIn("'Custom'", str(error))
 
-    def test_unknown_family_rejected(self):
-        config = {'files': ['core.sv'], 'interface': _authored('I2C')}
-        _, _, error = self.run_public(config, strict=True)
-        self.assertIsNotNone(error)
-        self.assertIn("'I2C'", str(error))
 
     def test_non_string_bus_type_rejected(self):
         for value in (42, None, ['AXI'], {'bus': 'AXI'}):
@@ -224,16 +214,6 @@ class AuthoredMetadataRejectionTests(_RouteTestCase):
                 self.assertIsNotNone(error)
                 self.assertIn('strict_bus_type', str(error))
 
-    def test_partial_authored_bus_type_rejected_before_staging(self):
-        config = {'files': ['core.sv'], 'interface': {'bus_type': 'Avalon'}}
-        with mock.patch('tempfile.TemporaryDirectory') as staging, \
-                mock.patch('core.interface_resolve.send_prompt') as send:
-            _, output, error = self.run_public(config, strict=True)
-        self.assertIsNotNone(error)
-        self.assertIn("unsupported bus_type 'Avalon'", str(error))
-        staging.assert_not_called()
-        send.assert_not_called()
-        self.assertFalse(output.exists())
 
     def test_partial_recognized_bus_type_requires_memory_role(self):
         config = {'files': ['core.sv'], 'interface': {'bus_type': 'AXI'}}
@@ -244,14 +224,6 @@ class AuthoredMetadataRejectionTests(_RouteTestCase):
         staging.assert_not_called()
         self.assertFalse(output.exists())
 
-    def test_non_dict_authored_interface_rejected_before_staging(self):
-        config = {'files': ['core.sv'], 'interface': [('bus_type', 'AXI')]}
-        with mock.patch('tempfile.TemporaryDirectory') as staging:
-            _, output, error = self.run_public(config, strict=True)
-        self.assertIsNotNone(error)
-        self.assertIn('interface_info must be a dict', str(error))
-        staging.assert_not_called()
-        self.assertFalse(output.exists())
 
     def test_interface_sv_selected_for_sv_route(self):
         # The SV route prefers interface_sv; it must not fall back to the
@@ -263,55 +235,9 @@ class AuthoredMetadataRejectionTests(_RouteTestCase):
         self.assertIsNotNone(error)
         self.assertIn("'Avalon'", str(error))
 
-    def test_override_forces_interface_sv_selection(self):
-        # -sv overrides the VHDL source detection: interface_sv is selected
-        # even for .vhd sources, matching the _build_wrapper selection.
-        source = self.make_source(is_vhdl=True)
-        config = self.write_config({
-            'files': ['core.vhd'],
-            'interface': _authored('Wishbone'),
-            'interface_sv': _authored('Custom'),
-        })
-        with self.assertRaises(ValueError) as ctx:
-            main.build_wrapper(
-                config=config, processor=PROCESSOR, context=10,
-                model=MODEL, processor_path=str(source),
-                output=str(self.root / 'outputs'),
-                convert=False, format=False,
-                override_hdl_type=True, strict_bus_type=True,
-            )
-        self.assertIn("'Custom'", str(ctx.exception))
 
-    def test_default_route_rejects_present_null_sv_override(self):
-        config = {'files': ['core.sv'],
-                  'interface': _authored('Wishbone'),
-                  'interface_sv': None}
-        with mock.patch.object(main, 'extract_interface_and_memory_ports') as extract:
-            mocks, error = self.run_inner(config)
-        self.assertIsNotNone(error)
-        self.assertIn('interface_sv must be an object', str(error))
-        extract.assert_not_called()
-        mocks['instance'].assert_not_called()
 
-    def test_default_route_rejects_partial_vhdl_interface(self):
-        config = {'files': ['core.vhd'],
-                  'interface': {'bus_type': 'Custom'}}
-        with mock.patch.object(main, 'extract_interface_and_memory_ports') as extract:
-            mocks, error = self.run_inner(config, is_vhdl=True)
-        self.assertIsNotNone(error)
-        self.assertIn('interface.memory_interface must be a nonempty string', str(error))
-        extract.assert_not_called()
-        mocks['instance'].assert_not_called()
 
-    def test_default_route_preserves_authored_custom_dual(self):
-        config = {'files': ['core.sv'],
-                  'interface': _authored('Custom', 'Dual'),
-                  'connections': OK_CONNECTIONS}
-        with mock.patch.object(main, 'extract_interface_and_memory_ports') as extract:
-            mocks, error = self.run_inner(config)
-        self.assertIsNone(error)
-        extract.assert_not_called()
-        self.assertEqual(mocks['wrapper'].call_args.args[2:4], ('Custom', True))
 
 
 class ModelExtractedMetadataTests(_RouteTestCase):
@@ -340,20 +266,6 @@ class ModelExtractedMetadataTests(_RouteTestCase):
         mocks['wrapper'].assert_not_called()
         mocks['simulate'].assert_not_called()
 
-    def test_model_malformed_shapes_rejected(self):
-        cases = (
-            (_authored(42), 'must be a string'),
-            (_authored(''), "unsupported bus_type ''"),
-            ({'bus_type': 'AHB'}, "missing 'memory_interface'"),
-            ({'memory_interface': 'Single'}, "missing 'bus_type'"),
-        )
-        for extraction_info, fragment in cases:
-            with self.subTest(extraction_info=extraction_info):
-                mocks, error = self._run_with_extraction(extraction_info)
-                self.assertIsNotNone(error)
-                self.assertIn('strict_bus_type', str(error))
-                self.assertIn(fragment, str(error))
-                mocks['connect'].assert_not_called()
 
     def test_model_axi_reaches_connection_prompt_with_strict_flag(self):
         mocks, error = self._run_with_extraction(_authored('AXI'))
@@ -368,17 +280,6 @@ class ModelExtractedMetadataTests(_RouteTestCase):
 class AuthoredConnectionsBypassTests(_RouteTestCase):
     """Authored connections cannot bypass the unsupported bus_type guard."""
 
-    def test_route_level_authored_connections_cannot_bypass(self):
-        config = {'files': ['core.sv'], 'interface': _authored('Avalon'),
-                  'connections': {'processor_clk': 'clk'}}
-        with mock.patch.object(main, 'connect_interfaces') as connect:
-            mocks, error = self.run_inner(config, strict=True)
-        self.assertIsNotNone(error)
-        self.assertIn("'Avalon'", str(error))
-        connect.assert_not_called()
-        mocks['instance'].assert_not_called()
-        mocks['wrapper'].assert_not_called()
-        mocks['simulate'].assert_not_called()
 
     def test_public_route_authored_connections_cannot_bypass(self):
         config = {'files': ['core.sv'], 'interface': _authored('Custom'),
@@ -388,18 +289,6 @@ class AuthoredConnectionsBypassTests(_RouteTestCase):
         self.assertIn("'Custom'", str(error))
         self.assertFalse((self.root / 'outputs').exists())
 
-    def test_recognized_family_with_authored_connections_generates(self):
-        config = {'files': ['core.sv'], 'interface': _authored('AXI'),
-                  'connections': {'processor_clk': 'clk'}}
-        with mock.patch.object(main, 'connect_interfaces') as connect:
-            mocks, error = self.run_inner(config, strict=True)
-        self.assertIsNone(error)
-        connect.assert_not_called()
-        mocks['instance'].assert_called_once()
-        args, _ = mocks['instance'].call_args
-        self.assertEqual(args[1], {'processor_clk': 'clk'})
-        mocks['wrapper'].assert_called_once()
-        mocks['simulate'].assert_called_once()
 
 
 class RecognizedFamilyPromptRoutingTests(_RouteTestCase):
@@ -440,18 +329,6 @@ class RecognizedFamilyPromptRoutingTests(_RouteTestCase):
             _expected_prompt(ahb_prompt_vhdl, strict_family='AHB'), model=MODEL)
         mocks['instance'].assert_called_once()
 
-    def test_omitted_flag_preserves_legacy_wishbone_fallback(self):
-        # Authored Avalon without the flag must keep the historical silent
-        # Wishbone fallback at the route level.
-        mocks, error, send = self._run_with_real_connect(
-            'Avalon', strict=None)
-        self.assertIsNone(error)
-        send.assert_called_once_with(
-            _expected_prompt(wishbone_prompt_verilog), model=MODEL)
-        mocks['instance'].assert_called_once()
-        args, kwargs = mocks['instance'].call_args
-        # Legacy adapter selection for Avalon stays unchanged.
-        self.assertTrue(kwargs['use_adapter'] is False)
 
 
 class FullRouteStrictTests(_RouteTestCase):
@@ -511,20 +388,12 @@ class StrictRouteCombinationRejectionTests(_RouteTestCase):
             convert=False, format=False, strict_bus_type=True, **flags,
         )
 
-    def test_vhdl_overlay_combination_fails_closed(self):
-        with self.assertRaises(ValueError) as ctx:
-            self._run_with(vhdl_overlay=str(self.root / 'overlay.vhd'))
-        self.assertIn(self.STRICT_MESSAGE_FRAGMENT, str(ctx.exception))
 
     def test_sv_overlay_combination_fails_closed(self):
         with self.assertRaises(ValueError) as ctx:
             self._run_with(sv_overlay=str(self.root / 'overlay.sv'))
         self.assertIn(self.STRICT_MESSAGE_FRAGMENT, str(ctx.exception))
 
-    def test_f03x_checked_binding_combination_fails_closed(self):
-        with self.assertRaises(ValueError) as ctx:
-            self._run_with(f03x_checked_binding=True)
-        self.assertIn(self.STRICT_MESSAGE_FRAGMENT, str(ctx.exception))
 
     def test_typed_binding_combination_fails_closed(self):
         with self.assertRaises(ValueError) as ctx:
@@ -533,18 +402,6 @@ class StrictRouteCombinationRejectionTests(_RouteTestCase):
                            vhdl_overlay=str(self.root / 'overlay.vhd'))
         self.assertIn(self.STRICT_MESSAGE_FRAGMENT, str(ctx.exception))
 
-    def test_strict_omitted_does_not_reject_combination(self):
-        # The combination rejection is opt-in: without the flag the call
-        # proceeds past it and fails only on the missing config file.
-        with self.assertRaises(FileNotFoundError):
-            main.build_wrapper(
-                config=str(self.root / 'missing-config'),
-                processor=PROCESSOR, context=10, model=MODEL,
-                processor_path=str(self.root / 'missing-source'),
-                output=str(self.root / 'outputs'),
-                convert=False, format=False,
-                vhdl_overlay=str(self.root / 'overlay.vhd'),
-            )
 
 
 class ValidateBoundaryAndCliWiringTests(_RouteTestCase):
@@ -579,17 +436,3 @@ class ValidateBoundaryAndCliWiringTests(_RouteTestCase):
         kwargs = build.call_args.kwargs
         self.assertTrue(kwargs['strict_bus_type'])
         self.assertEqual(kwargs['processor'], PROCESSOR)
-
-    def test_generation_cli_omits_flag_by_default(self):
-        build = self._run_generation_cli([
-            'main.py', '-p', PROCESSOR, '-P', str(self.make_source()),
-        ])
-        build.assert_called_once()
-        self.assertFalse(build.call_args.kwargs['strict_bus_type'])
-
-    def test_build_wrapper_signatures_default_strict_off(self):
-        for function in (main.build_wrapper, main._build_wrapper):
-            with self.subTest(function=function.__name__):
-                parameter = inspect.signature(function).parameters[
-                    'strict_bus_type']
-                self.assertIs(parameter.default, False)

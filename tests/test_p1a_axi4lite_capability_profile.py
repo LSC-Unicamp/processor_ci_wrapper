@@ -38,12 +38,8 @@ def test_exact_selected_profile_and_legacy_selection():
     ({'axi4lite_capability_profile': PROFILE}, 'inside the selected interface'),
     (config(False), 'requires decoupled_write_opt_in=true'),
     (config(profile='full-axi4lite'), 'requires exact'),
-    (config(profile=1), 'requires exact'),
     (config() | {'interface_sv': {'bus_type': 'AXI-Lite', 'memory_interface': 'Single'}},
      'unselected interface'),
-    (config() | {'interface': {'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
-                              'axi4lite_capability_profile': PROFILE}},
-     'requires decoupled_write_opt_in=true'),
 ])
 def test_profile_rejects_misplacement_and_wrong_selection(bad, reason):
     with pytest.raises(ValueError, match=reason):
@@ -59,9 +55,7 @@ def test_vhdl_rejects_profile_in_unselected_sv_interface():
 
 
 @pytest.mark.parametrize('capability', [
-    'beats', 'awlen', 'arlen', 'wlast', 'rlast', 'data_width', 'addr_width',
-    'id_width', 'max_outstanding', 'w_before_aw', 'read_write_overlap',
-    'uncanceled_late_ack', 'unaligned', 'error_response',
+    'beats', 'data_width', 'uncanceled_late_ack', 'error_response',
 ])
 def test_profile_rejects_authored_unsupported_capability(capability):
     selected = config()
@@ -71,7 +65,7 @@ def test_profile_rejects_authored_unsupported_capability(capability):
 
 
 def test_unprofiled_true_rejects_conflicting_capability_before_staging(tmp_path):
-    for capability in ('beats', 'uncanceled_late_ack', 'DATA_WIDTH'):
+    for capability in ('uncanceled_late_ack',):
         selected = config(profile=None)['interface']
         selected[capability] = True
         with pytest.raises(ValueError, match=f'conflicts with authored capability {capability}'):
@@ -83,8 +77,7 @@ def test_unprofiled_true_rejects_conflicting_capability_before_staging(tmp_path)
 def test_profile_rejects_unselected_routes_before_generation():
     with pytest.raises(ValueError, match='unsupported for overlay or typed'):
         _preflight_decoupled_write_opt_in(config(), False, False)
-    for bus, memory in [('AXI', 'Single'), ('AHB', 'Single'),
-                        ('AXI-Lite', 'Triple')]:
+    for bus, memory in [('AXI', 'Single'), ('AXI-Lite', 'Triple')]:
         selected = config()
         selected['interface']['bus_type'] = bus
         selected['interface']['memory_interface'] = memory

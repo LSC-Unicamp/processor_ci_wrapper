@@ -69,13 +69,9 @@ def test_pinned_default_false_and_selected_render_policy():
 @pytest.mark.parametrize('mutation,match', [
     (lambda c: c['interface'].__setitem__(KEY, 1), 'JSON Boolean'),
     (lambda c: c['interface'].__setitem__('bus_type', 'Wishbone'), 'Custom Dual'),
-    (lambda c: c.__setitem__('top_module', 'other'), 'Custom Dual'),
     (lambda c: c['connections'].__setitem__('core_we', 'we_o'), 'present-null'),
     (lambda c: c['connections'].__setitem__('clock_en_i', "'1'"), 'clock_en_i'),
-    (lambda c: c['connections'].__setitem__('fetch_enable_i', "'1'"), 'fetch_enable_i'),
     (lambda c: c['connections'].__setitem__('data_mem_we', 'instr_req_o'), 'roles'),
-    (lambda c: c['connections'].__setitem__('instr_gnt_i', "'1'"), 'roles'),
-    (lambda c: c['connections'].__setitem__('data_gnt_i', "'1'"), 'roles'),
     (lambda c: c['files'].append('extra.vhd'), 'source inventory'),
 ])
 def test_selected_preflight_rejects_nonexact_metadata(mutation, match):

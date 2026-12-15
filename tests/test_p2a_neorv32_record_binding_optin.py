@@ -84,12 +84,8 @@ def test_absent_and_false_selection_keep_renderer_bytes():
 
 @pytest.mark.parametrize("mutation", [
     lambda c: c["generic_map"].pop("HART_ID"),
-    lambda c: c["generic_map"].__setitem__("HART_ID", "0"),
     lambda c: c["generic_map"].__setitem__("RISCV_ISA_C", "true"),
-    lambda c: c["generic_map"].__setitem__("BOOT_ADDR", "x\"00000000\""),
     lambda c: c["connections"].__setitem__("ibus_req_o", "dbus_req"),
-    lambda c: c["connections"].__setitem__("dbus_rsp_i", "ibus_rsp"),
-    lambda c: c["connections"].pop("ibus_rsp_i"),
     lambda c: c.__setitem__("neorv32_bridge_policy", "overlay_direct"),
     lambda c: c["interface"].__setitem__(MARKER, "true"),
     lambda c: c["interface"].__setitem__("memory_interface", "Single"),

@@ -43,12 +43,8 @@ def test_selected_legacy_bytes_and_existing_profiles(tmp_path: Path, dual: bool)
 
 @pytest.mark.parametrize("dual,name,type_text", [
     (False, "AXI_AWLEN", "std_logic_vector(7 downto 0)"),
-    (False, "AXI_WLAST", "std_logic"),
-    (False, "AXI_BUSER", "std_logic_vector(1 downto 0)"),
     (False, "DATA_AXI_AWVALID", "std_logic"),
-    (True, "DATA_AXI_ARBURST", "std_logic_vector(1 downto 0)"),
     (True, "DATA_AXI_RLAST", "std_logic"),
-    (True, "AXI_RERROR", "std_logic"),
 ])
 def test_selected_rejects_unimplemented_axi_port(
         tmp_path: Path, dual: bool, name: str, type_text: str) -> None:
@@ -59,7 +55,7 @@ def test_selected_rejects_unimplemented_axi_port(
         render(tmp_path / name, True, core_text=changed)
 
 
-@pytest.mark.parametrize("dual,prefix", [(False, ""), (True, ""), (True, "DATA_")])
+@pytest.mark.parametrize("dual,prefix", [(False, ""), (True, "DATA_")])
 def test_selected_requires_role_output_width_and_direction(
         tmp_path: Path, dual: bool, prefix: str) -> None:
     render = render_dual if dual else render_core

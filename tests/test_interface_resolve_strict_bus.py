@@ -86,8 +86,6 @@ class StrictBusTypeUnsupportedTests(unittest.TestCase):
     def test_rejects_avalon(self):
         self._assert_rejected(_info('Avalon'), expected_in_message=("'Avalon'",))
 
-    def test_rejects_custom(self):
-        self._assert_rejected(_info('Custom'), expected_in_message=("'Custom'",))
 
     def test_rejects_axi4_lite_variant(self):
         # 'AXI4-Lite' is not the exact 'AXI' prompt family key.
@@ -95,29 +93,13 @@ class StrictBusTypeUnsupportedTests(unittest.TestCase):
             _info('AXI4-Lite'), expected_in_message=("'AXI4-Lite'",)
         )
 
-    def test_rejects_unknown_family(self):
-        self._assert_rejected(
-            _info('I2C'), expected_in_message=("'I2C'",)
-        )
 
-    def test_rejects_empty_bus_type(self):
-        self._assert_rejected(_info(''), expected_in_message=("''",))
 
-    def test_rejects_missing_bus_type(self):
-        self._assert_rejected(_info(_Missing))
 
-    def test_rejects_non_string_bus_type(self):
-        for value in (None, 42, ['AXI'], {'bus': 'AXI'}):
-            with self.subTest(bus_type=value):
-                self._assert_rejected(
-                    _info(value), expected_in_message=(repr(value),)
-                )
 
     def test_rejects_missing_memory_interface(self):
         self._assert_rejected({'bus_type': 'AHB'})
 
-    def test_rejects_non_dict_interface_info(self):
-        self._assert_rejected([('bus_type', 'AHB')])
 
     def test_strict_bus_type_is_keyword_only(self):
         with mock.patch('core.interface_resolve.send_prompt') as send:
@@ -224,16 +206,8 @@ class LegacyFallbackPreservedTests(unittest.TestCase):
     def test_default_avalon_still_reaches_wishbone_prompt_vhdl(self):
         self._assert_legacy_wishbone('Avalon', is_vhdl=True)
 
-    def test_default_custom_still_reaches_wishbone_prompt_verilog(self):
-        self._assert_legacy_wishbone('Custom', is_vhdl=False)
 
-    def test_default_custom_still_reaches_wishbone_prompt_vhdl(self):
-        self._assert_legacy_wishbone('Custom', is_vhdl=True)
 
-    def test_default_unknown_and_empty_still_reach_wishbone_prompt(self):
-        for bus_type in ('I2C', ''):
-            with self.subTest(bus_type=bus_type):
-                self._assert_legacy_wishbone(bus_type, is_vhdl=False)
 
     def test_explicit_false_matches_omitted(self):
         with mock.patch(

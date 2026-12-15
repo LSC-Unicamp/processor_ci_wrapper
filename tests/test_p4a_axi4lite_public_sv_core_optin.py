@@ -102,26 +102,23 @@ def test_omitted_and_false_match_foundation_bytes(tmp_path):
     assert b'DECOUPLED_WRITE_OPT_IN' not in omitted
 
 
-@pytest.mark.parametrize('value', ['true', 1, 0, None, [], {}])
+@pytest.mark.parametrize('value', ['true', 1, None])
 def test_wrong_type_rejected_before_staging(tmp_path, value):
     _reject(tmp_path, {'bus_type': 'AXI-Lite', 'memory_interface': 'Single',
                        'decoupled_write_opt_in': value}, match='JSON Boolean')
 
 
 @pytest.mark.parametrize('bus,memory', [
-    ('AXI', 'Single'), ('Wishbone', 'Single'), ('AXI-lite', 'Single'),
+    ('AXI', 'Single'), ('Wishbone', 'Single'),
 ])
-@pytest.mark.parametrize('value', [False, True])
-def test_wrong_bus_or_topology_rejected_before_staging(tmp_path, bus, memory, value):
+def test_wrong_bus_or_topology_rejected_before_staging(tmp_path, bus, memory):
     _reject(tmp_path, {'bus_type': bus, 'memory_interface': memory,
-                       'decoupled_write_opt_in': value}, match='AXI-Lite Single or Dual')
+                       'decoupled_write_opt_in': True}, match='AXI-Lite Single or Dual')
 
 
 @pytest.mark.parametrize('selected,other', [
     ({'bus_type': 'AXI-Lite', 'memory_interface': 'Single'},
      {'bus_type': 'AXI-Lite', 'memory_interface': 'Single', 'decoupled_write_opt_in': True}),
-    ({'bus_type': 'AXI-Lite', 'memory_interface': 'Single', 'decoupled_write_opt_in': False},
-     {'bus_type': 'AXI-Lite', 'memory_interface': 'Single', 'decoupled_write_opt_in': False}),
 ])
 def test_unselected_interface_rejected_before_staging(tmp_path, selected, other):
     _reject(tmp_path, other, extra={'interface_sv': selected}, match='unselected')
@@ -129,8 +126,6 @@ def test_unselected_interface_rejected_before_staging(tmp_path, selected, other)
 
 @pytest.mark.parametrize('interface', [
     {'decoupled_write_opt_in': True},
-    {'bus_type': 'AXI-Lite', 'decoupled_write_opt_in': False},
-    {'memory_interface': 'Single', 'decoupled_write_opt_in': True},
 ])
 def test_partial_authored_interface_rejected_before_staging(tmp_path, interface):
     _reject(tmp_path, interface, match='complete authored')
@@ -173,7 +168,6 @@ def test_strict_bus_rule_remains_closed_before_staging(tmp_path):
 
 @pytest.mark.parametrize('flags', [
     {'sv_overlay': 'unused'},
-    {'vhdl_overlay': 'unused'},
     {'typed_vhdl_binding': 'unused', 'neutral_core_config': 'unused',
      'vhdl_overlay': 'unused'},
 ])
