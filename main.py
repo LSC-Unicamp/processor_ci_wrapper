@@ -168,6 +168,66 @@ def _checked_sv_overlay(path: str | None, processor: str, top: str) -> Path | No
     return selected
 
 
+def _checked_overlay_request_path_count(overlay: Path, *, is_vhdl: bool) -> int:
+    """Count external request endpoints in an already SHA-pinned overlay."""
+    text = overlay.read_text(encoding='utf-8')
+    pattern = (r'\bentity\s+processorci_top\s+is\b.*?\bport\s*\((.*)\)\s*;'
+               r'\s*end\s+entity\s+processorci_top\b'
+               if is_vhdl else r'\bmodule\s+processorci_top\s*\((.*?)\)\s*;')
+    match = re.search(pattern, text, re.I | re.S)
+    if match is None:
+        raise ValueError('Pinned overlay lacks processorci_top external ports')
+    header = match[1]
+    def direction(name: str) -> str | None:
+        if is_vhdl:
+            match = re.search(rf'\b{re.escape(name)}\s*:\s*(in|out)\b', header, re.I)
+            return match[1].lower() if match else None
+        match = re.search(rf'\b(input|output)\s+(?:logic|wire)?\s*'
+                          rf'(?:\[[^]]+\]\s*)?{re.escape(name)}\b', header, re.I)
+        return {'input': 'in', 'output': 'out'}.get(match[1].lower()) if match else None
+    core = {'core_cyc': 'out', 'core_stb': 'out', 'core_addr': 'out',
+            'core_data_in': 'in', 'core_ack': 'in'}
+    data = {'data_mem_cyc': 'out', 'data_mem_stb': 'out',
+            'data_mem_addr': 'out', 'data_mem_data_in': 'in', 'data_mem_ack': 'in'}
+    if any(direction(name) != expected for name, expected in core.items()):
+        raise ValueError('Pinned overlay lacks a complete primary request endpoint')
+    selected_data = tuple(direction(name) for name in data)
+    if any(selected_data) and not all(selected_data):
+        raise ValueError('Pinned overlay has an incomplete second request endpoint')
+    if any(actual != expected for actual, expected in zip(selected_data, data.values())
+           if actual is not None):
+        raise ValueError('Pinned overlay second request endpoint direction differs')
+    count = 2 if all(selected_data) else 1
+    if not is_vhdl and (r'`define ENABLE_SECOND_MEMORY' in text) != (count == 2):
+        raise ValueError('Pinned overlay second-path define conflicts with external ports')
+    return count
+
+
+def _checked_typed_request_path_count(port_map: Mapping[str, str]) -> int:
+    """Require the selected typed source map to bind both external roles."""
+    roles = {str(name).casefold(): value for name, value in port_map.items()}
+    expected = {
+        'instr_req_o': 'core_cyc', 'instr_addr_o': 'core_addr_raw',
+        'instr_rdata_i': 'core_data_in_mux',
+        'data_req_o': 'data_mem_cyc', 'data_addr_o': 'data_mem_addr',
+        'data_rdata_i': 'data_mem_data_in_mux',
+    }
+    if any(roles.get(name) != value for name, value in expected.items()):
+        raise ValueError('Typed source binding lacks checked instruction/data request paths')
+    return 2
+
+
+def _check_overlay_request_path_metadata(config_data: dict, *, is_vhdl: bool,
+                                         count: int) -> None:
+    """Reject an authored topology that contradicts pinned wrapper ports."""
+    key = 'interface' if is_vhdl or 'interface_sv' not in config_data else 'interface_sv'
+    selected = config_data.get(key)
+    if isinstance(selected, dict) and 'memory_interface' in selected:
+        if selected['memory_interface'] not in ('Single', 'Dual') or (
+                (selected['memory_interface'] == 'Dual') != (count == 2)):
+            raise ValueError('Authored interface topology conflicts with pinned overlay request paths')
+
+
 def _vhdl_without_comments(text: str) -> str:
     """Remove VHDL line comments without treating quoted text as comments."""
     result = []
@@ -1544,6 +1604,13 @@ def build_wrapper(
         selected = _checked_vhdl_overlay(vhdl_overlay, processor, config_data['top_module'])
         check_f03x_identity(config_path, patch_path, resolved_processor_path, selected,
                             config_data.get('files', []))
+    checked_request_path_count = (
+        _checked_typed_request_path_count(receipt.port_map) if receipt is not None else
+        2 if (axi4lite_named_dual or simple_axi4_named_dual or
+              t02x_readonly_instruction_opt_in or neorv32_record_binding_opt_in or
+              f03x_checked_binding) else
+        1 if (axi4lite_named_single or simple_axi4_named_single or ahb_single_opt_in) else
+        None)
     if typed_route:
         output_dir.parent.mkdir(parents=True, exist_ok=True)
     # Render and validate away from the caller's known-good wrapper. The
@@ -1606,10 +1673,7 @@ def build_wrapper(
                    if t02x_bundled_sink_contract else {}),
                 neorv32_record_binding_opt_in=neorv32_record_binding_opt_in,
                 selected_adapter_validate=selected_adapter_family,
-                checked_request_path_count=(
-                    2 if axi4lite_named_dual or simple_axi4_named_dual else
-                    1 if axi4lite_named_single or simple_axi4_named_single or ahb_single_opt_in else
-                    None),
+                checked_request_path_count=checked_request_path_count,
             )
         finally:
             assert_input_hashes(canonical_hashes)
@@ -2028,26 +2092,24 @@ def _build_wrapper(
         shutil.copyfile(selected_sv_overlay, rendered)
         if hashlib.sha256(rendered.read_bytes()).hexdigest() != PINNED_SV_OVERLAYS[processor][1]:
             raise ValueError(f'Pinned SV overlay changed while rendering {processor}')
+        overlay_paths = _checked_overlay_request_path_count(rendered, is_vhdl=False)
+        _check_overlay_request_path_metadata(config_data, is_vhdl=False, count=overlay_paths)
+        if checked_request_path_count is not None and checked_request_path_count != overlay_paths:
+            raise ValueError('Selected source roles conflict with pinned SV overlay request paths')
         if neutral_generation_job is not None:
             return _validate_neutral_generated_candidate(
                 neutral_generation_job, candidate=rendered,
                 source_root=Path(processor_path), processor=processor,
                 output=output, simulation_files=simulation_files,
-                second_memory=True, snapshots=candidate_validation_hashes)
+                second_memory=overlay_paths == 2, snapshots=candidate_validation_hashes)
         _validate_staged_wrapper(rendered, candidate_validation_hashes,
             processor, simulation_files, include_flags, output,
-            second_memory=True, is_vhdl=False,
+            second_memory=overlay_paths == 2, is_vhdl=False,
             extra_flags=extra_flags + config_data.get('simulation_extra_flags', []),
         )
         return
 
     if selected_overlay is not None:
-        overlay_second_memory = ((config_data.get('interface') or {}).get('memory_interface') == 'Dual'
-                                 if typed_receipt is not None else processor == 'F03x')
-        if typed_receipt is None and overlay_second_memory and (
-            config_data.get('interface') or {}
-        ).get('memory_interface') != 'Dual':
-            raise ValueError('Pinned F03x overlay requires authored Dual interface')
         rendered = Path(output) / f'{processor}.vhd'
         rendered.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(selected_overlay, rendered)
@@ -2055,6 +2117,13 @@ def _build_wrapper(
                                 else PINNED_VHDL_OVERLAYS[processor][1])
         if hashlib.sha256(rendered.read_bytes()).hexdigest() != expected_overlay_sha:
             raise ValueError(f'Pinned VHDL overlay changed while rendering {processor}')
+        overlay_paths = _checked_overlay_request_path_count(rendered, is_vhdl=True)
+        _check_overlay_request_path_metadata(config_data, is_vhdl=True, count=overlay_paths)
+        if checked_request_path_count is not None and checked_request_path_count != overlay_paths:
+            raise ValueError('Selected source roles conflict with pinned VHDL overlay request paths')
+        overlay_second_memory = overlay_paths == 2
+        if processor == 'F03x' and (config_data.get('interface') or {}).get('memory_interface') != 'Dual':
+            raise ValueError('Pinned F03x overlay requires authored Dual interface')
         if selected_vhdl_generics and typed_receipt is None:
             _require_pipelined_vhdl_generic(rendered)
         vhdl_kwargs = {
