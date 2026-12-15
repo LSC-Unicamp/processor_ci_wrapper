@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import p4c_f03x_effective_job_manifest as manifest_builder
+from scripts import f03x_effective_job_manifest as manifest_builder
 
 
 ROOT = Path(__file__).resolve().parents[1]

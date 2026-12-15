@@ -71,7 +71,7 @@ class KlessydraMainJobTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             report_path = Path(directory) / 'jobs.json'
             subprocess.run([
-                sys.executable, str(ROOT / 'scripts/cfg02_klessydra_main_job_probe.py'),
+                sys.executable, str(ROOT / 'scripts/klessydra_main_job_probe.py'),
                 '--processor-ci-root', str(PROCESSOR_CI),
                 '--output', str(report_path),
             ], cwd=ROOT, check=True, capture_output=True, text=True, timeout=120)

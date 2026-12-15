@@ -1,6 +1,6 @@
 # CV32E40S ACT failure classification
 
-The [pure classifier](../scripts/p0a_classify_cv32e40s_failures.py) replays seven saved reports, checks each raw SHA-256 before parsing it, and emits the [classification JSON](p0a-cv32e40s-failure-classification-2026-12-13.json). It performs no HDL build or simulation. The reports retain the matched core, flat config, ACT I-addi image, RV-Bench revision, Verilator executable, source lists, effective argv, and bounded run records. The [passive RVFI capture script](../scripts/p0_cv32e40s_passive_rvfi.py) is a reproduction aid; it was finalized after the first capture, so its current bytes are not claimed as the script bytes used by every original run.
+The [pure classifier](../scripts/classify_cv32e40s_failures.py) replays seven saved reports, checks each raw SHA-256 before parsing it, and emits the [classification JSON](p0a-cv32e40s-failure-classification-2026-12-13.json). It performs no HDL build or simulation. The reports retain the matched core, flat config, ACT I-addi image, RV-Bench revision, Verilator executable, source lists, effective argv, and bounded run records. The [passive RVFI capture script](../scripts/cv32e40s_passive_rvfi.py) is a reproduction aid; it was finalized after the first capture, so its current bytes are not claimed as the script bytes used by every original run.
 
 | Variant | First absent reference retirement | Relevant bus and control evidence | Outcome |
 | --- | --- | --- | --- |

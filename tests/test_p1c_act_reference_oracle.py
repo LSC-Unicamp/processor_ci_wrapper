@@ -12,8 +12,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_cv32e40s_act_breadth as breadth
-from p1c_act_execution_oracle_audit import selected_signature_write_bytes
+import cv32e40s_act_breadth as breadth
+from act_execution_oracle_audit import selected_signature_write_bytes
 
 
 def test_t06_retired_beq_jal_destinations_and_jalr_link_fail_closed():

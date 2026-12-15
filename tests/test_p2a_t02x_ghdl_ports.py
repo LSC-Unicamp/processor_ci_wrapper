@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import p2a_t02x_ghdl_ports as observer
-from scripts.p2a_t02x_ghdl_ports import EXPECTED, compare_generics, compare_ports
+from scripts import t02x_ghdl_ports as observer
+from scripts.t02x_ghdl_ports import EXPECTED, compare_generics, compare_ports
 
 
 SAVED = Path(__file__).resolve().parents[1] / 'docs/p2a-t02x-ghdl-ports-2026-12-12.json'

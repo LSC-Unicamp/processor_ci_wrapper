@@ -11,8 +11,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_act_t05_cv_trap_context as context
-import p1c_act_t05_sail_store_plan as plan_reader
+from scripts.qualification.oracles import act_t05_cv_trap_context as context
+from scripts.qualification.oracles import act_t05_sail_store_plan as plan_reader
 
 
 PLAN = ROOT / 'tests/fixtures/p1c_act_t05_sail_store_plans.json'

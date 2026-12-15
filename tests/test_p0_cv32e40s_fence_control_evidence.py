@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p0_cv32e40s_fence_control as control  # noqa: E402
+import cv32e40s_fence_control as control  # noqa: E402
 
 
 def load(name: str) -> dict:

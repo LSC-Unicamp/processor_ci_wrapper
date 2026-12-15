@@ -1,1 +1,0 @@
-qualification/support/p1c_act_memory_map.py

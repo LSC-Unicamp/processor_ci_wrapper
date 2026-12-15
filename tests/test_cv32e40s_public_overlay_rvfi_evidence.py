@@ -47,9 +47,9 @@ class PublicOverlayEvidenceTest(unittest.TestCase):
                          "no_mismatch_in_captured_reference_prefix")
         self.assertTrue(report["comparison"]["accepted_bus_equals_C"])
         self.assertEqual(report["script_sha256"], hashlib.sha256(
-            (ROOT / "scripts/p0_cv32e40s_public_overlay_rvfi.py").read_bytes()).hexdigest())
+            (ROOT / "scripts/cv32e40s_public_overlay_rvfi.py").read_bytes()).hexdigest())
         self.assertEqual(report["generator_script_sha256"], hashlib.sha256(
-            (ROOT / "scripts/p0_cv32e40s_public_overlay_generate.py").read_bytes()).hexdigest())
+            (ROOT / "scripts/cv32e40s_public_overlay_generate.py").read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ class IbexMainJobTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             report_path = Path(directory) / 'ibex.json'
             subprocess.run([
-                sys.executable, str(ROOT / 'scripts/cfg02_ibex_main_job_probe.py'),
+                sys.executable, str(ROOT / 'scripts/ibex_main_job_probe.py'),
                 '--processor-ci-root', str(PROCESSOR_CI),
                 '--output', str(report_path),
             ], cwd=ROOT, check=True, capture_output=True, text=True, timeout=240)

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/p0c_vexriscv_isolated_check.py'
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/vexriscv_isolated_check.py'
 spec = importlib.util.spec_from_file_location('p0c_vexriscv_isolated_check', SCRIPT)
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)

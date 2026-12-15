@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from scripts import p1c_pico_subword_small_qualify as qualify
+from scripts import pico_subword_small_qualify as qualify
 
 
 ROOT = Path(__file__).resolve().parents[1]

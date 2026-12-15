@@ -16,9 +16,9 @@ import pytest
 from core import hdl_process
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import p0_cv32e40s_arch_differential as prior
+import cv32e40s_arch_differential as prior
 import test_p1d_real_core_load_store_pair as pair
-from p1d_cv32_strict_overlay_candidate import strict_overlay_candidate
+from scripts.qualification.support.cv32_strict_overlay_candidate import strict_overlay_candidate
 
 
 BENCH = pair.BENCH

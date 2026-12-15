@@ -18,7 +18,7 @@ reused; all stimuli are deterministic, so no random seed is consumed.
 
 ## Commands and accepted run
 
-From the Wrapper repository root, use a fresh artifact directory for every run:
+The accepted 2026-12-15 run used these commands from its recorded checkout:
 
 ```sh
 python3 -m scripts.p6_local_tiers quick --artifact-root /tmp/wrapper-p6-quick-RUN
@@ -27,14 +27,18 @@ python3 -m scripts.p6_local_tiers core --artifact-root /tmp/wrapper-p6-core-RUN
 python3 -m scripts.p6_local_tiers broad --artifact-root /tmp/wrapper-p6-broad-RUN
 ```
 
+The current command is `python3 -m scripts.qualification_tiers <tier>
+--artifact-root <fresh-dir>`. The 2026-12-15 script rename keeps the old
+receipts and their command hashes historical; current runs produce new keys.
+
 `--list` prints a tier's argv without executing it. Quick runs focused
 schema/plan, neutral-input, compatibility, MCP workflow and report tests.
 Protocol runs six **current-source** fixtures, one for each AHB/AXI adapter and
 HDL. The new [test](../tests/test_p6_current_protocol_fixtures.py) pins each
 current adapter digest and invokes its existing independent bench; the archived
 test nodes and saved receipts remain pinned to their original source and skip on
-drift. Core runs the [Pico](../scripts/p6_pico_wiring_matrix.py) and
-[NEORV32](../scripts/p6_neorv32_wiring_matrix.py) matrices serially. Broad is
+drift. Core runs the [Pico](../scripts/pico_wiring_matrix.py) and
+[NEORV32](../scripts/neorv32_wiring_matrix.py) matrices serially. Broad is
 the on-demand full pytest tier; it is available but was not run for this
 bounded closure. Historical evidence nodes are expected to skip when their
 immutable source pins drift, while current-route nodes continue running.

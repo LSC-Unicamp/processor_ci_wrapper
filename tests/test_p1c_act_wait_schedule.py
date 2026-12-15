@@ -11,11 +11,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_cv32e40s_act_breadth as breadth
-from p1c_act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
-from p1c_act_obi_parity import PORTS, corrected_private_wrapper
-from p1c_act_terminal_drain import TOP_SHA256, terminal_cpp, terminal_top
-from p1c_act_seeded_compare import compare_seeded
+import cv32e40s_act_breadth as breadth
+from scripts.qualification.oracles.act_wait_schedule import delayed_top, parse_wait_samples, verify_wait_samples
+from scripts.qualification.oracles.act_obi_parity import PORTS, corrected_private_wrapper
+from scripts.qualification.oracles.act_terminal_drain import TOP_SHA256, terminal_cpp, terminal_top
+from scripts.qualification.oracles.act_seeded_compare import compare_seeded
 
 
 def test_wait_transform_preserves_zero_delay_receipt_and_map():

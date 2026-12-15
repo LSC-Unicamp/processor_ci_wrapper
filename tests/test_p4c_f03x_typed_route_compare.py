@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from scripts.p4c_f03x_typed_route_compare import differences
+from scripts.f03x_typed_route_compare import differences
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / 'docs/p4c-f03x-typed-route-compare-2026-12-10.json'

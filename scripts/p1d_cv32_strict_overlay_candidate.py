@@ -1,1 +1,0 @@
-qualification/support/p1d_cv32_strict_overlay_candidate.py

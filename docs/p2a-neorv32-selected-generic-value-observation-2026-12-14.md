@@ -10,7 +10,7 @@ GHDL SHA-256
 and all 20 original source hashes matched the accepted profile. The core
 checkout HEAD was `352535060d629fe2d268020e85b7959b83774581`.
 
-The [one-shot probe](../scripts/p2a_neorv32_selected_generic_probe.py) copied
+The [one-shot probe](../scripts/neorv32_selected_generic_probe.py) copied
 those sources to `/tmp/p2a-neorv32-selected-value-observation-20261214` and
 inserted a concurrent report-only process into the copied CPU architecture.
 Its [exact diff](../tests/fixtures/p2a_neorv32_selected_generic_observer.diff)

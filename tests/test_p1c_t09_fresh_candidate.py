@@ -8,7 +8,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_t09_fresh_candidate as route
+import t09_fresh_candidate as route
 
 
 class FreshT09Controls(unittest.TestCase):

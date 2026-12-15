@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_act_isw_sail_body import compare_body  # noqa: E402
+from scripts.qualification.oracles.act_isw_sail_body import compare_body  # noqa: E402
 from test_p1c_act_isw_case_oracle import inputs, run  # noqa: E402
 
 

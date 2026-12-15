@@ -29,7 +29,8 @@ build directories, not in `docs/` or source packages.
 - `templates/` and `internal/` hold generation assets and HDL runtime assets.
 - [`scripts/`](../scripts/README.md) documents capture runners and private
   qualification helpers. Saved runners are evidence tools, not production
-  generation APIs.
+  generation APIs. The [phase-free command migration](script-role-reorganization-2026-12-15.md)
+  records the current entry points and the historical receipt boundary.
 - `tests/` checks these boundaries; `tests/fixtures/` holds pinned inputs.
 
 For a structural change, first classify whether the path is a public command,

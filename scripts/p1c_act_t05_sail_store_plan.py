@@ -1,1 +1,0 @@
-qualification/oracles/p1c_act_t05_sail_store_plan.py

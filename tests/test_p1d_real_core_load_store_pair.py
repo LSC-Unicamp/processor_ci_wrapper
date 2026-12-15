@@ -99,7 +99,7 @@ def resource_gate() -> dict:
 def cv_case(root: Path) -> None:
     """Subprocess boundary keeps RV-Bench's historical core module private."""
     sys.path.insert(0, str(ROOT / 'scripts'))
-    import p0_cv32e40s_arch_differential as prior
+    import cv32e40s_arch_differential as prior
 
     root.mkdir(parents=True)
     record = {'case': 'CV32E40S-SV', 'status': 'unsupported', 'calls': [],

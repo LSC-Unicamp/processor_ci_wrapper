@@ -12,9 +12,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_act_t05_sail_store_plan as oracle
-import p1c_cv32e40s_act_breadth as breadth
-from p1c_act_execution_oracle_audit import selected_signature_write_bytes
+from scripts.qualification.oracles import act_t05_sail_store_plan as oracle
+import cv32e40s_act_breadth as breadth
+from act_execution_oracle_audit import selected_signature_write_bytes
 
 
 FIXTURE = ROOT / 'tests/fixtures/p1c_act_t05_sail_store_plans.json'

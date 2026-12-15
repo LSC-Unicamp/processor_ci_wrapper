@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import scripts.p0_cv32e40s_arch_differential as capture
+import scripts.cv32e40s_arch_differential as capture
 
-from scripts.p0_cv32e40s_arch_differential import PINS, first_difference, verify_pins
+from scripts.cv32e40s_arch_differential import PINS, first_difference, verify_pins
 
 
 class ArchDifferentialTest(unittest.TestCase):

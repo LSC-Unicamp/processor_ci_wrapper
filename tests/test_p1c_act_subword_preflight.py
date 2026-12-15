@@ -11,8 +11,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_cv32e40s_act_breadth as breadth
-from p1c_act_subword_oracle import compare_subword_loads, parse_retload
+import cv32e40s_act_breadth as breadth
+from scripts.qualification.oracles.act_subword_oracle import compare_subword_loads, parse_retload
 
 
 def test_subword_extension_preserves_seven_case_receipt_and_pins_four_inputs():

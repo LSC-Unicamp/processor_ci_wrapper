@@ -1,1 +1,0 @@
-qualification/oracles/p1c_act_t02_fetch_oracle.py

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from core.ahb_single_staged_validation import _PINS
-from scripts.p4c_ahb_stateful_final_jobs import response_events
+from scripts.ahb_stateful_final_jobs import response_events
 
 
 ROOT = Path(__file__).resolve().parents[1]

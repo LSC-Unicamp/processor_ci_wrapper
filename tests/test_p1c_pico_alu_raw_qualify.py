@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_pico_alu_raw_qualify as qualify  # noqa: E402
+import pico_alu_raw_qualify as qualify  # noqa: E402
 
 
 CANDIDATE = ROOT / 'tests/fixtures/p1b_picorv32_native_single.sv'

@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_pico_fetch_candidate as case
+import pico_fetch_candidate as case
 
 CANDIDATE = ROOT / 'tests/fixtures/p1b_picorv32_native_single.sv'
 CANDIDATE_SHA = '64845ec8e98e9a7415bdcf3bfc704c04dfc6d8addecd46a300aee2d098b2b65f'

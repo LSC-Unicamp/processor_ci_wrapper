@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from core.neorv32_record_binding import SOURCES
-from scripts.p2a_neorv32_selected_generic_probe import (
+from scripts.neorv32_selected_generic_probe import (
     ANCHOR, INSTANCE_PATH, SOURCE_ROOT, observer_process, parse_reports,
     selected_types, sha,
 )

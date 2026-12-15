@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p0_cv32e40s_passive_rvfi import compare_prefix  # noqa: E402
+from cv32e40s_passive_rvfi import compare_prefix  # noqa: E402
 
 
 def _load(name: str) -> dict:

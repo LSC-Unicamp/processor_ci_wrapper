@@ -1,6 +1,6 @@
 # P1-D same-profile strict SV/VHDL four-event comparison
 
-The [bounded runner](../scripts/p1d_strict_cross_backend_directed.py) reused
+The [bounded runner](../scripts/strict_cross_backend_directed.py) reused
 the accepted synthetic 32-bit classic four-event workload, independent
 expected events and two fixture sources. Its [raw report](p1d-strict-cross-backend-directed-2026-12-13.json)
 is SHA-256 `d3ad160d21ad36a2aa0ba5faf6e0a2d5a9dc8e5e62567bfbfb331e071394161b`.

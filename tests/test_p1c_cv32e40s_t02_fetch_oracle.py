@@ -12,8 +12,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import p1c_cv32e40s_act_breadth as act
-from p1c_act_t02_fetch_oracle import verify_fetch_retire
+import cv32e40s_act_breadth as act
+from scripts.qualification.oracles.act_t02_fetch_oracle import verify_fetch_retire
 
 
 @pytest.mark.parametrize("name", ["I-sw-00", "I-beq-00", "I-jal-00"])

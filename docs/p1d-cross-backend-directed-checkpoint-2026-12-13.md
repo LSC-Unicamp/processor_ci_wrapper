@@ -1,6 +1,6 @@
 # P1-D four-event SV/VHDL directed comparison
 
-The [bounded runner](../scripts/p1d_cross_backend_directed.py) executed one
+The [bounded runner](../scripts/cross_backend_directed.py) executed one
 Verilator SystemVerilog case followed by one GHDL VHDL-2008 case in separate
 temporary build roots. Its [raw receipt](p1d-cross-backend-directed-2026-12-13.json)
 pins the two fixture bytes, memory image, simulator binaries, effective

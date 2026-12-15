@@ -8,7 +8,7 @@ from pathlib import Path
 
 from core import hdl_process
 from core.wishbone_response_monitor import monitor, reconcile_accepted
-from scripts import p1c_pico_subword_small_qualify as subword
+from scripts import pico_subword_small_qualify as subword
 
 
 ROOT = Path(__file__).resolve().parents[1]

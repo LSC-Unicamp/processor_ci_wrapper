@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_case2_final_gpr import qualify_case2_terminal_gpr  # noqa: E402
+from scripts.qualification.oracles.case2_final_gpr import qualify_case2_terminal_gpr  # noqa: E402
 
 
 def _load(name: str, digest: str) -> dict:

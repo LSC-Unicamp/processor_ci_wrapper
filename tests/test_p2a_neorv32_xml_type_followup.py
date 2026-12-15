@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import p2a_neorv32_xml_type_followup as followup
+import neorv32_xml_type_followup as followup
 
 
 def fixtures():

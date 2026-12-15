@@ -12,8 +12,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_act_memory_map import classify_data_address  # noqa: E402
-from p1c_cv32e40s_response_edges import parse_edges  # noqa: E402
+from scripts.qualification.support.act_memory_map import classify_data_address  # noqa: E402
+from cv32e40s_response_edges import parse_edges  # noqa: E402
 
 
 PINS = {

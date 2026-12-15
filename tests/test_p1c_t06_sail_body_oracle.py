@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_t06_sail_body_oracle import assess, CASES  # noqa: E402
+from t06_sail_body_oracle import assess, CASES  # noqa: E402
 
 
 TESTS = Path('/home/gabcro/Code/Processor_CI/processor_ci_tests')

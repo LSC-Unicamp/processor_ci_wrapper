@@ -12,11 +12,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_act_t04_saved_oracle as oracle
-import p1c_act_t05_sail_store_plan as stores
-import p1c_act_t05_cv_trap_context as context
-import p1c_cv32e40s_act_breadth as breadth
-from p1c_act_subword_oracle import compare_subword_loads, parse_retload
+from scripts.qualification.oracles import act_t04_saved_oracle as oracle
+from scripts.qualification.oracles import act_t05_sail_store_plan as stores
+from scripts.qualification.oracles import act_t05_cv_trap_context as context
+import cv32e40s_act_breadth as breadth
+from scripts.qualification.oracles.act_subword_oracle import compare_subword_loads, parse_retload
 
 
 PLAN = ROOT / 'tests/fixtures/p1c_act_t04_sail_body_plans.json'

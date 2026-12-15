@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_cv32e40s_response_edges import parse_edges  # noqa: E402
+from cv32e40s_response_edges import parse_edges  # noqa: E402
 
 
 def _with_totals(lines: list[str]) -> str:

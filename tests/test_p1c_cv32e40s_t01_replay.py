@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_cv32e40s_t01_replay as replay  # noqa: E402
+import cv32e40s_t01_replay as replay  # noqa: E402
 
 
 def test_saved_reset_epoch_and_first_real_divergence() -> None:

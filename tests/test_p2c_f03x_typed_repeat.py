@@ -2,12 +2,12 @@
 
 These tests never launch GHDL, never read the RV-Bench checkout and never run
 the repeat job; they exercise only the pure gate/comparison functions of
-scripts/p2c_f03x_typed_repeat.py with fabricated data.
+scripts/f03x_typed_repeat.py with fabricated data.
 """
 import unittest
 
-import scripts.p4c_f03x_typed_route_compare as accepted
-from scripts import p2c_f03x_typed_repeat as repeat
+import scripts.f03x_typed_route_compare as accepted
+from scripts import f03x_typed_repeat as repeat
 
 
 def saved_pins():

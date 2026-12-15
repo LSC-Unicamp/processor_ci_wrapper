@@ -9,8 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/p0c_f03x_model_free_validate.py'
-spec = importlib.util.spec_from_file_location('p0c_f03x_model_free_validate', SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/f03x_model_free_validate.py'
+spec = importlib.util.spec_from_file_location('f03x_model_free_validate', SCRIPT)
 validate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(validate)
 

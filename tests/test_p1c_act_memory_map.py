@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 
-from scripts import p1c_act_memory_map as mapping
+from scripts.qualification.support import act_memory_map as mapping
 
 
 def test_exact_printer_and_ram_replay_do_not_alias():

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.cfg02_klessydra_main_job_probe import _run_case
+from scripts.klessydra_main_job_probe import _run_case
 
 
 ROOT = Path(__file__).resolve().parents[1]

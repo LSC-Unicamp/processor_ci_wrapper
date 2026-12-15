@@ -4,7 +4,7 @@ import copy
 import unittest
 
 from core.f03x_checked_binding import ROWS
-from scripts.p2a_f03x_ghdl_ports import compare_ports
+from scripts.f03x_ghdl_ports import compare_ports
 
 
 def observed():

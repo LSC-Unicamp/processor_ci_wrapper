@@ -60,7 +60,7 @@ class PinnedAhbMainJobTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             report_path = Path(directory) / 'jobs.json'
             subprocess.run([
-                sys.executable, str(ROOT / 'scripts/cfg02_ahb_main_job_probe.py'),
+                sys.executable, str(ROOT / 'scripts/ahb_main_job_probe.py'),
                 '--processor-ci-root', str(PROCESSOR_CI),
                 '--output', str(report_path),
             ], cwd=ROOT, capture_output=True, text=True, check=True, timeout=180)

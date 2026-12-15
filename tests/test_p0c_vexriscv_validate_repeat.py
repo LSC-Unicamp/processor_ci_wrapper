@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/p0c_vexriscv_validate_repeat.py'
-spec = importlib.util.spec_from_file_location('p0c_vexriscv_validate_repeat', SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/vexriscv_validate_repeat.py'
+spec = importlib.util.spec_from_file_location('vexriscv_validate_repeat', SCRIPT)
 import sys
 sys.path.insert(0, str(SCRIPT.parent))
 repeat = importlib.util.module_from_spec(spec)

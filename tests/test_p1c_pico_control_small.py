@@ -10,7 +10,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts import p1c_pico_control_small as case
+from scripts import pico_control_small as case
 from core.wishbone_response_monitor import monitor, reconcile_accepted
 
 CANDIDATE = ROOT / 'tests/fixtures/p1b_picorv32_native_single.sv'

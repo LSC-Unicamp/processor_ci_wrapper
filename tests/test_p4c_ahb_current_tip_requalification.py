@@ -7,7 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from scripts.p4c_ahb_prepared_final_jobs import response_events
+from scripts.ahb_prepared_final_jobs import response_events
 
 
 ROOT = Path(__file__).resolve().parents[1]

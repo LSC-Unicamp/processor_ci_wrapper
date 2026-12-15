@@ -11,7 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import p1c_selected_candidate_matrix as matrix
+import selected_candidate_matrix as matrix
 
 
 class MatrixControls(unittest.TestCase):

@@ -20,7 +20,7 @@ class ActualJobProbeTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             report_path = Path(directory) / 'comparison.json'
             subprocess.run([
-                sys.executable, str(ROOT / 'scripts/cfg02_actual_job_probe.py'),
+                sys.executable, str(ROOT / 'scripts/actual_job_probe.py'),
                 '--processor-ci-root', str(RV_ROOT.parent),
                 '--output', str(report_path),
             ], cwd=ROOT, capture_output=True, text=True, timeout=60, check=True)

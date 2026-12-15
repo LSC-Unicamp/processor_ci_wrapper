@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from p1c_act_qualify_case import main, qualify, run_live_isw, run_candidate  # noqa: E402
-from p1c_act_t04_saved_oracle import compare_all_load_results, compare_body_loads  # noqa: E402
+from act_qualify_case import main, qualify, run_live_isw, run_candidate  # noqa: E402
+from scripts.qualification.oracles.act_t04_saved_oracle import compare_all_load_results, compare_body_loads  # noqa: E402
 
 
 RECEIPTS = {
@@ -77,7 +77,7 @@ def test_wrong_case_and_changed_body_fail_without_promoting_smoke(tmp_path):
 
 def test_new_cli_writes_one_versioned_report_without_replacing_it(tmp_path, monkeypatch):
     report = tmp_path / 'result.json'
-    args = ['p1c_act_qualify_case.py', '--case', 'I-sw-00', '--receipt',
+    args = ['act_qualify_case.py', '--case', 'I-sw-00', '--receipt',
             str(ROOT / 'docs' / RECEIPTS['I-sw-00']), '--output', str(report)]
     monkeypatch.setattr(sys, 'argv', args)
     assert main() == 0
@@ -141,7 +141,7 @@ def test_live_capture_qualifies_only_its_generated_receipt(tmp_path, monkeypatch
         from subprocess import CompletedProcess
         return CompletedProcess(argv, 0, 'captured\n', '')
 
-    monkeypatch.setattr('p1c_act_qualify_case.subprocess.run', capture)
+    monkeypatch.setattr('act_qualify_case.subprocess.run', capture)
     result = run_live_isw(receipt)
     assert result['status_level'] == 'directed', result
     assert result['capture']['receipt_pinning'] == 'generated_in_this_invocation'
@@ -232,7 +232,7 @@ def test_candidate_same_invocation_keeps_saved_mode_and_job_pins(tmp_path, monke
         candidate.with_suffix('.stdout.gz').write_bytes(stdout.read_bytes())
         return CompletedProcess(argv, 0, '', '')
 
-    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', capture)
+    monkeypatch.setattr('act_qualify_case._run_candidate_capture', capture)
     result = run_candidate('I-sw-00', candidate, wait_profile='seeded')
     assert result['status_level'] == 'directed', result
     assert result['qualification_mode'] == 'candidate_same_invocation'
@@ -249,7 +249,7 @@ def test_candidate_same_invocation_keeps_saved_mode_and_job_pins(tmp_path, monke
         altered.with_suffix('.stdout.gz').write_bytes(stdout.read_bytes())
         return CompletedProcess(argv, 0, '', '')
 
-    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', changed_job)
+    monkeypatch.setattr('act_qualify_case._run_candidate_capture', changed_job)
     failed = run_candidate('I-sw-00', altered, wait_profile='seeded')
     assert failed['status_level'] == 'failed'
     assert failed['first_failure']['path'] == 'candidate.private_harness'
@@ -274,7 +274,7 @@ def test_candidate_t02_rejects_changed_image_backed_core_ack(tmp_path, monkeypat
         receipt.with_suffix('.stdout.gz').write_bytes(gzip.compress(altered, mtime=0))
         return CompletedProcess(argv, 0, '', '')
 
-    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', capture)
+    monkeypatch.setattr('act_qualify_case._run_candidate_capture', capture)
     result = run_candidate('I-sw-00', receipt, wait_profile='seeded')
     assert result['status_level'] == 'failed'
     assert result['first_failure']['path'] == 'candidate.t02_fetch_retire'
@@ -306,7 +306,7 @@ def test_candidate_keeps_corrected_legacy_lb_nonpass_visible(tmp_path, monkeypat
         candidate.with_suffix('.stdout.gz').write_bytes(stdout.read_bytes())
         return CompletedProcess(argv, 1, '', '')
 
-    monkeypatch.setattr('p1c_act_qualify_case._run_candidate_capture', capture)
+    monkeypatch.setattr('act_qualify_case._run_candidate_capture', capture)
     result = run_candidate('I-lb-00', candidate)
     assert result['status_level'] == 'directed', result
     assert result['raw_capture_status'] == 'captured_nonpass'

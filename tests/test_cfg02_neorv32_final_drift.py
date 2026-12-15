@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from scripts.cfg02_neorv32_final_drift import CURRENT, LEGACY, OUTPUT, build_artifact, classify
+from scripts.neorv32_final_drift import CURRENT, LEGACY, OUTPUT, build_artifact, classify
 
 
 class Neorv32FinalDriftTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class Neorv32FinalDriftTests(unittest.TestCase):
             generated = Path(directory) / 'drift.json'
             result = subprocess.run(
                 [sys.executable, str(LEGACY.parents[1] /
-                                   'scripts/cfg02_neorv32_final_drift.py'),
+                                   'scripts/neorv32_final_drift.py'),
                  '--output', str(generated)], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('pinned config sha256: expected', result.stderr)
