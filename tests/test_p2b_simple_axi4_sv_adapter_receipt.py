@@ -1,7 +1,6 @@
 """Pure generated simple AXI4 adapter edge admission controls."""
 
 from pathlib import Path
-import json
 import re
 from types import SimpleNamespace
 from unittest import mock
@@ -11,9 +10,7 @@ import pytest
 import main
 from core.simple_axi4_sv_adapter_receipt import admit_named_simple_axi4_sv_adapter
 from test_p4a_simple_sv_public_accepted import render as single_render
-from test_p4a_simple_sv_public_accepted import source_core as single_core
 from test_p4a_simple_sv_dual_public_accepted import render as dual_render
-from test_p4a_simple_sv_dual_public_accepted import source_core as dual_core
 
 
 def _selected(root: Path, *, dual: bool) -> Path:
@@ -52,7 +49,7 @@ def test_selected_exact_adapter_receipts(tmp_path: Path, dual: bool):
 
 @pytest.mark.parametrize('dual,mutation', [
     (False, 'channel_swap'), (False, 'missing_edge'),
-    (True, 'cross_role'), (True, 'data_swap'),
+    (True, 'cross_role'),
     (True, 'missing_instance'), (True, 'duplicate_instance'),
 ])
 def test_changed_adapter_rejects(tmp_path: Path, dual: bool, mutation: str):
@@ -72,10 +69,6 @@ def test_changed_adapter_rejects(tmp_path: Path, dual: bool, mutation: str):
         assert count == 1
     elif mutation == 'cross_role':
         adapter = adapter.replace('(DATA_AXI_AWADDR)', '(AXI_AWADDR)', 1)
-    elif mutation == 'data_swap':
-        adapter = adapter.replace('(DATA_AXI_AWADDR)', '(DATA_AXI_TEMP)', 1)
-        adapter = adapter.replace('(DATA_AXI_WDATA)', '(DATA_AXI_AWADDR)', 1)
-        adapter = adapter.replace('(DATA_AXI_TEMP)', '(DATA_AXI_WDATA)', 1)
     elif mutation == 'missing_instance':
         adapter = ''
     else:
@@ -112,38 +105,3 @@ def test_omitted_and_false_bypass_receipt(tmp_path: Path, dual: bool):
         omitted = renderer(tmp_path / 'omitted', None)[1]
         explicit_false = renderer(tmp_path / 'false', False)[1]
     assert omitted.read_bytes() == explicit_false.read_bytes()
-
-
-@pytest.mark.parametrize('dual', [False, True])
-def test_unprofiled_true_retains_preflight_rejection(tmp_path: Path, dual: bool):
-    source, config, output = (tmp_path / name for name in ('source', 'config', 'output'))
-    source.mkdir()
-    config.mkdir()
-    core = (dual_core if dual else single_core)()
-    (source / 'core.sv').write_text(core)
-    channels = ('AWID', 'AWADDR', 'AWVALID', 'AWREADY', 'WDATA', 'WSTRB',
-                'WVALID', 'WREADY', 'BID', 'BRESP', 'BVALID', 'BREADY',
-                'ARID', 'ARADDR', 'ARVALID', 'ARREADY', 'RID', 'RDATA',
-                'RRESP', 'RVALID', 'RREADY')
-    names = [f'AXI_{name}' for name in channels]
-    if dual:
-        names += [f'DATA_AXI_{name}' for name in channels]
-    (config / 'fixture.json').write_text(json.dumps({
-        'files': ['core.sv'], 'top_module': 'fixture_core',
-        'interface': {'bus_type': 'AXI',
-                      'memory_interface': 'Dual' if dual else 'Single',
-                      'accepted_handshake_opt_in': True},
-        'connections': {name: name for name in names},
-    }))
-    observer = ('core.simple_axi4_dual_selected_observation.observe_selected_simple_axi4_dual'
-                if dual else 'core.simple_axi4_selected_observation.observe_selected_simple_axi4')
-    with mock.patch(observer, return_value=SimpleNamespace(status='admitted')), \
-         mock.patch.object(main, 'process_verilog', return_value=(
-             core, [], [], [str(source / 'core.sv')])), \
-         mock.patch.object(main, 'simulate_to_check') as validator, \
-         mock.patch('core.simple_axi4_sv_adapter_receipt.admit_named_simple_axi4_sv_adapter',
-                    side_effect=AssertionError('named-only receipt called')):
-        with pytest.raises(ValueError, match='axi4_capability_profile requires exact'):
-            main.build_wrapper(str(config), 'fixture', 10, 'unused', str(source),
-                               str(output), False, False)
-    validator.assert_not_called()

@@ -47,19 +47,6 @@ class SourceTreeIntegrityTest(unittest.TestCase):
                                str(output), False, False,
                                source_tree_integrity=enabled)
 
-    def test_unlisted_nested_header_mutation_preserves_known_good(self):
-        with tempfile.TemporaryDirectory() as directory:
-            config, source, output, _, destination = self.fixture(directory)
-            with self.assertRaisesRegex(RuntimeError, "Source-tree integrity changed"):
-                self.build(config, source, output, enabled=True, mutate=True)
-            self.assertEqual(destination.read_bytes(), b"known-good")
-
-    def test_unchanged_control_promotes_exact_candidate(self):
-        with tempfile.TemporaryDirectory() as directory:
-            config, source, output, _, destination = self.fixture(directory)
-            self.build(config, source, output, enabled=True, mutate=False)
-            self.assertEqual(destination.read_bytes(), b"validated-candidate")
-
     def test_validation_reads_private_copy_and_original_mutation_blocks_promotion(self):
         for mutate in (False, True):
             with self.subTest(mutate=mutate), tempfile.TemporaryDirectory() as directory:

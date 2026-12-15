@@ -11,7 +11,7 @@ from core.make_wrapper import (
     AXI4LITE_FORWARD_WIDTHS, generate_instance, generate_instance_vhdl,
 )
 from core.typed_operation_plan import OperationError
-from test_p2b_simple_axi4_named_dual_complete import MAPPING as SIMPLE_DUAL_MAP, SV_CORE
+from test_named_endpoint_admission import SIMPLE_DUAL_MAP, SIMPLE_DUAL_SV_CORE
 from test_p4a_axi4lite_generated_sv_core_smoke import CORE as LITE_SV_CORE
 from test_p4a_axi4lite_generated_vhdl_core_smoke import CORE as LITE_VHDL_CORE, PORTS
 from test_p4a_simple_sv_public_accepted import CHANNELS as SIMPLE_CHANNELS, source_core
@@ -52,7 +52,7 @@ def _profiles():
                                ('AXI_AWADDR', 'AXI_WREADY', 'AXI_RDATA')),
         'simple_sv_dual': ('core.simple_axi4_sv_dual_operations',
                            'admit_named_simple_axi4_sv_dual_operations',
-                           SV_CORE, SIMPLE_DUAL_MAP, False,
+                           SIMPLE_DUAL_SV_CORE, SIMPLE_DUAL_MAP, False,
                            {'use_adapter': True, 'second_memory': True,
                             'axi4_core_feedback': True, 'simple_axi4_dual_complete': True},
                            AXI4_SV_FORWARD_WIDTHS, AXI4_CORE_FEEDBACK_WIDTHS,
