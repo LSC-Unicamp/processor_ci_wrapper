@@ -181,7 +181,7 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 - [ ] Remove hardcoded Ollama endpoint/model defaults from deterministic generation and provide model-neutral CLI or optional MCP tools with typed inputs/errors.
 - [ ] Use bounded inspect → plan → edit → validate → diagnose/retry with minimal context, disposable worktree patches and reviewable provenance.
-- [ ] Demonstrate repair of curated real mapping failures without allowing agents to alter tests/references, disable assertions or self-approve failures.
+- [x] Demonstrate repair of curated real mapping failures without allowing agents to alter tests/references, disable assertions or self-approve failures. The pinned PicoRV32 connection and VexRiscv endpoint agent runs, real-core MCP rejection and noncanonical-pass controls, conservative edit guard, and independent review are recorded in [the real-core repair guard checkpoint](p3-real-core-repair-guard-review-2026-12-14.md). This closes the curated-case demonstration only; arbitrary future HDL, route promotion, and the other Phase 3 bullets remain open.
 
 ## Phase 4 / WRAP-02 — bus adapters, VHDL and nonintrusive integration (in progress)
 

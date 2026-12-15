@@ -13,6 +13,7 @@ from pathlib import Path
 from core.workflow.binding import _PROFILES, _TIMING, _render_profile
 from core.workflow.initial import ROOT, WorkflowInputError, _read_state, _save_state, _source, _state_dir, _tool_version
 from core.workflow.validation import _candidate_context, _run_once
+from core.workflow.repair_policy import guard_repair_surface
 
 
 _CASES = {
@@ -257,6 +258,7 @@ def propose_state_machine_patch(*, state_dir: str | Path, failure_kind: str,
             if changed.count(row["old"]) != 1:
                 raise WorkflowInputError("asset patch old text must occur exactly once")
             changed = changed.replace(row["old"], row["new"], 1)
+        guard_repair_surface(original, changed)
         contents = changed.encode("utf-8")
         if not 0 < len(contents) <= _MAX_ASSET or hashlib.sha256(contents).hexdigest() == original_sha:
             raise WorkflowInputError("asset patch is empty or exceeds byte limit")

@@ -12,6 +12,7 @@ from core.workflow.initial import WorkflowInputError, _read_state, _save_state, 
 from core.workflow.validation import (
     _candidate_context, _run_once, compile_wrapper, validate_wrapper,
 )
+from core.workflow.repair_policy import guard_repair_surface
 
 
 MAX_EDIT = 16 * 1024
@@ -78,6 +79,7 @@ def propose_patch(*, state_dir: str | Path, failure_kind: str, failure_id: str,
         if changed.count(row["old"]) != 1:
             raise WorkflowInputError("patch old text must occur exactly once")
         changed = changed.replace(row["old"], row["new"], 1)
+    guard_repair_surface(original, changed)
     contents = changed.encode("utf-8")
     if not 0 < len(contents) <= MAX_CANDIDATE:
         raise WorkflowInputError("patched candidate exceeds byte limit")
