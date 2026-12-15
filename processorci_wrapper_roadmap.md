@@ -256,28 +256,35 @@ No unsupported signal connection should quietly become an unreported constant. A
 
 ### Phase 5 — Integration report and consumer handoff (P1/P2)
 
+**Finite v1 scope complete:** the owner approved the v1 report contract and
+one capture of the existing NEORV32 T09 directed response profile. The
+[reviewed report and typed handoff](docs/p5-wrap03-v1-handoff-closure-2026-12-15.md)
+retain three earlier smoke reports at their lower level. The selected T09
+Custom/native route remains compatibility evidence; this closure does not
+add a P2 route or claim ISA discovery.
+
 **Goal:** Publish the Wrapper integration evidence already established by the
 qualified Phase 1 and Phase 4 validation workloads, without turning Wrapper
 into an ISA discovery or ProcessorCI Tests runner. [The owner scope decision](docs/p5-wrap03-scope-decision-2026-12-14.md)
 supersedes the earlier proposed extra RV32I qualification subset.
 
-- [ ] Identify the existing qualified validation profile, effective job,
+- [x] Identify the existing qualified validation profile, effective job,
   image, expected transactions, completion rule and timeout in each report.
   Reference a Tests-owned package ID when an existing case has one; do not
   create a second ISA test manifest or require a new ISA-specific run.
-- [ ] Reuse the accepted directed, protocol and real-core validation evidence
+- [x] Reuse the accepted directed, protocol and real-core validation evidence
   from earlier phases. Run an existing focused check only if current report
   fields cannot be established from its pinned receipt.
-- [ ] Preserve configured `march`, when present, as an authored or assumed
+- [x] Preserve configured `march`, when present, as an authored or assumed
   input with its provenance. Do not infer confirmed ISA support, select new
   workloads from an assumption, or treat a Wrapper run as ISA discovery.
-- [ ] Publish an immutable integration report tied to authored input,
+- [x] Publish an immutable integration report tied to authored input,
   source, wrapper and effective-job digests, commands, artifacts, transaction
   evidence, validation level and per-test status.
-- [ ] Separate test outcomes into `wrapper_mapping`, `bus_protocol`, `harness_or_environment`, `core_behavior`, `unknown` where evidence allows; do not infer an unsupported root cause.
-- [ ] Deliver a typed, stale-digest-rejecting reference to NTV, Inspector and
+- [x] Separate test outcomes into `wrapper_mapping`, `bus_protocol`, `harness_or_environment`, `core_behavior`, `unknown` where evidence allows; do not infer an unsupported root cause.
+- [x] Deliver a typed, stale-digest-rejecting reference to NTV, Inspector and
   Tests. Those consumers choose and execute their own later workloads.
-- [ ] Preserve test traces and first-failure details to feed automated agent repair.
+- [x] Preserve test traces and first-failure details to feed automated agent repair.
 
 **Acceptance:** A reviewed immutable report and typed consumer reference
 faithfully describe the already qualified Wrapper profiles, preserve unknown
@@ -560,7 +567,7 @@ The Phase 5 owner decision reuses prior qualified Wrapper validation receipts.
 Wrapper does not schedule a new ISA test subset or discover `march`; later
 ProcessorCI Tests and Inspector workflows own those activities.
 
-**Pending cross-tool decisions:** CFG-01 effective-job field/API contract is approved for shadow comparison; the Wrapper-local synthetic directed result boundary is approved for T4, while the shared integration report contract, pinned-core timing variants, minimum directed suite and VHDL parity gate remain open. The synthetic classic timing profile and interface-count versus storage distinction are settled for T3/T4 only. These decisions do not block the bounded fixture, transaction and input-immutability work above.
+**Cross-tool decisions:** CFG-01 effective-job field/API contract is approved for shadow comparison; the Wrapper-local synthetic directed result boundary is approved for T4. The owner approved the shared Wrapper integration report/reference v1 for the finite Phase 5 handoff. Pinned-core timing variants, broader directed suites and VHDL parity beyond the selected profiles remain separate qualification scope. The synthetic classic timing profile and interface-count versus storage distinction are settled for T3/T4 only.
 
 ## 14. Bounded implementation plan after the oracle gate
 

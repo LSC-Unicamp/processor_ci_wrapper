@@ -28,3 +28,9 @@ This decision changes the first open Phase 5 checklist item's scope while
 preserving the four-item count and Open status. It does not reopen prior
 qualification gates, claim a new behavioral result or change the thirteen
 frozen P0/P1/P2/P4 gate IDs.
+
+**Later owner approval, 2026-12-15:** v1 report/reference fields and one
+existing directed-profile capture under a neutral effective job were
+approved. The [Phase 5 closure](p5-wrap03-v1-handoff-closure-2026-12-15.md)
+records the resulting evidence and finite handoff boundary; the original
+2026-12-14 Open status above remains this decision's historical state.

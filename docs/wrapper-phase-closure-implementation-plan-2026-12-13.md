@@ -343,6 +343,11 @@ review. Keep wrapper, bus, harness, core and unknown classifications separate.
 Inspector owns ISA discovery and ProcessorCI Tests owns later ISA test runs;
 neither implementation belongs to Wrapper closure.
 
+The owner later approved the v1 contract and one existing directed capture.
+The [finite Phase 5 closure](p5-wrap03-v1-handoff-closure-2026-12-15.md)
+records the resulting NEORV32 T09 evidence and typed reference. The original
+planning scope above is retained for context.
+
 **Phase 6 / M4:** pin a representative real corpus and a small fault mutation
 set, compare known-good and known-bad wrappers under identical profiles,
 create CI tiers for pure/schema, protocol simulation, selected core and

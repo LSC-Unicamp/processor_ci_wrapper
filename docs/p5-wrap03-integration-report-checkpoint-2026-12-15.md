@@ -62,3 +62,8 @@ identity. A focused capture of an existing directed profile may be needed
 after the shared contract is chosen. Until then the first, second and fourth
 Phase 5 checklist items are only partly satisfied, and no classification
 matrix with independently supported failure causes can be claimed.
+
+**Resolved later on 2026-12-15:** the owner approved v1 and the existing
+NEORV32 T09 directed capture. The [closure and consumer handoff](p5-wrap03-v1-handoff-closure-2026-12-15.md)
+supersedes this checkpoint's pending-decision status; this historical
+checkpoint and its three smoke reports retain their original evidence level.

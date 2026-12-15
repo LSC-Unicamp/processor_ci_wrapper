@@ -318,19 +318,22 @@ The 2026-12-10 user scope decision treats reaching simulation as sufficient for 
 
 **Selected AXI4 port exclusions, 2026-12-13.** [x] Reject extra AXI-prefixed Processor ports absent from the selected simple adapter and require exact forward output widths, directions and unique bindings for VHDL Single/Dual (`52a6475`) and SV Single/Dual (`c1e5755`, `002c4af`). Valid selected wrapper bytes and omitted/false behavior stay unchanged; the merged width-table reference is fixed at `1670a16`. [x] Requalify active source pins after these guards; 84 pure tests pass with six HDL cases deselected (`fb44ab4`). The support profile, broader protocol checks and frozen P4-A gate remain Open.
 
-## Phase 5 / WRAP-03 — integration report and consumer handoff (open)
+## Phase 5 / WRAP-03 — integration report and consumer handoff (complete for v1 finite scope)
 
 The [saved-evidence report checkpoint](p5-wrap03-integration-report-checkpoint-2026-12-15.md)
 publishes three immutable Wrapper-local candidate reports and typed references
 for existing Ibex and NEORV32 neutral signature-smoke executions. Selected
 inputs, receipt bytes and consumer expected identities are checked; neither
 run supplies directed oracle or retained waveform bytes, and shared report
-schema approval remains pending. No Phase 5 item closes from this checkpoint.
+schema approval was pending at that checkpoint. The owner subsequently
+approved v1 and one existing NEORV32 directed capture; the
+[closure and typed handoff](p5-wrap03-v1-handoff-closure-2026-12-15.md)
+records the exact evidence and limits.
 
-- [ ] Identify the existing qualified Wrapper validation profiles, effective jobs, images, expected transactions, completion rules and timeouts in the report; reuse accepted execution evidence without scheduling a separate ISA workload. [Owner scope decision](p5-wrap03-scope-decision-2026-12-14.md).
-- [ ] Publish an immutable integration report tied to authored input, source and effective-job digests, commands, artifacts, transaction evidence and per-test status. `WRAP-03-T1`.
-- [ ] Distinguish mapping, bus, harness/environment, core behavior and unknown failures only when evidence supports the classification; preserve first-failure trace for later repair.
-- [ ] Deliver a typed handoff to NTV, Inspector and Tests after shared report-contract decisions; reject stale digests. Inspector implementation remains outside this work.
+- [x] Identify the existing qualified Wrapper validation profiles, effective jobs, images, expected transactions, completion rules and timeouts in the report; reuse accepted execution evidence without scheduling a separate ISA workload. [Owner scope decision](p5-wrap03-scope-decision-2026-12-14.md).
+- [x] Publish an immutable integration report tied to authored input, source and effective-job digests, commands, artifacts, transaction evidence and per-test status. `WRAP-03-T1`.
+- [x] Distinguish mapping, bus, harness/environment, core behavior and unknown failures only when evidence supports the classification; preserve first-failure trace for later repair.
+- [x] Deliver a typed handoff to NTV, Inspector and Tests after shared report-contract decisions; reject stale digests. Inspector implementation remains outside this work.
 
 ## Phase 6 — reproducibility and qualification (open)
 
@@ -349,4 +352,4 @@ schema approval remains pending. No Phase 5 item closes from this checkpoint.
   Owner-approved Discover/Wrapper scope closure: [finite decision](/home/gabcro/Code/Processor_CI/processor_ci_configuration_contracts/docs/cfg02-discover-wrapper-closure-2026-12-14.md). Inspector, NTV and Perf are deferred to later refactors; no unavailable or failed final job is called equal, and the all-consumer publisher path remains unapproved.
 - [x] `WRAP-01`: closed for the eight exact certified routes under the frozen P1-A/B/C/D and P2-A/B mapping. Bus-interface roles and physical memory organization remain distinct; explicit nulls are preserved. [Finite closure](m2-wrap01-eight-route-closure-2026-12-14.md). Historical Custom/native and legacy routes remain compatibility or unsupported.
 - [x] `WRAP-02`: move timeout/program/backend policy into a reproducible effective job while preserving legacy compatibility and nonintrusive integration. [Frozen-scope closure](wrap02-frozen-scope-closure-2026-12-14.md).
-- [ ] `WRAP-03`: publish the reviewed integration report and typed consumer reference only after behavioral/report acceptance. No Inspector edits in this phase.
+- [x] `WRAP-03`: approved v1 [integration report and typed consumer reference](p5-wrap03-v1-handoff-closure-2026-12-15.md) after one accepted existing directed NEORV32 T09 capture. Historical Custom/native compatibility remains labeled; no Inspector edits in this phase.

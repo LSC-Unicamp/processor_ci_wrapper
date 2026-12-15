@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -86,6 +87,42 @@ def test_reference_rejects_tampering_and_wrong_expected_identity(tmp_path: Path)
         _verify(reference, source, ROOT, neutral)
 
 
+def test_directed_neorv32_handoff_and_retained_artifact_drift(tmp_path: Path) -> None:
+    source = Path("/home/gabcro/Code/Processor_CI/RV-Bench/cores/neorv32")
+    receipt = ROOT / "docs/p5-neorv32-directed-neutral-final-2026-12-15.json"
+    saved = json.loads(receipt.read_text())
+    report_path, reference = publish_saved_validation(
+        receipt_path=receipt, source_root=source, wrapper_root=ROOT,
+        output_dir=tmp_path / "published", published_at=STAMP)
+    report = json.loads(report_path.read_text())
+    assert _verify(reference, source, ROOT, saved["neutral_job"]).status_level == "directed"
+    assert report["provenance"]["fresh_execution"] is True
+    assert report["execution_time"] == saved["phase5_capture"]["completed_at"]
+    assert report["validation"]["per_test"][0]["test_id"] == "t09_split"
+    assert report["validation"]["directed_validation"]["response_count"] == 2
+    assert report["validation"]["directed_validation"]["first_mismatch"] is None
+    assert report["validation_profile"]["validation_backing"] == "dual_separate"
+    assert report["failure"] == {"cause": "none", "first_failure": None, "review": None}
+    assert report["observed_interface"]["status"] == "source_verified_selected_fixture"
+    assert report["observed_interface"]["route_support"] == "compatibility_custom_native"
+    assert set(report["artifacts"]) == {"receipt", "waveform", "ack_report",
+                                        "per_test_report", "interface_evidence"}
+
+    shadow = tmp_path / "shadow"
+    selected = report["selected_inputs"]
+    interface = json.loads((ROOT / report["artifacts"]["interface_evidence"]["path"]).read_text())
+    for item in (selected["config"], selected["wrapper"], selected["program"],
+                 selected["data_program"], *report["artifacts"].values(),
+                 interface["binding_source"], interface["prior_checkpoint"]):
+        target = shadow / item["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / item["path"], target)
+    assert _verify(reference, source, shadow, saved["neutral_job"]).status_level == "directed"
+    (shadow / report["artifacts"]["waveform"]["path"]).write_bytes(b"changed")
+    with pytest.raises(IntegrationReportError, match="waveform bytes differ"):
+        _verify(reference, source, shadow, saved["neutral_job"])
+
+
 def test_reference_rejects_selected_input_drift(tmp_path: Path) -> None:
     source = tmp_path / "source"
     wrapper = tmp_path / "wrapper"
@@ -95,6 +132,7 @@ def test_reference_rejects_selected_input_drift(tmp_path: Path) -> None:
     rtl.write_text("module top; endmodule\n")
     for name in ("config.json", "wrapper.sv", "program.hex"):
         (wrapper / name).write_text(name + "\n")
+    (wrapper / "config.json").write_text("{}\n")
     subprocess.run(["git", "init", "-q", str(source)], check=True)
     subprocess.run(["git", "-C", str(source), "add", "top.sv"], check=True)
     subprocess.run(["git", "-C", str(source), "-c", "user.name=Test",
@@ -144,5 +182,25 @@ def test_reference_rejects_selected_input_drift(tmp_path: Path) -> None:
         "cause": "unknown",
         "first_failure": {"stage": "compile", "reason": "first compile error",
                           "stdout_tail": None, "stderr_tail": "first diagnostic"},
+        "review": None,
     }
     assert _verify(failed_ref, source, wrapper, neutral).status_level == "failed"
+    first = failed["failure"]["first_failure"]
+    first_sha = hashlib.sha256(json.dumps(
+        first, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+    review_path = wrapper / "review.json"
+    review_path.write_text(json.dumps({
+        "kind": "wrapper-failure-review", "schema_version": "1.0.0",
+        "cause": "harness_or_environment", "basis": "tool_diagnostic",
+        "first_failure_sha256": first_sha, "reviewer": "fixture-review"}))
+    failure["phase5_failure_review"] = {"path": str(review_path),
+                                        "sha256": _sha(review_path)}
+    receipt.write_text(json.dumps(failure))
+    reviewed_report, reviewed_ref = publish_saved_validation(
+        receipt_path=receipt, source_root=source, wrapper_root=wrapper,
+        output_dir=tmp_path / "reviewed", published_at=STAMP)
+    assert json.loads(reviewed_report.read_text())["failure"]["cause"] == "harness_or_environment"
+    assert _verify(reviewed_ref, source, wrapper, neutral).status_level == "failed"
+    review_path.write_text("changed")
+    with pytest.raises(IntegrationReportError, match="failure_review bytes differ"):
+        _verify(reviewed_ref, source, wrapper, neutral)

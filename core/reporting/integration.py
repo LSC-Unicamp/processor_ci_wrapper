@@ -24,6 +24,12 @@ REFERENCE_VERSION = "1.0.0"
 MAX_RECEIPT_BYTES = 4 * 1024 * 1024
 MAX_REPORT_BYTES = 4 * 1024 * 1024
 _HEX = set("0123456789abcdef")
+_FAILURE_BASIS = {
+    "wrapper_mapping": {"source_binding", "paired_result"},
+    "bus_protocol": {"paired_result"},
+    "harness_or_environment": {"tool_diagnostic", "paired_result"},
+    "core_behavior": {"paired_result"},
+}
 
 
 class IntegrationReportError(ValueError):
@@ -152,6 +158,15 @@ def publish_saved_validation(*, receipt_path: str | Path, source_root: str | Pat
     for field in ("effective_job_digest", "core_digest", "source_list_digest"):
         _digest(neutral.get(field), field)
     config = _selected(neutral.get("config"), config_base, "config")
+    try:
+        authored_config = json.loads((config_base / config["path"]).read_bytes())
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise IntegrationReportError("selected config is not readable JSON") from exc
+    if not isinstance(authored_config, dict):
+        raise IntegrationReportError("selected config is not an object")
+    authored_isa = authored_config.get("isa")
+    if authored_isa is not None and not isinstance(authored_isa, dict):
+        raise IntegrationReportError("authored ISA claim is malformed")
     selected_wrapper = _selected(neutral.get("wrapper"), wrapper, "wrapper")
     program = _selected(neutral.get("program"), wrapper, "program")
     data_program = (_selected(neutral["data_program"], wrapper, "data program")
@@ -217,16 +232,157 @@ def publish_saved_validation(*, receipt_path: str | Path, source_root: str | Pat
                      {"stage": projected.stage, "reason": projected.reason,
                       "stdout_tail": projected.stdout_tail,
                       "stderr_tail": projected.stderr_tail})
+    if first_failure is not None:
+        mismatch = (saved.get("directed_validation") or {}).get("first_mismatch")
+        if mismatch is not None:
+            first_failure["first_mismatch"] = mismatch
+    artifacts = {"receipt": {"root": "wrapper", "path": receipt_relative.as_posix(),
+                              "sha256": _sha(receipt_raw)},
+                 "waveform": {"path_at_execution": projected.vcd_path,
+                              "status": "not_retained_in_saved_receipt"}}
+    observed_interface = {"status": "unavailable_in_neutral_receipt",
+                          "bindings": None, "explicit_nulls": None,
+                          "topology_uncertainty": None}
+    failure = {"cause": "none" if first_failure is None else "unknown",
+               "first_failure": first_failure, "review": None}
+    review_pin = saved.get("phase5_failure_review")
+    if review_pin is not None:
+        if first_failure is None:
+            raise IntegrationReportError("passing execution cannot carry a failure review")
+        artifacts["failure_review"] = {"root": "wrapper",
+                                       **_selected(review_pin, wrapper, "failure review")}
+        review = _read_record(wrapper / artifacts["failure_review"]["path"],
+                              "failure review")
+        cause = review.get("cause")
+        if (review.get("kind") != "wrapper-failure-review" or
+                review.get("schema_version") != "1.0.0" or
+                cause not in _FAILURE_BASIS or
+                review.get("basis") not in _FAILURE_BASIS[cause] or
+                review.get("first_failure_sha256") != _sha(_canonical(first_failure)) or
+                not isinstance(review.get("reviewer"), str) or
+                not review["reviewer"].strip()):
+            raise IntegrationReportError("failure classification lacks a matching review")
+        failure = {"cause": cause, "first_failure": first_failure,
+                   "review": artifacts["failure_review"]}
+    profile = {"backend": execution["backend"],
+               "frontend_version": neutral.get("frontend_version"),
+               "completion_rule": "saved_signature_observation",
+               "expected_transactions": (saved.get("directed_validation") or {}).get("expected_events", []),
+               "expected_transactions_status": "unavailable_without_directed_workload"}
+    per_test = [{"test_id": f"{saved.get('processor')}-saved-validation",
+                 "tests_package_id": None, "program_sha256": program["sha256"],
+                 "data_program_sha256": data_program["sha256"] if data_program else None,
+                 "timeout_seconds": execution.get("timeout_seconds"),
+                 "simulation_cycles": execution.get("simulation_cycles"),
+                 "status_level": projected.status_level}]
+    capture = saved.get("phase5_capture")
+    if capture is not None and projected.status_level != "directed":
+        raise IntegrationReportError("new capture has no directed result")
+    if projected.status_level == "directed":
+        selected_profile = saved.get("phase5_profile")
+        batch = saved.get("per_test_validation")
+        selected_artifacts = saved.get("phase5_artifacts")
+        if (not isinstance(capture, dict) or
+                type(capture.get("selected_pin_count")) is not int or
+                capture["selected_pin_count"] <= 0 or
+                not isinstance(capture.get("started_at"), str) or
+                not isinstance(capture.get("completed_at"), str) or
+                not isinstance(selected_profile, dict) or
+                not isinstance(batch, dict) or batch.get("schema_version") != "per-test-validation/v1" or
+                not isinstance(batch.get("cases"), list) or len(batch["cases"]) != 1 or
+                batch.get("first_failure") is not None or
+                not isinstance(selected_artifacts, dict) or
+                set(selected_artifacts) != {"ack_report", "waveform", "per_test_report"}):
+            raise IntegrationReportError("directed case lacks one complete per-test receipt")
+        try:
+            started = datetime.fromisoformat(capture["started_at"])
+            completed = datetime.fromisoformat(capture["completed_at"])
+        except ValueError as exc:
+            raise IntegrationReportError("directed capture time is malformed") from exc
+        if (started.tzinfo is None or completed.tzinfo is None or
+                started > completed):
+            raise IntegrationReportError("directed capture time is malformed")
+        row = batch["cases"][0]
+        if (not isinstance(row, dict) or row.get("test_id") != selected_profile.get("test_id") or
+                row.get("instruction_sha256") != program["sha256"] or
+                row.get("data_sha256") != (data_program["sha256"] if data_program else None) or
+                row.get("timeout") != execution.get("timeout_seconds") or
+                row.get("simulation_cycles") != execution.get("simulation_cycles") or
+                not isinstance(row.get("report"), dict) or
+                row["report"].get("status_level") != "directed" or
+                not isinstance(selected_profile.get("completion_rule"), str) or
+                selected_profile.get("expected_ack_events") !=
+                (saved.get("directed_validation") or {}).get("expected_events")):
+            raise IntegrationReportError("directed case disagrees with its neutral job or oracle")
+        for label, pin in selected_artifacts.items():
+            artifacts[label] = {"root": "wrapper", **_selected(pin, wrapper, label)}
+        if _read_record(wrapper / artifacts["per_test_report"]["path"],
+                        "per-test artifact") != batch:
+            raise IntegrationReportError("retained per-test artifact differs from saved receipt")
+        interface_pin = saved.get("phase5_interface")
+        if interface_pin is not None:
+            artifacts["interface_evidence"] = {"root": "wrapper",
+                                               **_selected(interface_pin, wrapper, "interface evidence")}
+            interface = _read_record(wrapper / artifacts["interface_evidence"]["path"],
+                                     "interface evidence")
+            if (interface.get("kind") != "wrapper-selected-interface-evidence" or
+                    interface.get("schema_version") != "1.0.0" or
+                    interface.get("profile") != selected_profile.get("source_profile") or
+                    interface.get("wrapper_sha256") != selected_wrapper["sha256"] or
+                    interface.get("source_revision") != neutral["source_revision"] or
+                    interface.get("status") != "source_verified_selected_fixture" or
+                    not isinstance(interface.get("processor_bindings"), dict) or
+                    interface.get("physical_storage") != "unknown"):
+                raise IntegrationReportError("interface evidence disagrees with selected job")
+            if interface["profile"] == "p1c-neorv32-t09-split":
+                from core.neorv32_record_binding import CONNECTIONS
+                cpu_sources = [item for item in sources if
+                               item["path"] == "rtl/core/neorv32_cpu.vhd"]
+                if (interface["processor_bindings"] != CONNECTIONS or
+                        len(cpu_sources) != 1 or
+                        interface.get("processor_source_sha256") != cpu_sources[0]["sha256"]):
+                    raise IntegrationReportError("selected NEORV32 binding evidence differs")
+            binding_source = interface.get("binding_source")
+            prior_checkpoint = interface.get("prior_checkpoint")
+            if not isinstance(binding_source, dict) or not isinstance(prior_checkpoint, dict):
+                raise IntegrationReportError("interface source pins are malformed")
+            _selected({"path": str(wrapper / binding_source.get("path", "")),
+                       "sha256": binding_source.get("sha256")}, wrapper, "binding source")
+            _selected({"path": str(wrapper / prior_checkpoint.get("path", "")),
+                       "sha256": prior_checkpoint.get("sha256")}, wrapper, "prior checkpoint")
+            observed_interface = {
+                "status": interface["status"], "protocol": "native/custom",
+                "route_support": interface.get("route_support"),
+                "bindings": interface["processor_bindings"],
+                "explicit_nulls": interface.get("explicit_nulls"),
+                "external_roles": interface.get("external_roles"),
+                "topology_uncertainty": {"physical_storage": "unknown"},
+                "unsupported": interface.get("unsupported"),
+                "evidence": artifacts["interface_evidence"],
+            }
+        profile = {**profile, **selected_profile,
+                   "expected_transactions_status": "selected_directed_oracle"}
+        per_test = [{"test_id": row["test_id"], "tests_package_id": None,
+                     "program_sha256": program["sha256"],
+                     "data_program_sha256": data_program["sha256"] if data_program else None,
+                     "timeout_seconds": row["timeout"],
+                     "simulation_cycles": row["simulation_cycles"],
+                     "status_level": "directed", "first_failure": None}]
     body = {
         "kind": "processorci-wrapper-integration",
         "schema_version": REPORT_VERSION,
         "producer": {"tool": "processor_ci_wrapper", "version": REPORT_VERSION},
-        "published_at": published_at, "execution_time": None,
+        "published_at": published_at,
+        "execution_time": capture["completed_at"] if capture else None,
         "status": projected.status_level,
         "effective_job_digest": neutral["effective_job_digest"],
         "core_digest": neutral["core_digest"],
         "source_list_digest": neutral["source_list_digest"],
         "source_revision": neutral["source_revision"],
+        "authored_isa": {"claim": authored_isa.get("claim") if authored_isa else None,
+                         "authored_status": authored_isa.get("status") if authored_isa else None,
+                         "provenance": "selected_core_config" if authored_isa else "not_authored",
+                         "wrapper_validated_isa": None},
         "selected_inputs": {"config": config,
                             "config_root": "external" if config_root is not None else "wrapper",
                             "wrapper": selected_wrapper,
@@ -234,20 +390,9 @@ def publish_saved_validation(*, receipt_path: str | Path, source_root: str | Pat
                             "rtl": sources, "include_dirs": selected_includes,
                             "include_tree": neutral["include_tree"]},
         "execution": execution, "commands": commands,
-        "validation_profile": {
-            "backend": execution["backend"],
-            "frontend_version": neutral.get("frontend_version"),
-            "completion_rule": "saved_signature_observation",
-            "expected_transactions": (saved.get("directed_validation") or {}).get("expected_events", []),
-            "expected_transactions_status": "unavailable_without_directed_workload",
-        },
-        "observed_interface": {"status": "unavailable_in_neutral_receipt",
-                               "bindings": None, "explicit_nulls": None,
-                               "topology_uncertainty": None},
-        "artifacts": {"receipt": {"root": "wrapper", "path": receipt_relative.as_posix(),
-                                   "sha256": _sha(receipt_raw)},
-                      "waveform": {"path_at_execution": projected.vcd_path,
-                                   "status": "not_retained_in_saved_receipt"}},
+        "validation_profile": profile,
+        "observed_interface": observed_interface,
+        "artifacts": artifacts,
         "validation": {"status_level": projected.status_level,
                        "legacy_status": projected.legacy_status,
                        "stage": projected.stage, "reason": projected.reason,
@@ -255,19 +400,12 @@ def publish_saved_validation(*, receipt_path: str | Path, source_root: str | Pat
                        "signature_found": projected.signature_found,
                        "transaction_validation": saved.get("transaction_validation"),
                        "directed_validation": saved.get("directed_validation"),
-                       "per_test": [{"test_id": f"{saved.get('processor')}-saved-validation",
-                                     "tests_package_id": None,
-                                     "program_sha256": program["sha256"],
-                                     "data_program_sha256": data_program["sha256"] if data_program else None,
-                                     "timeout_seconds": execution.get("timeout_seconds"),
-                                     "simulation_cycles": execution.get("simulation_cycles"),
-                                     "status_level": projected.status_level}]},
-        "failure": {"cause": "none" if first_failure is None else "unknown",
-                    "first_failure": first_failure},
+                       "per_test": per_test},
+        "failure": failure,
         "provenance": {"receipt": {"root": "wrapper", "path": receipt_relative.as_posix(),
                                    "sha256": _sha(receipt_raw)},
                        "implementation_at_execution": neutral.get("implementation"),
-                       "fresh_execution": False},
+                       "fresh_execution": capture is not None},
     }
     report_id = _sha(_canonical(body))
     report = {"report_id": report_id, **body}
@@ -398,6 +536,27 @@ def verify_reference(*, reference_path: str | Path, source_root: str | Path,
         raise IntegrationReportError("selected include tree is unavailable") from exc
     if current_include_tree != inputs["include_tree"]:
         raise IntegrationReportError("selected include tree is stale")
+    for label in ("ack_report", "waveform", "per_test_report", "interface_evidence",
+                  "failure_review"):
+        artifact = report.get("artifacts", {}).get(label)
+        if artifact is not None:
+            if (label == "waveform" and isinstance(artifact, dict) and
+                    artifact.get("status") == "not_retained_in_saved_receipt"):
+                continue
+            if not isinstance(artifact, dict) or artifact.get("root") != "wrapper":
+                raise IntegrationReportError(f"{label} artifact is malformed")
+            _selected({"path": str(wrapper / artifact["path"]),
+                       "sha256": artifact["sha256"]}, wrapper, label)
+    interface_artifact = report.get("artifacts", {}).get("interface_evidence")
+    if interface_artifact is not None:
+        interface = _read_record(wrapper / interface_artifact["path"],
+                                 "interface evidence")
+        for label in ("binding_source", "prior_checkpoint"):
+            pin = interface.get(label)
+            if not isinstance(pin, dict):
+                raise IntegrationReportError(f"{label} pin is malformed")
+            _selected({"path": str(wrapper / pin.get("path", "")),
+                       "sha256": pin.get("sha256")}, wrapper, label)
     return IntegrationReference(report_id, ref["effective_job_digest"],
                                 ref["core_config_sha256"], ref["source_revision"],
                                 ref["wrapper_sha256"], ref["status_level"], consumer)
