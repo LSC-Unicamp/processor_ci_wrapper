@@ -10,7 +10,7 @@ from core.workflow.initial import (
     WorkflowInputError, detect_bus, inspect_interface, inspect_project,
     list_adapters, select_adapter,
 )
-from core.workflow.validation import compile_wrapper, read_result, validate_wrapper
+from core.workflow.validation import compile_wrapper, read_candidate, read_result, validate_wrapper
 from core.workflow.repair import inspect_trace, propose_patch, validate_patch, compare_candidates
 from core.workflow.state_machine import (
     repair_contract, propose_state_machine_patch, validate_state_machine_patch,
@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         "inspect-project", "inspect-interface", "detect-bus",
         "list-adapters", "select-adapter", "propose-connections",
         "render-wrapper", "compile-wrapper", "validate-wrapper", "read-result",
+        "read-candidate",
         "inspect-trace", "propose-patch", "validate-patch", "compare-candidates",
         "repair-contract", "propose-state-machine-patch", "validate-state-machine-patch",
         "compare-state-machine-candidates"))
@@ -39,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--selection-id")
     parser.add_argument("--binding-id")
     parser.add_argument("--candidate-id")
+    parser.add_argument("--read-start", type=int, default=0)
+    parser.add_argument("--read-length", type=int, default=8192)
     parser.add_argument("--compile-id")
     parser.add_argument("--result-kind")
     parser.add_argument("--result-id")
@@ -95,6 +98,11 @@ def main(argv: list[str] | None = None) -> int:
             if not args.candidate_id:
                 raise WorkflowInputError("compile-wrapper requires candidate-id")
             result = compile_wrapper(state_dir=args.state_dir, candidate_id=args.candidate_id)
+        elif args.operation == "read-candidate":
+            if not args.candidate_id:
+                raise WorkflowInputError("read-candidate requires candidate-id")
+            result = read_candidate(state_dir=args.state_dir, candidate_id=args.candidate_id,
+                                    start=args.read_start, length=args.read_length)
         elif args.operation == "validate-wrapper":
             if not args.compile_id:
                 raise WorkflowInputError("validate-wrapper requires compile-id")

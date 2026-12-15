@@ -49,7 +49,8 @@ def create_server(*, config: str, source_root: str, state_dir: str,
              asset_edits: list[dict[str, str]] | None = None,
              behavior_contract: dict | None = None,
              state_machine_proposal_id: str | None = None,
-             state_machine_validation_id: str | None = None) -> str:
+             state_machine_validation_id: str | None = None,
+             read_start: int | None = None, read_length: int | None = None) -> str:
         argv = [*prefix, operation, "--state-dir", str(state)]
         if operation == "inspect-project":
             argv += ["--config", str(selected_config), "--source-root", str(source),
@@ -74,6 +75,10 @@ def create_server(*, config: str, source_root: str, state_dir: str,
             argv.extend(("--asset-edits-json", json.dumps(asset_edits, separators=(",", ":"))))
         if behavior_contract is not None:
             argv.extend(("--behavior-contract-json", json.dumps(behavior_contract, separators=(",", ":"))))
+        if read_start is not None:
+            argv.extend(("--read-start", str(read_start)))
+        if read_length is not None:
+            argv.extend(("--read-length", str(read_length)))
         completed = subprocess.run(argv, stdin=subprocess.DEVNULL,
                                    capture_output=True,
                                    timeout=900 if operation == "validate-state-machine-patch" else
@@ -129,6 +134,12 @@ def create_server(*, config: str, source_root: str, state_dir: str,
     def compile_wrapper(candidate_id: str) -> str:
         """Compile one pinned candidate with the fixed selected frontend job."""
         return call("compile-wrapper", candidate_id=candidate_id)
+
+    @server.tool
+    def read_candidate(candidate_id: str, start: int = 0, length: int = 8192) -> str:
+        """Read a bounded verified candidate window by workflow ID."""
+        return call("read-candidate", candidate_id=candidate_id,
+                    read_start=start, read_length=length)
 
     @server.tool
     def validate_wrapper(compile_id: str) -> str:

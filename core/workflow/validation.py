@@ -301,3 +301,24 @@ def read_result(*, state_dir: str | Path, result_kind: str, result_id: str) -> d
     if result_kind not in {"compile", "validation"}:
         raise WorkflowInputError("result kind must be compile or validation")
     return _read_state(_state_dir(state_dir), result_kind, result_id)
+
+
+def read_candidate(*, state_dir: str | Path, candidate_id: str,
+                   start: int = 0, length: int = 8192) -> dict:
+    """Read a bounded UTF-8 candidate window by immutable workflow ID."""
+    if type(start) is not int or type(length) is not int or start < 0 or not 1 <= length <= 16384:
+        raise WorkflowInputError("candidate read window is invalid")
+    state = _state_dir(state_dir)
+    candidate, _, _, _, artifact = _candidate_context(state, candidate_id)
+    try:
+        contents = artifact.read_text(encoding="utf-8")
+    except UnicodeError as exc:
+        raise WorkflowInputError("candidate is not UTF-8") from exc
+    if start > len(contents):
+        raise WorkflowInputError("candidate read starts past the end")
+    window = contents[start:start + length]
+    return {"schema_version": "wrapper-workflow-candidate-read/v1",
+            "candidate_id": candidate_id, "sha256": candidate["sha256"],
+            "size_bytes": candidate["size"], "start": start,
+            "next": start + len(window), "complete": start + len(window) == len(contents),
+            "text": window}

@@ -130,6 +130,14 @@ def test_mcp_facade_uses_same_cli_operations(tmp_path):
             })
             binding = await call("propose_connections", {"selection_id": selected["id"]})
             candidate = await call("render_wrapper", {"binding_id": binding["id"]})
+            candidate_read = await call("read_candidate", {"candidate_id": candidate["id"],
+                                                            "start": 0, "length": 8192})
+            assert candidate_read["sha256"] == candidate["sha256"]
+            assert "processorci_top" in candidate_read["text"]
+            assert candidate_read["complete"]
+            oversized_read = await call("read_candidate", {"candidate_id": candidate["id"],
+                                                            "length": 16385})
+            assert oversized_read["status"] == "input_error"
             compiled = await call("compile_wrapper", {"candidate_id": candidate["id"]})
             validated = await call("validate_wrapper", {"compile_id": compiled["id"]})
             assert selected["status"] == "selected_for_binding"
