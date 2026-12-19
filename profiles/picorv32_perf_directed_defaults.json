@@ -1,0 +1,9 @@
+{
+  "backend": "verilator",
+  "timeout_seconds": 120,
+  "simulation_cycles": 500,
+  "program_image": {
+    "root": "wrapper",
+    "path": "tests/fixtures/pico_masked_response.hex"
+  }
+}

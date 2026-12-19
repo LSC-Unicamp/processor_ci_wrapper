@@ -1,0 +1,2 @@
+/home/gabcro/.cache/processorci-perf/pico-directed-validation-20261218-2/build/Vverification_top
++MEMORY_HEX=/home/gabcro/.cache/processorci-perf/pico-directed-validation-20261218-2/masked.hex

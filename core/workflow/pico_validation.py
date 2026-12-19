@@ -15,6 +15,7 @@ from core.wishbone_response_monitor import monitor, reconcile_accepted
 
 _SOURCE_SHA = '0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622'
 _CANDIDATE_SHA = 'ca6e1c13c2d981184f3708aaa09d7ccac533aec52c53c8b2621a212da86942b7'
+_PERF_OVERLAY_SHA = '094d95ed676e5989dc1d28146ecb569b14baedd1f392e6d957bb40bcf7ff0d58'
 _IMAGE_SHA = '3151d29731ebef8e61e850f6fc3c12b2f968c5189cd1528d09256fc1a0a3d8f7'
 _TOOL_SHA = 'd74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9'
 _STARTUP_SHA = '335099464f72ea92b2e11945ae734e45fc5ec2bb0e5fb681dd15643b88cdc03d'
@@ -38,10 +39,13 @@ def _sha(path: Path) -> str:
 
 def validate_staged_pico(candidate: Path, validation_root: Path, *,
                          is_vhdl: bool, source_files: tuple[Path, ...],
-                         candidate_sha256: str | None = None) -> dict:
+                         candidate_sha256: str | None = None,
+                         allow_pinned_loop_tail: bool = False) -> dict:
     if is_vhdl or len(source_files) != 1:
         raise ValueError('PicoRV32 direct oracle requires one SV source')
     candidate, source = Path(candidate), Path(source_files[0])
+    if allow_pinned_loop_tail and candidate_sha256 != _PERF_OVERLAY_SHA:
+        raise ValueError('loop-tail profile requires the pinned RV-Bench Pico overlay')
     tool = Path('/usr/bin/verilator')
     startup = Path(__file__).resolve().parents[2] / 'internal/soc_main.cpp'
     expected = ((source, _SOURCE_SHA), (candidate, candidate_sha256 or _CANDIDATE_SHA),
@@ -86,11 +90,9 @@ def validate_staged_pico(candidate: Path, validation_root: Path, *,
     accepted = reconcile_accepted(run.stdout)
     observed = tuple((row.we, row.addr, row.wdata if row.we else row.rdata, row.sel)
                      for row in response.completions if row.addr in {0x100, 0x104, 0x3c, 0xfc})
-    if (response.status != 'pass' or accepted.status != 'pass' or
-            len(response.completions) != 50 or accepted.completion_count != 50 or
-            observed != _DATA or
-            tuple((row.addr, row.rdata) for row in response.completions[:3]) !=
-            ((0, _PROGRAM[0]), (4, _PROGRAM[1]), (8, _PROGRAM[2]))):
+    if (not masked_response_contract(response, accepted,
+                                     allow_pinned_loop_tail=allow_pinned_loop_tail)
+            or observed != _DATA):
         raise RuntimeError('PicoRV32 masked response or accepted-event contract differs')
     for path, digest in (*expected, (image, _IMAGE_SHA)):
         if _sha(path) != digest:
@@ -99,4 +101,34 @@ def validate_staged_pico(candidate: Path, validation_root: Path, *,
             'image_sha256': _IMAGE_SHA, 'response_run_argv': argv,
             'response': asdict(response), 'accepted': asdict(accepted),
             'observed_data': [list(row) for row in observed],
-            'signature_smoke': verdict['status']}
+            'signature_smoke': verdict['status'],
+            'allow_pinned_loop_tail': allow_pinned_loop_tail}
+
+
+def masked_response_contract(response, accepted, *, allow_pinned_loop_tail: bool) -> bool:
+    """Check the fixed program, with an opt-in tail of its sole self-loop read."""
+    if response.status != 'pass' or accepted.status != 'pass':
+        return False
+    completions = response.completions
+    if not allow_pinned_loop_tail:
+        return (len(completions) == 50 and accepted.completion_count == 50
+                and tuple((row.addr, row.rdata) for row in completions[:3]) ==
+                ((0, _PROGRAM[0]), (4, _PROGRAM[1]), (8, _PROGRAM[2])))
+    prefix = (
+        (False, 0x00, _PROGRAM[0], 0), (False, 0x04, _PROGRAM[1], 0),
+        (False, 0x08, _PROGRAM[2], 0), (False, 0x100, 5, 0),
+        (False, 0x0c, _PROGRAM[3], 0), (True, 0x104, 0x05050505, 1),
+        (False, 0x10, _PROGRAM[4], 0), (False, 0x104, 0xAABBCC05, 0),
+        (False, 0x14, _PROGRAM[5], 0), (False, 0x104, 0xAABBCC05, 0),
+        (False, 0x18, _PROGRAM[6], 0), (True, 0x3c, 5, 0xf),
+        (False, 0x1c, _PROGRAM[7], 0), (True, 0xfc, 0xAABBCC05, 0xf),
+        (False, 0x20, _PROGRAM[8], 0), (False, 0xfc, 0xAABBCC05, 0),
+    )
+    def row(event):
+        return (event.we, event.addr,
+                event.wdata if event.we else event.rdata, event.sel)
+    return (len(completions) >= len(prefix) + 1
+            and accepted.completion_count == len(completions)
+            and tuple(map(row, completions[:len(prefix)])) == prefix
+            and all(row(event) == (False, 0x20, _PROGRAM[8], 0)
+                    for event in completions[len(prefix):]))
