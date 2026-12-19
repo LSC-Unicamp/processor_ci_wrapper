@@ -133,8 +133,13 @@ def publish_pico_directed(*, config_path: Path, source_root: Path,
     _checked_response(raw_log, verdict)
     raw_err = _regular(validation_root / "response.stderr", "response stderr")
     raw_argv = _regular(validation_root / "response.argv", "response argv")
-    if (not isinstance(commands, list) or len(commands) < 2
+    if (not isinstance(commands, list) or len(commands) != 2
             or any(row.get("returncode") != 0 for row in commands)
+            or commands[0].get("argv", [None])[0] != "verilator"
+            or str(source_root / "picorv32.v") not in commands[0].get("argv", [])
+            or str(wrapper_root / WRAPPER) not in commands[0].get("argv", [])
+            or "-DSIMULATION" not in commands[0].get("argv", [])
+            or commands[1].get("argv") != verdict.get("response_run_argv")
             or raw_argv.decode().splitlines() != verdict.get("response_run_argv")):
         raise IntegrationReportError("Pico directed command evidence differs")
     artifacts = {}
@@ -211,10 +216,22 @@ def verify_pico_directed_reference(*, reference_path: Path, config_path: Path,
                   wrapper_root, label)
     log = wrapper_root / report["artifacts"]["response_stdout"]["path"]
     _checked_response(_regular(log, "response stdout"), report["oracle"])
+    raw_argv = _regular(wrapper_root / report["artifacts"]["response_argv"]["path"],
+                        "response argv")
+    commands = report.get("commands")
     if (report["oracle"].get("status") != "pass"
             or report["oracle"].get("oracle") != "pico-masked-response-v1"
             or report["oracle"].get("allow_pinned_loop_tail") is not True
-            or any(row.get("returncode") != 0 for row in report["commands"])):
+            or not isinstance(commands, list) or len(commands) != 2
+            or any(not isinstance(row, dict) or row.get("returncode") != 0
+                   or not isinstance(row.get("argv"), list) or not row["argv"]
+                   for row in commands)
+            or commands[0]["argv"][0] != "verilator"
+            or not any(Path(arg).name == "picorv32.v" for arg in commands[0]["argv"])
+            or not any(Path(arg).name == Path(WRAPPER).name for arg in commands[0]["argv"])
+            or "-DSIMULATION" not in commands[0]["argv"]
+            or commands[1]["argv"] != report["oracle"].get("response_run_argv")
+            or raw_argv.decode().splitlines() != report["oracle"].get("response_run_argv")):
         raise IntegrationReportError("Pico directed oracle changed")
     return {"report_id": report_id, "effective_job_digest": pins["effective_job_digest"],
             "source_list_digest": SOURCE_LIST_DIGEST, "config_sha256": CONFIG_SHA,
