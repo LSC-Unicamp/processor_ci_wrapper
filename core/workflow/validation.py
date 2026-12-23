@@ -220,9 +220,16 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
                 ]
                 limits = (60, 30)
             else:
+                # The selected neutral options were admitted by port observation.
+                # Carry their exact order into candidate compilation; a wrapper
+                # compiled with different macros is a different candidate job.
+                defines = [f"-D{name}" for name in project["defines"]]
+                warning_flags = list(project["flags"])
                 steps = [[executable, "--binary", "-j", "1", "-DSIMULATION",
                           *(["-DENABLE_SECOND_MEMORY"] if candidate["second_memory_define"] else []),
-                          "-Wno-fatal", "--top-module", "processorci_top",
+                          *defines, *([] if "-Wno-fatal" in warning_flags else ["-Wno-fatal"]),
+                          *warning_flags,
+                          "--top-module", "processorci_top",
                           "--Mdir", str(root / "obj"), str(staged_source), *staged_additional,
                           str(staged_artifact)]]
                 limits = (120,)
@@ -255,6 +262,11 @@ def compile_wrapper(*, state_dir: str | Path, candidate_id: str) -> dict:
 def _oracle(detection: dict, project: dict, candidate: dict, *,
             repair: bool = False) -> tuple[Callable, str] | None:
     """Only exact selected fixtures enter fixed behavioral oracles."""
+    # Staged fixture oracles compile their own pinned argv. They do not replay
+    # neutral macros or waivers, so a selected job with those options cannot
+    # be compared with the fixture run even when its source bytes match.
+    if project["defines"] or project["flags"]:
+        return None
     profile = detection["profile"]
     is_vhdl = project["frontend"] == "ghdl"
     source_sha = project["source_hashes"][0][1]

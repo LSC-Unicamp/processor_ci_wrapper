@@ -238,14 +238,20 @@ def inspect_interface(*, state_dir: str | Path, project_id: str) -> dict:
     libraries = project["vhdl_libraries"]
     nondefault_libraries = (libraries and
                             libraries != {relative: "work" for relative, _ in project["source_hashes"]})
-    unsupported = any((project["include_dirs"], project["source_files"],
-                       project["defines"], project["flags"], project["generator_inputs"],
-                       nondefault_libraries))
+    selected_sources = {relative for relative, _ in project["source_hashes"]}
+    repeated_source_files = (isinstance(project["source_files"], list) and
+                             len(set(project["source_files"])) == len(project["source_files"]) and
+                             set(project["source_files"]) <= selected_sources)
+    unsupported = any((project["include_dirs"],
+                       project["source_files"] and not repeated_source_files,
+                       project["generator_inputs"], nondefault_libraries,
+                       set(project["defines"]) & {"SIMULATION", "ENABLE_SECOND_MEMORY"},
+                       project["frontend"] == "ghdl" and (project["defines"] or project["flags"])))
     root = Path(project["source_root"])
     sources = [str(root / relative) for relative, _ in project["source_hashes"]]
     if unsupported:
         record = {"status": "unsupported", "reason":
-                  "port observer does not consume selected includes, generated sources, defines, flags, generators or VHDL libraries",
+                  "port observer does not consume selected includes, distinct generated sources, generators or these frontend options",
                   "interface": None, "argv": [], "sources": [], "source_hashes": []}
     elif project["frontend"] == "verilator":
         if project["vhdl_generics"]:
@@ -255,6 +261,8 @@ def inspect_interface(*, state_dir: str | Path, project_id: str) -> dict:
                       and project['source_hashes'] == [['VexRiscv.v', vex_pin._SOURCE_SHA256]])
         observed = observe_sv_top(sources, project["top"], protocol="unclassified",
                                   parameter_overrides=project["verilog_params"],
+                                  defines=project["defines"],
+                                  warning_flags=project["flags"],
                                   require_resolved_parameters=True,
                                   warnings_nonfatal=pinned_vex)
         record = asdict(observed)

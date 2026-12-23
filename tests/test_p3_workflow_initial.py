@@ -230,6 +230,50 @@ def test_unconsumed_include_inputs_do_not_produce_bus_selection(tmp_path):
     assert initial.list_adapters(state_dir=state, detection_id=detected["id"])["adapters"] == []
 
 
+@pytest.mark.skipif(shutil.which("verilator") is None, reason="Verilator required")
+def test_selected_verilator_options_are_observed_and_compiled_without_fixture_claim(tmp_path):
+    from core.workflow.validation import compile_wrapper, validate_wrapper
+
+    source, config, state = _case(tmp_path, "sv")
+    document = json.loads(config.read_text())
+    document["source_sets"]["source_files"] = document["source_sets"]["files"][:]
+    document["tool_options"] = {"simulation": {
+        "defines": ["EN_EXCEPT", "EN_RVZICSR"],
+        "flags": {"verilator": ["-Wno-lint", "-Wno-fatal"]},
+    }}
+    config.write_text(json.dumps(document))
+    project = initial.inspect_project(config_path=config, source_root=source,
+                                      state_dir=state, stage="validation", frontend="verilator")
+    interface = initial.inspect_interface(state_dir=state, project_id=project["id"])
+    assert interface["status"] == "ok"
+    for option in ("-DEN_EXCEPT", "-DEN_RVZICSR", "-Wno-lint", "-Wno-fatal"):
+        assert option in interface["argv"]
+    detection = initial.detect_bus(state_dir=state, interface_id=interface["id"])
+    adapter = initial.list_adapters(state_dir=state, detection_id=detection["id"])["adapters"][0]
+    selection = initial.select_adapter(state_dir=state, detection_id=detection["id"],
+                                       adapter_id=adapter["adapter_id"])
+    binding = propose_connections(state_dir=state, selection_id=selection["id"])
+    candidate = render_wrapper(state_dir=state, binding_id=binding["id"])
+    compiled = compile_wrapper(state_dir=state, candidate_id=candidate["id"])
+    assert compiled["status"] == "compiled", compiled
+    argv = compiled["steps"][0]["argv"]
+    for option in ("-DEN_EXCEPT", "-DEN_RVZICSR", "-Wno-lint", "-Wno-fatal"):
+        assert option in argv
+    assert argv.count("-Wno-fatal") == 1
+    validation = validate_wrapper(state_dir=state, compile_id=compiled["id"])
+    assert validation["status"] == "unsupported"
+    assert validation["qualification_status"] == "incomplete"
+
+
+def test_verilator_observer_rejects_non_warning_flags_without_invoking_tool():
+    from core.verilator_port_evidence import observe_sv_top
+
+    evidence = observe_sv_top(["unused.sv"], "unused", protocol="unclassified",
+                              warning_flags=["-I/tmp/unselected"])
+    assert evidence.status == "unsupported"
+    assert "warning waivers" in evidence.reason
+
+
 def _selected_case(tmp_path: Path, frontend: str,
                    fixture: str = "axi4lite_single_core",
                    body: str | None = None) -> tuple[Path, Path, Path, dict]:
