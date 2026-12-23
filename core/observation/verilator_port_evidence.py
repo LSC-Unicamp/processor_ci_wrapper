@@ -107,6 +107,8 @@ def observe_sv_top(
     protocol: str | None = None,
     roles: Mapping[str, str] | None = None,
     parameter_overrides: Mapping[str, int] | None = None,
+    defines: Sequence[str] = (),
+    warning_flags: Sequence[str] = (),
     require_resolved_parameters: bool = False,
     warnings_nonfatal: bool = False,
     timeout: float = 30,
@@ -139,6 +141,16 @@ def observe_sv_top(
         if type(value) is not int:
             return PortEvidence("unsupported", f"Parameter {name!r} requires an integer override.")
 
+    if (not isinstance(defines, (list, tuple)) or
+            any(not isinstance(item, str) or not _IDENTIFIER.fullmatch(item)
+                for item in defines) or len(set(defines)) != len(defines)):
+        return PortEvidence("unsupported", "Defines must be unique HDL identifiers.")
+    if (not isinstance(warning_flags, (list, tuple)) or
+            any(not isinstance(item, str) or
+                not re.fullmatch(r"-Wno-(?:lint|fatal|style|[A-Z][A-Z0-9_]*)", item)
+                for item in warning_flags) or len(set(warning_flags)) != len(warning_flags)):
+        return PortEvidence("unsupported", "Only unique Verilator warning waivers are supported.")
+
     try:
         source_inputs = tuple(Path(source).absolute() for source in sources)
         if any(path.is_symlink() for path in source_inputs):
@@ -156,6 +168,8 @@ def observe_sv_top(
             "--json-only-meta-output", meta, "--top-module", top,
             *(("-Wno-fatal",) if warnings_nonfatal else ()),
             *(f"-G{name}={overrides[name]}" for name in sorted(overrides)),
+            *(f"-D{name}" for name in defines),
+            *warning_flags,
             *source_paths,
         )
         try:
