@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -265,7 +266,8 @@ def _oracle(detection: dict, project: dict, candidate: dict, *,
     # Staged fixture oracles compile their own pinned argv. They do not replay
     # neutral macros or waivers, so a selected job with those options cannot
     # be compared with the fixture run even when its source bytes match.
-    if project["defines"] or project["flags"]:
+    if (project["defines"] or project["flags"]) and not _selected_url_pico(
+            detection, project, candidate):
         return None
     profile = detection["profile"]
     is_vhdl = project["frontend"] == "ghdl"
@@ -323,6 +325,78 @@ _REQUIRED_VALIDATION_SUITE = (
     "selected_core_execution_behavior",
 )
 
+_URL_PICO_CONFIG_SHA256 = "1f2103078db821976b51b1920b1222e2da6b37143d31e71061f2c48cc6cb63de"
+_URL_PICO_SOURCE_REVISION = "ef203c2b0a3fb793280f5114941416c425c5b461"
+_URL_PICO_DEFINES = ["EN_EXCEPT", "EN_RVZICSR"]
+_URL_PICO_FLAGS = [
+    "-Wno-lint", "-Wno-fatal", "-Wno-style", "-Wno-UNOPTFLAT",
+    "-Wno-UNDRIVEN", "-Wno-UNUSED", "-Wno-TIMESCALEMOD",
+    "-Wno-PROTECTED", "-Wno-MODDUP", "-Wno-REDEFMACRO",
+    "-Wno-BLKANDNBLK", "-Wno-SYMRSVDWORD", "-Wno-STMTDLY",
+    "-Wno-SELRANGE",
+]
+_MACRO_CONDITION = re.compile(rb"`(?:ifdef|ifndef|elsif)\s+([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _selected_url_pico(detection: dict, project: dict, candidate: dict) -> bool:
+    """Identify the one byte-pinned neutral job with a directed Pico oracle."""
+    from core.workflow import pico_validation as pico
+
+    return (
+        detection["profile"] == "picorv32-wishbone-master32"
+        and project["frontend"] == "verilator"
+        and project["config_sha256"] == _URL_PICO_CONFIG_SHA256
+        and project["source_revision"] == _URL_PICO_SOURCE_REVISION
+        and project["top"] == "picorv32_wb"
+        and project["source_hashes"] == [["picorv32.v", pico._SOURCE_SHA]]
+        and project["include_dirs"] == []
+        and project["source_files"] == ["picorv32.v"]
+        and project["defines"] == _URL_PICO_DEFINES
+        and project["flags"] == _URL_PICO_FLAGS
+        and not project["verilog_params"]
+        and not project["generator_inputs"]
+        and candidate["sha256"] == pico._CANDIDATE_SHA
+        and candidate["request_path_count"] == 1
+        and candidate["second_memory_define"] is False
+    )
+
+
+def _selected_pico_behavior_matches_job(
+    compiled: dict, commands: list[dict], source: Path, artifact: Path,
+    verdict: dict,
+) -> bool:
+    """Compare preprocessor decisions on the actual selected RTL bytes."""
+    from core.workflow import pico_validation as pico
+
+    if (len(compiled["steps"]) != 1 or len(commands) < 2
+            or verdict.get("status") != "pass"
+            or verdict.get("signature_smoke") != "pass"
+            or verdict.get("image_sha256") != pico._IMAGE_SHA
+            or verdict.get("response", {}).get("status") != "pass"
+            or verdict.get("accepted", {}).get("status") != "pass"
+            or len(verdict.get("response", {}).get("completions", [])) != 50
+            or verdict.get("accepted", {}).get("completion_count") != 50
+            or verdict.get("accepted", {}).get("accepted_count") != 50
+            or verdict.get("observed_data") != [list(row) for row in pico._DATA]):
+        return False
+    selected_argv = compiled["steps"][0]["argv"]
+    behavior = commands[0]
+    behavior_argv = behavior["argv"]
+    if (behavior["returncode"] != 0 or
+            not {"-DEN_EXCEPT", "-DEN_RVZICSR", "-DSIMULATION"}.issubset(behavior_argv)
+            or not {"-DEN_EXCEPT", "-DEN_RVZICSR", "-DSIMULATION"}.issubset(selected_argv)):
+        return False
+    input_hashes = {item["sha256"] for item in behavior["input_files"]}
+    if {pico._SOURCE_SHA, pico._CANDIDATE_SHA} - input_hashes:
+        return False
+    names = set(_MACRO_CONDITION.findall(source.read_bytes() + b"\n" + artifact.read_bytes()))
+    def options(argv: list[str]) -> dict[bytes, bytes | None]:
+        defined = {arg[2:].split("=", 1)[0].encode():
+                   arg[2:].split("=", 1)[1].encode() if "=" in arg[2:] else b""
+                   for arg in argv if arg.startswith("-D") and len(arg) > 2}
+        return {name: defined.get(name) for name in names}
+    return options(selected_argv) == options(behavior_argv)
+
 
 def _qualification_coverage(*, oracle_passed: bool, oracle_id: str | None) -> dict:
     """Describe candidate coverage without promoting fixture-only evidence.
@@ -368,6 +442,7 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
             if (base["id"] != candidate["repair_base_candidate_id"] or
                     failed["candidate_id"] != base["id"]):
                 raise WorkflowInputError("patched candidate has no failed base")
+        selected_url_pico = not repair and _selected_url_pico(detection, project, candidate)
         chosen = _oracle(detection, project, candidate, repair=repair)
         if chosen is None:
             return {"status": "unsupported", "candidate_id": candidate_id,
@@ -381,6 +456,8 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
         validator, oracle_id = chosen
         with tempfile.TemporaryDirectory(prefix="wrapper-workflow-validate-", dir=state.parent) as scratch:
             validation_root = Path(scratch) / "run"
+            commands: list[dict] = []
+            selected_behavior_pass = False
             try:
                 override = _vex_endpoint_override(state, candidate, detection, project)
                 worktree = Path(scratch) / "worktree"
@@ -391,14 +468,21 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
                                                  candidate["sha256"])
                 staged_override = (_worktree_copy(worktree, "endpoint", override[0],
                                                   override[1]) if override else None)
-                verdict = validator(staged_artifact, validation_root,
-                                    is_vhdl=project["frontend"] == "ghdl",
-                                    source_files=(staged_source,),
-                                    **({"candidate_sha256": candidate["sha256"]} if repair else {}),
-                                    **({"endpoint_path": staged_override,
-                                        "endpoint_sha256": override[1]} if override else {}))
+                from core import hdl_process
+                with hdl_process.capture_validation_commands() as commands:
+                    verdict = validator(staged_artifact, validation_root,
+                                        is_vhdl=project["frontend"] == "ghdl",
+                                        source_files=(staged_source,),
+                                        **({"candidate_sha256": candidate["sha256"]} if repair else {}),
+                                        **({"endpoint_path": staged_override,
+                                            "endpoint_sha256": override[1]} if override else {}))
                 status, reason = ("behavior_pass", None) if verdict.get("status") == "pass" else (
                     "behavior_failed", "fixed oracle returned a non-pass verdict")
+                if selected_url_pico and status == "behavior_pass":
+                    selected_behavior_pass = _selected_pico_behavior_matches_job(
+                        compiled, commands, staged_source, staged_artifact, verdict)
+                    if not selected_behavior_pass:
+                        reason = "pinned Pico response passed but selected job replay did not match"
             except (OSError, RuntimeError, ValueError) as exc:
                 verdict, status, reason = None, "behavior_failed", str(exc)[-2048:]
             logs = []
@@ -416,6 +500,27 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
         _candidate_context(state, candidate_id)
         if hashlib.sha256(tool_path.read_bytes()).hexdigest() != compiled["tool_sha256"]:
             raise WorkflowInputError("compiled frontend tool changed during validation")
+        coverage = _qualification_coverage(oracle_passed=status == "behavior_pass",
+                                           oracle_id=oracle_id)
+        if selected_behavior_pass:
+            coverage.update({
+                "qualification_status": "fully_qualified",
+                "completed_suite": list(_REQUIRED_VALIDATION_SUITE),
+                "missing_suite": [],
+                "qualification_scope": {
+                    "kind": "exact_url_picorv32_wishbone_single",
+                    "config_sha256": project["config_sha256"],
+                    "source_revision": project["source_revision"],
+                    "source_sha256": project["source_hashes"][0][1],
+                    "candidate_sha256": candidate["sha256"],
+                    "profile": detection["profile"],
+                    "program_sha256": verdict["image_sha256"],
+                    "response_count": len(verdict["response"]["completions"]),
+                    "accepted_count": verdict["accepted"]["accepted_count"],
+                    "behavior_compile_argv": commands[0]["argv"],
+                    "behavior_compile_inputs": commands[0]["input_files"],
+                },
+            })
         return {"status": status, "candidate_id": candidate_id,
                 "compile_id": compile_id, "oracle_id": oracle_id,
                 "profile": detection["profile"],
@@ -423,9 +528,9 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
                 "candidate_sha256": candidate["sha256"],
                 "verdict": verdict, "reason": reason, "logs": logs,
                 "scratch_bytes": scratch_bytes,
-                "qualification": "fixed-fixture-behavior-only" if status == "behavior_pass" else "none",
-                **_qualification_coverage(oracle_passed=status == "behavior_pass",
-                                          oracle_id=oracle_id)}
+                "qualification": ("fully-qualified" if selected_behavior_pass else
+                                  "fixed-fixture-behavior-only" if status == "behavior_pass" else "none"),
+                **coverage}
 
     return _run_once(state, "validation", compile_id, work,
                      failure_metadata={
