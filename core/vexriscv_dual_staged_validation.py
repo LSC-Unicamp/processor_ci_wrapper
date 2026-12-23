@@ -55,16 +55,22 @@ def _run(argv: list[str], *, timeout: int, cwd: Path) -> subprocess.CompletedPro
 
 def validate_staged_vexriscv_dual(candidate: Path, build_root: Path, *,
                                  candidate_sha256: str | None = None,
+                                 source_path: Path | None = None,
                                  endpoint_path: Path | None = None,
                                  endpoint_sha256: str | None = None) -> dict[str, object]:
     """Compile and run one pinned store/load program against the staged inode."""
     if (endpoint_path is None) != (endpoint_sha256 is None):
         raise RuntimeError('Vex staged endpoint override requires path and digest together')
     endpoint = endpoint_path if endpoint_path is not None else _ENDPOINT
+    source = source_path if source_path is not None else pin._SOURCE
+    from core.workflow.vex_publication import VARIANTS
+    source_digest = _digest(source)
+    if source_digest not in {row[0] for row in VARIANTS.values()}:
+        raise RuntimeError('Vex staged source is outside the reviewed variants')
     endpoint_digest = endpoint_sha256 if endpoint_sha256 is not None else _ENDPOINT_SHA256
     pins = ((_BENCH, _BENCH_SHA256), (_ENDPOINT, _ENDPOINT_SHA256),
             (endpoint, endpoint_digest),
-            (pin._SOURCE, pin._SOURCE_SHA256), (pin._TOOL, pin._TOOL_SHA256),
+            (source, source_digest), (pin._TOOL, pin._TOOL_SHA256),
             (candidate, candidate_sha256 or _CANDIDATE_SHA256))
     for path, expected in pins:
         if _digest(path) != expected:
@@ -78,7 +84,7 @@ def validate_staged_vexriscv_dual(candidate: Path, build_root: Path, *,
     obj = build_root / 'obj'
     compile_argv = [str(pin._TOOL), '--binary', '--timing', '-j', '1',
                     '-Wno-fatal', '--top-module', 'tb', '--Mdir', str(obj),
-                    str(_BENCH), str(candidate), str(pin._SOURCE), str(endpoint)]
+                    str(_BENCH), str(candidate), str(source), str(endpoint)]
     compiled = _run(['/usr/bin/time', '-f', '%e %M', '-o',
                      str(build_root / 'compile.time'), *compile_argv],
                     timeout=180, cwd=build_root)

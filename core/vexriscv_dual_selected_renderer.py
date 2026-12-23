@@ -9,6 +9,7 @@ import re
 from core import vexriscv_dual_admission as pin
 from core.vexriscv_dual_direct_plan import (
     VexRiscvDualDirectPlan, build_pinned_vexriscv_dual_direct_plan,
+    portable_vexriscv_dual_plan,
 )
 from core.vexriscv_dual_protocol import classify_pinned_vexriscv_dual
 
@@ -41,7 +42,7 @@ def _current_plan() -> VexRiscvDualDirectPlan:
 def _check_inputs(plan: VexRiscvDualDirectPlan, sink_policy: str) -> None:
     if sink_policy != 'error-free-sink-v1':
         raise ValueError('Explicit error-free sink policy is required.')
-    if type(plan) is not VexRiscvDualDirectPlan or plan != _current_plan():
+    if type(plan) is not VexRiscvDualDirectPlan or plan != portable_vexriscv_dual_plan(plan.source_sha256):
         raise ValueError('Pinned VexRiscv direct plan differs or is stale.')
     if _ENDPOINT.is_symlink() or not _ENDPOINT.is_file() or hashlib.sha256(
             _ENDPOINT.read_bytes()).hexdigest() != _ENDPOINT_SHA256:

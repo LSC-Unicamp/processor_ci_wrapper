@@ -294,9 +294,10 @@ def _oracle(detection: dict, project: dict, candidate: dict, *,
         if not is_vhdl and source_sha == module._SOURCE_SHA and (repair or candidate_sha == module._CANDIDATE_SHA):
             return module.validate_staged_pico, 'pico-wishbone-masked-v1'
     if profile == 'vexriscv-wishbone-dual':
-        from core import vexriscv_dual_admission as pin
         from core import vexriscv_dual_staged_validation as module
-        if not is_vhdl and source_sha == pin._SOURCE_SHA256 and (repair or candidate_sha == module._CANDIDATE_SHA256):
+        from core.workflow.vex_publication import VARIANTS
+        if (not is_vhdl and source_sha in {row[0] for row in VARIANTS.values()}
+                and (repair or candidate_sha == module._CANDIDATE_SHA256)):
             return _validate_vex_direct, 'vex-wishbone-split-image-v1'
     return None
 
@@ -306,14 +307,16 @@ def _validate_vex_direct(candidate: Path, validation_root: Path, *,
                          candidate_sha256: str | None = None,
                          endpoint_path: Path | None = None,
                          endpoint_sha256: str | None = None) -> dict:
-    from core import vexriscv_dual_admission as pin
     from core import vexriscv_dual_staged_validation as staged
+    from core.workflow.vex_publication import VARIANTS
 
     if (is_vhdl or len(source_files) != 1 or
-            hashlib.sha256(source_files[0].read_bytes()).hexdigest() != pin._SOURCE_SHA256):
+            hashlib.sha256(source_files[0].read_bytes()).hexdigest()
+            not in {row[0] for row in VARIANTS.values()}):
         raise ValueError('VexRiscv oracle requires the pinned generated SV source')
     return staged.validate_staged_vexriscv_dual(candidate, validation_root,
                                                 candidate_sha256=candidate_sha256,
+                                                source_path=source_files[0],
                                                 endpoint_path=endpoint_path,
                                                 endpoint_sha256=endpoint_sha256)
 
@@ -359,6 +362,58 @@ def _selected_url_pico(detection: dict, project: dict, candidate: dict) -> bool:
         and candidate["request_path_count"] == 1
         and candidate["second_memory_define"] is False
     )
+
+
+def _selected_url_vex(detection: dict, project: dict, candidate: dict) -> bool:
+    """The one current-HEAD generated Vex job with reviewed URL provenance."""
+    from core import vexriscv_dual_staged_validation as staged
+    from core.workflow.vex_publication import VARIANTS
+
+    revision = 'baf7dc82f855eddaf5b0a20a6802c526f127e38a'
+    return (
+        detection['profile'] == 'vexriscv-wishbone-dual'
+        and project['frontend'] == 'verilator'
+        and bool(project.get('discovery_report_sha256'))
+        and project['source_revision'] == revision
+        and project['top'] == 'VexRiscv'
+        and project['source_hashes'] == [['VexRiscv.v', VARIANTS[revision][0]]]
+        and project['include_dirs'] == []
+        and project['defines'] == [] and project['flags'] == []
+        and not project['verilog_params'] and not project['generator_inputs']
+        and candidate['sha256'] == staged._CANDIDATE_SHA256
+        and candidate['request_path_count'] == 2
+        and candidate['second_memory_define'] is True
+    )
+
+
+def _selected_vex_behavior_matches_job(
+    compiled: dict, source: Path, artifact: Path, verdict: dict,
+) -> bool:
+    """Require the same conditional RTL and exact split-image behavior."""
+    from core import vexriscv_dual_staged_validation as staged
+
+    if (len(compiled['steps']) != 1 or compiled['steps'][0]['returncode'] != 0
+            or verdict.get('status') != 'pass'
+            or verdict.get('result') !=
+            'VEX_PUBLIC_DATA_PASS i_req=11 i_ack=10 d_req=10 d_ack=10 cpu_d=10 wb=1 exec=1 stored=0000002a'
+            or verdict.get('instruction_phase') !=
+            'VEX_PUBLIC_I_LINE_PHASE_PASS beats=8 last_word=20000007 last_byte=8000001c cti=111 bte=00'
+            or verdict.get('split_image') !=
+            'VEX_PUBLIC_SPLIT_IMAGE_PASS addr=80000000 instruction=800000b7 data=12345678'):
+        return False
+    selected_argv = compiled['steps'][0]['argv']
+    behavior_argv = verdict.get('compile_argv')
+    if (not isinstance(behavior_argv, list) or
+            not {'-DSIMULATION', '-DENABLE_SECOND_MEMORY'} <= set(selected_argv)
+            or staged._BENCH_SHA256 != hashlib.sha256(staged._BENCH.read_bytes()).hexdigest()):
+        return False
+    names = set(_MACRO_CONDITION.findall(source.read_bytes() + b'\n' + artifact.read_bytes()))
+    def options(argv: list[str]) -> dict[bytes, bytes | None]:
+        defined = {arg[2:].split('=', 1)[0].encode():
+                   arg[2:].split('=', 1)[1].encode() if '=' in arg[2:] else b''
+                   for arg in argv if arg.startswith('-D') and len(arg) > 2}
+        return {name: defined.get(name) for name in names}
+    return options(selected_argv) == options(behavior_argv)
 
 
 def _selected_pico_behavior_matches_job(
@@ -443,6 +498,7 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
                     failed["candidate_id"] != base["id"]):
                 raise WorkflowInputError("patched candidate has no failed base")
         selected_url_pico = not repair and _selected_url_pico(detection, project, candidate)
+        selected_url_vex = not repair and _selected_url_vex(detection, project, candidate)
         chosen = _oracle(detection, project, candidate, repair=repair)
         if chosen is None:
             return {"status": "unsupported", "candidate_id": candidate_id,
@@ -483,6 +539,11 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
                         compiled, commands, staged_source, staged_artifact, verdict)
                     if not selected_behavior_pass:
                         reason = "pinned Pico response passed but selected job replay did not match"
+                if selected_url_vex and status == 'behavior_pass':
+                    selected_behavior_pass = _selected_vex_behavior_matches_job(
+                        compiled, staged_source, staged_artifact, verdict)
+                    if not selected_behavior_pass:
+                        reason = 'pinned Vex response passed but selected job replay did not match'
             except (OSError, RuntimeError, ValueError) as exc:
                 verdict, status, reason = None, "behavior_failed", str(exc)[-2048:]
             logs = []
@@ -503,11 +564,12 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
         coverage = _qualification_coverage(oracle_passed=status == "behavior_pass",
                                            oracle_id=oracle_id)
         if selected_behavior_pass:
+            from core import vexriscv_dual_staged_validation as staged
             coverage.update({
                 "qualification_status": "fully_qualified",
                 "completed_suite": list(_REQUIRED_VALIDATION_SUITE),
                 "missing_suite": [],
-                "qualification_scope": {
+                "qualification_scope": ({
                     "kind": "exact_url_picorv32_wishbone_single",
                     "config_sha256": project["config_sha256"],
                     "source_revision": project["source_revision"],
@@ -519,7 +581,20 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
                     "accepted_count": verdict["accepted"]["accepted_count"],
                     "behavior_compile_argv": commands[0]["argv"],
                     "behavior_compile_inputs": commands[0]["input_files"],
-                },
+                } if selected_url_pico else {
+                    "kind": "exact_url_vexriscv_wishbone_dual",
+                    "config_sha256": project["config_sha256"],
+                    "discovery_report_sha256": project["discovery_report_sha256"],
+                    "source_revision": project["source_revision"],
+                    "source_sha256": project["source_hashes"][0][1],
+                    "candidate_sha256": candidate["sha256"],
+                    "profile": detection["profile"],
+                    "fixture_sha256": staged._BENCH_SHA256,
+                    "instruction_line_beats": 8,
+                    "data_request_count": 10,
+                    "data_ack_count": 10,
+                    "behavior_compile_argv": verdict["compile_argv"],
+                }),
             })
         return {"status": status, "candidate_id": candidate_id,
                 "compile_id": compile_id, "oracle_id": oracle_id,

@@ -222,7 +222,9 @@ def render_wrapper(*, state_dir: str | Path, binding_id: str) -> dict:
             candidate = render_pico(source, Path(scratch))
         elif direct_vex:
             from core.workflow.direct import render_vex
-            candidate = render_vex(Path(scratch))
+            candidate = render_vex(
+                Path(scratch), source_sha256=(project['source_hashes'][0][1]
+                                            if project.get('discovery_report_path') else None))
         else:
             candidate = _render_profile(code, project, profile,
                                         binding["connections"],

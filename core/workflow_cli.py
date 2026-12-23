@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         "compare-state-machine-candidates"))
     parser.add_argument("--state-dir", required=True)
     parser.add_argument("--config")
+    parser.add_argument("--discovery-report")
     parser.add_argument("--source-root")
     parser.add_argument("--stage", default="validation")
     parser.add_argument("--frontend", choices=("verilator", "ghdl"))
@@ -65,7 +66,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise WorkflowInputError("inspect-project requires config, source-root and frontend")
             result = inspect_project(config_path=args.config, source_root=args.source_root,
                                      state_dir=args.state_dir, stage=args.stage,
-                                     frontend=args.frontend)
+                                     frontend=args.frontend,
+                                     discovery_report_path=args.discovery_report)
         elif args.operation == "inspect-interface":
             if not args.project_id:
                 raise WorkflowInputError("inspect-interface requires project-id")

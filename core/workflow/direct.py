@@ -107,25 +107,33 @@ def render_pico(source: Path, output_dir: Path) -> Path:
 def vex_bindings(project: dict, interface: dict) -> list[dict]:
     from core import vexriscv_dual_admission as pin
     from core.vexriscv_dual_selected_renderer import _current_plan
+    from core.vexriscv_dual_direct_plan import portable_vexriscv_dual_plan
+    from core.workflow.vex_publication import VARIANTS
 
     if (project['frontend'] != 'verilator' or project['top'] != 'VexRiscv'
-            or Path(project['source_root']) != pin._CHECKOUT
-            or project['source_hashes'] != [['VexRiscv.v', pin._SOURCE_SHA256]]
+            or (Path(project['source_root']) != pin._CHECKOUT
+                and not project.get('discovery_report_path'))
+            or project['source_revision'] not in VARIANTS
+            or project['source_hashes'] != [['VexRiscv.v', VARIANTS[project['source_revision']][0]]]
             or project['verilog_params'] or project['vhdl_generics']
             or _ports(interface) != {name: (direction, width)
                                      for name, direction, width, *_ in pin._PORTS}):
         raise WorkflowInputError('VexRiscv direct route differs from its pinned 27-port profile')
-    plan = _current_plan()
+    plan = (portable_vexriscv_dual_plan(project['source_hashes'][0][1])
+            if project.get('discovery_report_path')
+            else _current_plan())
     return [{'core_port': row.port, 'wrapper_signal': row.target or '',
              'operation': row.operation} for row in plan.bindings]
 
 
-def render_vex(output_dir: Path) -> Path:
+def render_vex(output_dir: Path, *, source_sha256: str | None = None) -> Path:
     from core.vexriscv_dual_selected_renderer import (
         _current_plan, render_selected_vexriscv_dual_simulation,
     )
+    from core.vexriscv_dual_direct_plan import portable_vexriscv_dual_plan
 
     path = output_dir / 'VexRiscv.sv'
     path.write_text(render_selected_vexriscv_dual_simulation(
-        _current_plan(), sink_policy='error-free-sink-v1'))
+        portable_vexriscv_dual_plan(source_sha256) if source_sha256 else _current_plan(),
+        sink_policy='error-free-sink-v1'))
     return path

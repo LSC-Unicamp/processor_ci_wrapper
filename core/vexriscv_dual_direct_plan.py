@@ -108,6 +108,25 @@ def _bindings() -> tuple[PortBinding, ...]:
     return result
 
 
+def portable_vexriscv_dual_plan(source_sha256: str = pin._SOURCE_SHA256) -> VexRiscvDualDirectPlan:
+    """The exact source-backed plan, independent of a historical checkout path.
+
+    Callers must first verify the selected top and generated-source publication.
+    This keeps the archived admission receipt immutable while reusing its exact
+    port dispositions and endpoint contract for the same source bytes.
+    """
+    from core.workflow.vex_publication import VARIANTS
+    if source_sha256 not in {row[0] for row in VARIANTS.values()}:
+        raise ValueError('VexRiscv source is outside the reviewed variants')
+    return VexRiscvDualDirectPlan(
+        'vexriscv-dual-direct-plan/v1', 'vexriscv-dual-word30-v1',
+        source_sha256, pin._SAVED_SHA256, True, 'unknown',
+        (_INTERRUPTS, _ERROR, _BURSTS), _bindings(),
+        (WrapperDefault('core_data_out', 32, 'constant_zero', 0,
+                        _READ_ONLY_IBUS),),
+    )
+
+
 def build_pinned_vexriscv_dual_direct_plan(
     admission: pin.VexRiscvDualAdmission,
     protocol: VexRiscvProtocolClassification,

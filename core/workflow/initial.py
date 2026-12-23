@@ -174,12 +174,20 @@ def _check_project(project: dict) -> None:
         _, actual = _source(root, relative)
         if actual != expected:
             raise WorkflowInputError(f"selected source changed: {relative}")
+    if project.get('discovery_report_path'):
+        from core.workflow.vex_publication import verify_publication
+        report = Path(project['discovery_report_path'])
+        if (_git(root, 'status', '--porcelain', '--untracked-files=no')
+                or hashlib.sha256(report.read_bytes()).hexdigest() != project['discovery_report_sha256']
+                or not verify_publication(config, root, report)):
+            raise WorkflowInputError('selected Discover publication changed')
     if _tool_version(project["frontend"]) != project["frontend_version"]:
         raise WorkflowInputError("frontend version changed")
 
 
 def inspect_project(*, config_path: str | Path, source_root: str | Path,
-                    state_dir: str | Path, stage: str, frontend: str) -> dict:
+                    state_dir: str | Path, stage: str, frontend: str,
+                    discovery_report_path: str | Path | None = None) -> dict:
     state = _state_dir(state_dir)
     root_arg, config_arg = Path(source_root), Path(config_path)
     if root_arg.is_symlink() or config_arg.is_symlink():
@@ -204,14 +212,26 @@ def inspect_project(*, config_path: str | Path, source_root: str | Path,
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_SOURCES or len(set(files)) != len(files):
         raise WorkflowInputError("selected source list is empty, repeated or too large")
     from core import vexriscv_dual_admission as vex_pin
-    generated_vex = (root == vex_pin._CHECKOUT and files == ['VexRiscv.v']
+    legacy_vex = (root == vex_pin._CHECKOUT and files == ['VexRiscv.v']
                      and projection['top_module'] == 'VexRiscv'
                      and _source(root, files[0])[1] == vex_pin._SOURCE_SHA256
                      and revision == vex_pin._CHECKOUT_HEAD)
+    from core.workflow.vex_publication import VARIANTS, verify_publication
+    report = (Path(discovery_report_path).resolve(strict=True)
+              if discovery_report_path is not None else None)
+    published_vex = (report is not None and files == ['VexRiscv.v']
+                     and projection['top_module'] == 'VexRiscv'
+                     and revision in VARIANTS
+                     and verify_publication(config, root, report))
+    if report is not None and not published_vex:
+        raise WorkflowInputError('Discover publication is unavailable or differs')
+    generated_vex = legacy_vex or published_vex
     if not generated_vex:
         _git(root, "ls-files", "--error-unmatch", "--", *files)
-        if _git(root, "status", "--porcelain", "--untracked-files=no", "--", *files):
-            raise WorkflowInputError("selected source has uncommitted changes")
+    if _git(root, "status", "--porcelain", "--untracked-files=no", "--", *files):
+        raise WorkflowInputError("selected source has uncommitted changes")
+    if published_vex and _git(root, 'status', '--porcelain', '--untracked-files=no'):
+        raise WorkflowInputError('published generator sources have uncommitted changes')
     hashes = [[relative, _source(root, relative)[1]] for relative in files]
     project = _save_state(state, "project", {
         "schema_version": "wrapper-workflow-project/v1", "status": "inspected",
@@ -226,6 +246,9 @@ def inspect_project(*, config_path: str | Path, source_root: str | Path,
         "verilog_params": projection["verilog_params"],
         "vhdl_generics": projection["vhdl_generics"],
         "generator_inputs": projection["generator_inputs"],
+        **({'discovery_report_path': str(report),
+            'discovery_report_sha256': hashlib.sha256(report.read_bytes()).hexdigest()}
+           if published_vex else {}),
     })
     _check_project(project)
     return project
@@ -243,8 +266,10 @@ def inspect_interface(*, state_dir: str | Path, project_id: str) -> dict:
                              len(set(project["source_files"])) == len(project["source_files"]) and
                              set(project["source_files"]) <= selected_sources)
     unsupported = any((project["include_dirs"],
-                       project["source_files"] and not repeated_source_files,
-                       project["generator_inputs"], nondefault_libraries,
+                       project["source_files"] and not repeated_source_files
+                       and not project.get('discovery_report_path'),
+                       project["generator_inputs"] and not project.get('discovery_report_path'),
+                       nondefault_libraries,
                        set(project["defines"]) & {"SIMULATION", "ENABLE_SECOND_MEMORY"},
                        project["frontend"] == "ghdl" and (project["defines"] or project["flags"])))
     root = Path(project["source_root"])
@@ -257,8 +282,12 @@ def inspect_interface(*, state_dir: str | Path, project_id: str) -> dict:
         if project["vhdl_generics"]:
             raise WorkflowInputError("VHDL generics conflict with Verilator observation")
         from core import vexriscv_dual_admission as vex_pin
-        pinned_vex = (root == vex_pin._CHECKOUT and project['top'] == 'VexRiscv'
-                      and project['source_hashes'] == [['VexRiscv.v', vex_pin._SOURCE_SHA256]])
+        from core.workflow.vex_publication import VARIANTS
+        pinned_vex = ((root == vex_pin._CHECKOUT or project.get('discovery_report_path'))
+                      and project['top'] == 'VexRiscv'
+                      and project['source_hashes'] == [[
+                          'VexRiscv.v', VARIANTS[project['source_revision']][0]]]
+                      if project['source_revision'] in VARIANTS else False)
         observed = observe_sv_top(sources, project["top"], protocol="unclassified",
                                   parameter_overrides=project["verilog_params"],
                                   defines=project["defines"],
@@ -328,14 +357,21 @@ def detect_bus(*, state_dir: str | Path, interface_id: str) -> dict:
     if detection.status == 'unknown' and record['status'] == 'ok':
         from core import vexriscv_dual_admission as vex_pin
         ports = record['interface']['ports']
+        from core.workflow.vex_publication import VARIANTS
         if (project['frontend'] == 'verilator' and project['top'] == 'VexRiscv'
-                and Path(project['source_root']) == vex_pin._CHECKOUT
-                and project['source_hashes'] == [['VexRiscv.v', vex_pin._SOURCE_SHA256]]
+                and (Path(project['source_root']) == vex_pin._CHECKOUT
+                     or project.get('discovery_report_path'))
+                and project['source_revision'] in VARIANTS
+                and project['source_hashes'] == [['VexRiscv.v', VARIANTS[project['source_revision']][0]]]
                 and len(ports) == len(vex_pin._PORTS)
                 and {row['name']: (row['direction'], row['width']) for row in ports}
                 == {name: (direction, width) for name, direction, width, *_ in vex_pin._PORTS}):
-            from core.vexriscv_dual_selected_renderer import _current_plan
-            _current_plan()
+            if project.get('discovery_report_path'):
+                from core.vexriscv_dual_direct_plan import portable_vexriscv_dual_plan
+                portable_vexriscv_dual_plan(project['source_hashes'][0][1])
+            else:
+                from core.vexriscv_dual_selected_renderer import _current_plan
+                _current_plan()
             detection = type(detection)(
                 'identified', 'wishbone-with-cti-bte-err',
                 'vexriscv-wishbone-dual', 'Pinned generated VexRiscv Dual source and plan match.')
