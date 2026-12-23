@@ -1,4 +1,4 @@
-"""One-shot compilation and fixed-oracle validation of workflow candidates."""
+"""One-shot compilation and bounded validation of workflow candidates."""
 
 from __future__ import annotations
 
@@ -103,7 +103,8 @@ def _read_marker(path: Path, stage: str, parent_id: str) -> dict:
 
 
 def _run_once(state: Path, stage: str, parent_id: str,
-              work: Callable[[], dict]) -> dict:
+              work: Callable[[], dict], *,
+              failure_metadata: dict | None = None) -> dict:
     """Claim once; later calls read the saved result without rerunning a tool."""
     directory = _attempts(state)
     marker_path = directory / f"{stage}-{parent_id}.json"
@@ -123,10 +124,12 @@ def _run_once(state: Path, stage: str, parent_id: str,
     try:
         payload = work()
     except Exception as exc:
-        payload = {"status": "execution_error", "reason": str(exc)[-2048:]}
+        payload = {"status": "execution_error", "reason": str(exc)[-2048:],
+                   **(failure_metadata or {})}
     if payload.get("scratch_bytes", 0) > MAX_SCRATCH_BYTES:
         payload = {"status": "execution_error", "reason": "workflow scratch budget exceeded",
-                   "scratch_bytes": payload["scratch_bytes"]}
+                   "scratch_bytes": payload["scratch_bytes"],
+                   **(failure_metadata or {})}
     record = _save_state(state, stage, {"schema_version": f"wrapper-workflow-{stage}/v1",
                                         "parent_id": parent_id, **payload})
     next_marker = directory / f".{stage}-{parent_id}.tmp"
@@ -301,6 +304,36 @@ def _validate_vex_direct(candidate: Path, validation_root: Path, *,
                                                 endpoint_sha256=endpoint_sha256)
 
 
+_REQUIRED_VALIDATION_SUITE = (
+    "selected_source_and_binding_integrity",
+    "generated_candidate_compilation",
+    "candidate_route_protocol_behavior",
+    "selected_core_execution_behavior",
+)
+
+
+def _qualification_coverage(*, oracle_passed: bool, oracle_id: str | None) -> dict:
+    """Describe candidate coverage without promoting fixture-only evidence.
+
+    The existing staged oracles exercise exact, pinned source programs.  Their
+    success is useful diagnostic evidence, but it does not run the applicable
+    protocol suite against an arbitrary selected core or establish a reusable
+    execution target for that core.  Keep those requirements visibly missing.
+    """
+    completed = list(_REQUIRED_VALIDATION_SUITE[:2])
+    return {
+        "qualification_status": "incomplete",
+        "required_suite": list(_REQUIRED_VALIDATION_SUITE),
+        "completed_suite": completed,
+        "missing_suite": list(_REQUIRED_VALIDATION_SUITE[2:]),
+        "fixture_oracle": {
+            "status": "pass" if oracle_passed else "not_passed",
+            "oracle_id": oracle_id,
+            "scope": "exact_pinned_fixture_only",
+        },
+    }
+
+
 def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
     state = _state_dir(state_dir)
     compiled = _read_state(state, "compile", compile_id)
@@ -326,7 +359,13 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
         chosen = _oracle(detection, project, candidate, repair=repair)
         if chosen is None:
             return {"status": "unsupported", "candidate_id": candidate_id,
-                    "reason": "no fixed behavioral oracle matches this exact source and candidate"}
+                    "compile_id": compile_id,
+                    "profile": detection["profile"],
+                    "source_sha256": project["source_hashes"][0][1],
+                    "candidate_sha256": candidate["sha256"],
+                    "reason": "no fixed behavioral oracle matches this exact source and candidate",
+                    "qualification": "none",
+                    **_qualification_coverage(oracle_passed=False, oracle_id=None)}
         validator, oracle_id = chosen
         with tempfile.TemporaryDirectory(prefix="wrapper-workflow-validate-", dir=state.parent) as scratch:
             validation_root = Path(scratch) / "run"
@@ -367,11 +406,25 @@ def validate_wrapper(*, state_dir: str | Path, compile_id: str) -> dict:
             raise WorkflowInputError("compiled frontend tool changed during validation")
         return {"status": status, "candidate_id": candidate_id,
                 "compile_id": compile_id, "oracle_id": oracle_id,
+                "profile": detection["profile"],
+                "source_sha256": project["source_hashes"][0][1],
+                "candidate_sha256": candidate["sha256"],
                 "verdict": verdict, "reason": reason, "logs": logs,
                 "scratch_bytes": scratch_bytes,
-                "qualification": "fixed-fixture-behavior-only" if status == "behavior_pass" else "none"}
+                "qualification": "fixed-fixture-behavior-only" if status == "behavior_pass" else "none",
+                **_qualification_coverage(oracle_passed=status == "behavior_pass",
+                                          oracle_id=oracle_id)}
 
-    return _run_once(state, "validation", compile_id, work)
+    return _run_once(state, "validation", compile_id, work,
+                     failure_metadata={
+                         "candidate_id": candidate_id,
+                         "compile_id": compile_id,
+                         "profile": detection["profile"],
+                         "source_sha256": project["source_hashes"][0][1],
+                         "candidate_sha256": candidate["sha256"],
+                         "qualification": "none",
+                         **_qualification_coverage(oracle_passed=False, oracle_id=None),
+                     })
 
 
 def read_result(*, state_dir: str | Path, result_kind: str, result_id: str) -> dict:
