@@ -18,6 +18,10 @@ VARIANTS = {
         '23a5b77354176ac1a0e55cb2062304566a8bcf617c07d48f6fb4d209ed5a21b5',
         '5b60b2f4ac92a513a7f91e191f100f73c9f7c65ef22b8115ba5b82efbfca6106'),
 }
+_VEX_REPOSITORIES = frozenset({
+    'https://github.com/SpinalHDL/VexRiscv',
+    'https://github.com/spinalhdl/vexriscv.git',
+})
 
 
 def verify_publication(config: Path, root: Path, report: Path) -> bool:
@@ -58,7 +62,8 @@ def verify_publication(config: Path, root: Path, report: Path) -> bool:
         if (not isinstance(sources, dict) or not isinstance(reported_sources, dict)
                 or not isinstance(lineage, dict)
                 or not isinstance(canonical, dict) or not isinstance(selected, dict)
-                or job.get('repository') != 'https://github.com/SpinalHDL/VexRiscv'
+                or job.get('repository') not in _VEX_REPOSITORIES
+                or publication.get('repository_url') not in _VEX_REPOSITORIES
                 or sources.get('files') != ['VexRiscv.v']
                 or reported_sources.get('files') != ['VexRiscv.v']
                 or not isinstance(sources.get('source_files'), list)
@@ -74,7 +79,6 @@ def verify_publication(config: Path, root: Path, report: Path) -> bool:
         return (publication.get('final_status') == 'success' and
                 publication.get('source_dirty') is False and
                 publication.get('source_pin_reusable') is True and
-                publication.get('repository_url') == 'https://github.com/SpinalHDL/VexRiscv' and
                 lineage.get('lineage_id') == variant[1] and
                 lineage.get('errors') == [] and
                 lineage.get('generated_files') == [
