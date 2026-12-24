@@ -329,6 +329,9 @@ _REQUIRED_VALIDATION_SUITE = (
 )
 
 _URL_PICO_CONFIG_SHA256 = "1f2103078db821976b51b1920b1222e2da6b37143d31e71061f2c48cc6cb63de"
+# The public Discover --top picorv32_wb job changes only config identity
+# fields; source sets, elaboration and tool options match the reviewed job.
+_URL_PICO_DISCOVER_CONFIG_SHA256 = "557596f21da4f1fb7488a59e0564b138457ed2e415ade09cead8bcee7b8920ae"
 _URL_PICO_SOURCE_REVISION = "ef203c2b0a3fb793280f5114941416c425c5b461"
 _URL_PICO_DEFINES = ["EN_EXCEPT", "EN_RVZICSR"]
 _URL_PICO_FLAGS = [
@@ -348,7 +351,9 @@ def _selected_url_pico(detection: dict, project: dict, candidate: dict) -> bool:
     return (
         detection["profile"] == "picorv32-wishbone-master32"
         and project["frontend"] == "verilator"
-        and project["config_sha256"] == _URL_PICO_CONFIG_SHA256
+        and project["config_sha256"] in {
+            _URL_PICO_CONFIG_SHA256, _URL_PICO_DISCOVER_CONFIG_SHA256,
+        }
         and project["source_revision"] == _URL_PICO_SOURCE_REVISION
         and project["top"] == "picorv32_wb"
         and project["source_hashes"] == [["picorv32.v", pico._SOURCE_SHA]]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -20,11 +21,18 @@ from core.workflow.validation import (
 
 _REVISION = "ef203c2b0a3fb793280f5114941416c425c5b461"
 _CONFIG_SHA = "1f2103078db821976b51b1920b1222e2da6b37143d31e71061f2c48cc6cb63de"
+_DISCOVER_CONFIG_SHA = "557596f21da4f1fb7488a59e0564b138457ed2e415ade09cead8bcee7b8920ae"
 _SOURCE_SHA = "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622"
 _CANDIDATE_SHA = "ca6e1c13c2d981184f3708aaa09d7ccac533aec52c53c8b2621a212da86942b7"
 
 
-def test_exact_url_pico_job_runs_bounded_protocol_and_core_program(tmp_path: Path):
+@pytest.mark.parametrize("config_name,config_sha", [
+    pytest.param("yosys_pico.json", _CONFIG_SHA, id="reviewed"),
+    pytest.param("yosyshq_picorv32.json", _DISCOVER_CONFIG_SHA, id="discover"),
+])
+def test_exact_url_pico_job_runs_bounded_protocol_and_core_program(
+    tmp_path: Path, config_name: str, config_sha: str,
+):
     source_repository = Path(__file__).resolve().parents[2] / "RV-Bench/cores/picorv32"
     if not source_repository.is_dir() or shutil.which("verilator") is None:
         pytest.skip("pinned PicoRV32 repository or Verilator is unavailable")
@@ -37,8 +45,12 @@ def test_exact_url_pico_job_runs_bounded_protocol_and_core_program(tmp_path: Pat
     if available < 12 * 1024 * 1024 or shutil.disk_usage(tmp_path).free < 4 * 1024**3:
         pytest.skip("bounded real-core simulator resource threshold is unavailable")
 
-    config = Path(__file__).parent / "fixtures/yosys_pico.json"
-    assert hashlib.sha256(config.read_bytes()).hexdigest() == _CONFIG_SHA
+    config = Path(__file__).parent / "fixtures" / config_name
+    assert hashlib.sha256(config.read_bytes()).hexdigest() == config_sha
+    reviewed = json.loads((config.parent / "yosys_pico.json").read_text())
+    selected = json.loads(config.read_text())
+    for key in ("kind", "schema_version", "source_sets", "elaboration", "tool_options"):
+        assert selected[key] == reviewed[key]
     source = tmp_path / "source"
     subprocess.run(["git", "clone", "-q", "--shared", str(source_repository), str(source)],
                    check=True)

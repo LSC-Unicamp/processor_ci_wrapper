@@ -1,0 +1,46 @@
+{
+  "kind": "core-config",
+  "schema_version": "1.1.0",
+  "config_key": "yosyshq_picorv32",
+  "name": "yosyshq_picorv32",
+  "folder": "yosyshq_picorv32",
+  "repository": "https://github.com/yosyshq/picorv32.git",
+  "source_sets": {
+    "files": [
+      "picorv32.v"
+    ],
+    "include_dirs": [],
+    "source_files": [
+      "picorv32.v"
+    ]
+  },
+  "elaboration": {
+    "top": "picorv32_wb"
+  },
+  "tool_options": {
+    "simulation": {
+      "defines": [
+        "EN_EXCEPT",
+        "EN_RVZICSR"
+      ],
+      "flags": {
+        "verilator": [
+          "-Wno-lint",
+          "-Wno-fatal",
+          "-Wno-style",
+          "-Wno-UNOPTFLAT",
+          "-Wno-UNDRIVEN",
+          "-Wno-UNUSED",
+          "-Wno-TIMESCALEMOD",
+          "-Wno-PROTECTED",
+          "-Wno-MODDUP",
+          "-Wno-REDEFMACRO",
+          "-Wno-BLKANDNBLK",
+          "-Wno-SYMRSVDWORD",
+          "-Wno-STMTDLY",
+          "-Wno-SELRANGE"
+        ]
+      }
+    }
+  }
+}
